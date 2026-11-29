@@ -19,6 +19,11 @@ infra/backend.hcl
 .env
 .envrc
 .DS_Store
+.vscode/
+
+# Local DuckLake test notes and scratch SQL (may hold real credentials)
+data/sql/ducklake.sql
+data/sql/README.md
 
 # Evidence (bi/evidence/.gitignore covers it too)
 bi/evidence/node_modules/
