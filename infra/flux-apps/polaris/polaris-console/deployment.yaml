@@ -1,0 +1,68 @@
+---
+# Polaris Console — static React SPA served by nginx. Image built from
+# /polaris-console by .forgejo/workflows/polaris-console-build.yml.
+#
+# The console holds no credentials and talks to Polaris FROM THE BROWSER, so
+# VITE_POLARIS_API_URL is the VPN-reachable ingress (not the in-cluster
+# Service), and the Polaris server allows this origin via CORS (cors block in
+# polaris-config/helmrelease.yaml). Users log in with a Polaris principal's
+# client id + secret (e.g. the root principal in secret/polaris).
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: polaris-console
+  namespace: polaris
+  labels:
+    app.kubernetes.io/name: polaris-console
+spec:
+  replicas: 1
+  selector:
+    matchLabels:
+      app.kubernetes.io/name: polaris-console
+  template:
+    metadata:
+      labels:
+        app.kubernetes.io/name: polaris-console
+    spec:
+      imagePullSecrets:
+        - name: docker-registry
+      securityContext:
+        runAsNonRoot: true
+        runAsUser: 10000
+        runAsGroup: 10001
+        seccompProfile:
+          type: RuntimeDefault
+      containers:
+        - name: console
+          image: harbor.internal.example.com/polaris/console:latest
+          imagePullPolicy: Always
+          ports:
+            - name: http
+              containerPort: 8080
+          env:
+            - name: VITE_POLARIS_API_URL
+              value: https://polaris.internal.example.com
+            - name: VITE_POLARIS_REALM
+              value: POLARIS
+            - name: VITE_POLARIS_PRINCIPAL_SCOPE
+              value: PRINCIPAL_ROLE:ALL
+          readinessProbe:
+            httpGet:
+              path: /health
+              port: http
+            periodSeconds: 10
+          livenessProbe:
+            httpGet:
+              path: /health
+              port: http
+            periodSeconds: 30
+          securityContext:
+            allowPrivilegeEscalation: false
+            capabilities:
+              drop: ["ALL"]
+          resources:
+            requests:
+              cpu: 10m
+              memory: 32Mi
+            limits:
+              memory: 128Mi

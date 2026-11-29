@@ -1,0 +1,240 @@
+---
+apiVersion: helm.toolkit.fluxcd.io/v2
+kind: HelmRelease
+metadata:
+  name: lightdash
+  namespace: flux-system
+spec:
+  interval: 30m
+  chart:
+    spec:
+      chart: lightdash
+      # Pinned to the chart that is actually running. ">=2.7.0" floated to 2.16.494,
+      # whose configmap template refuses to render unless S3 comes from s3.* values,
+      # configMap, secrets or existingSecret — it cannot see the extraEnv below — so
+      # every upgrade failed. Bump deliberately.
+      version: "2.16.11"
+      sourceRef:
+        kind: HelmRepository
+        name: lightdash
+        namespace: flux-system
+      interval: 12h
+  releaseName: lightdash
+  targetNamespace: lightdash
+  install:
+    timeout: 20m
+    remediation:
+      retries: 3
+  upgrade:
+    timeout: 20m
+    cleanupOnFail: true
+    remediation:
+      retries: 3
+  values:
+    # Pin the application image — the upstream Helm chart's appVersion has
+    # been frozen at 0.2248.0 across the entire 2.x line, so without this
+    # override we'd silently run a year-old Lightdash. Bump in lock-step
+    # with whatever the upstream release notes call out.
+    image:
+      tag: "0.2861.1"
+
+    # Use the shared CNPG cluster as the metadata DB; disable the bundled
+    # bitnami postgresql subchart. Connection creds come in via extraEnv
+    # (PGUSER/PGPASSWORD/PGDATABASE) from the `lightdash` ExternalSecret.
+    postgresql:
+      enabled: false
+    externalDatabase:
+      host: cnpg18-rw.cnpg.svc.cluster.local
+      port: 5432
+      # Bumped v2 → v3 to give the bootstrap Job an empty DB after an OIDC
+      # sign-in claimed the first-user slot in lightdash_v2. Runtime
+      # PGDATABASE comes from extraEnv below (sourced from the `lightdash`
+      # Secret rendered out of Vault) — keep this in sync to be safe.
+      database: lightdash_v3
+      user: lightdash
+
+    # Bumped any time we need to force the API/scheduler/worker pods to roll
+    # so they pick up updated Secret content (PGDATABASE swap, admin creds,
+    # etc.). The chart wires this through podAnnotations, so a value change
+    # rewrites the PodTemplate hash.
+    podAnnotations:
+      lightdash.example.com/db-revision: "v3"
+
+    configMap:
+      # Internal-only: traefik internalsecure entrypoint, reachable only via
+      # NetBird VPN. TRUST_PROXY + SECURE_COOKIES required so Lightdash honors
+      # the X-Forwarded-Proto header from traefik and sets the auth cookie
+      # with the Secure attribute.
+      SITE_URL: "https://lightdash.internal.example.com"
+      TRUST_PROXY: "true"
+      SECURE_COOKIES: "true"
+      PORT: "8080"
+      # Turn on the user-groups feature flag so the GroupsService stops
+      # 403'ing the lightdash-connections tofu module's stub
+      # `lightdash_group "viewers"` resource. The flag is comma-separated;
+      # add more to the same string when needed.
+      LIGHTDASH_ENABLE_FEATURE_FLAGS: "user-groups-enabled"
+
+    # Disable the chart's auto-generated LIGHTDASH_SECRET — we render it from
+    # Vault. The chart only consumes secrets.LIGHTDASH_SECRET if extraEnv
+    # doesn't provide LIGHTDASH_SECRET, so set extraEnv below to override.
+    secrets:
+      LIGHTDASH_SECRET: ""
+
+    extraEnv:
+      - name: LIGHTDASH_SECRET
+        valueFrom:
+          secretKeyRef:
+            name: lightdash
+            key: LIGHTDASH_SECRET
+      - name: PGHOST
+        value: cnpg18-rw.cnpg.svc.cluster.local
+      - name: PGPORT
+        value: "5432"
+      - name: PGDATABASE
+        valueFrom:
+          secretKeyRef:
+            name: lightdash
+            key: PGDATABASE
+      - name: PGUSER
+        valueFrom:
+          secretKeyRef:
+            name: lightdash
+            key: PGUSER
+      - name: PGPASSWORD
+        valueFrom:
+          secretKeyRef:
+            name: lightdash
+            key: PGPASSWORD
+      # Authentik via Lightdash's (undocumented) generic OIDC connector
+      # (AUTH_OIDC_*). Renders a "Sign in with OpenID Connect" button instead
+      # of the Okta-branded one. Redirect URI registered in Authentik is
+      # /api/v1/oauth/redirect/oidc. Lightdash discovers everything else from
+      # the OIDC metadata document.
+      - name: AUTH_OIDC_METADATA_DOCUMENT_URL
+        value: https://auth.example.com/application/o/lightdash/.well-known/openid-configuration
+      - name: AUTH_OIDC_SCOPES
+        value: "openid email profile"
+      - name: AUTH_OIDC_CLIENT_ID
+        valueFrom:
+          secretKeyRef:
+            name: lightdash
+            key: AUTH_OIDC_CLIENT_ID
+      - name: AUTH_OIDC_CLIENT_SECRET
+        valueFrom:
+          secretKeyRef:
+            name: lightdash
+            key: AUTH_OIDC_CLIENT_SECRET
+      # S3 results cache — required by the ClickHouse warehouse driver.
+      # Without it, queries fall back to native pagination (unsupported by
+      # dbt-clickhouse) and the explorer surfaces "Native pagination not
+      # supported". Bucket lives on Hetzner Object Storage; creds rendered
+      # by the lightdash-s3 ExternalSecret. S3_FORCE_PATH_STYLE is required
+      # because Hetzner's S3 endpoint uses path-style addressing.
+      - name: S3_ENDPOINT
+        valueFrom:
+          secretKeyRef:
+            name: lightdash-s3
+            key: S3_ENDPOINT
+      - name: S3_BUCKET
+        valueFrom:
+          secretKeyRef:
+            name: lightdash-s3
+            key: S3_BUCKET
+      - name: S3_REGION
+        valueFrom:
+          secretKeyRef:
+            name: lightdash-s3
+            key: S3_REGION
+      - name: S3_ACCESS_KEY
+        valueFrom:
+          secretKeyRef:
+            name: lightdash-s3
+            key: S3_ACCESS_KEY
+      - name: S3_SECRET_KEY
+        valueFrom:
+          secretKeyRef:
+            name: lightdash-s3
+            key: S3_SECRET_KEY
+      - name: S3_FORCE_PATH_STYLE
+        value: "true"
+
+    # Same env wired into the scheduler/worker deployments — they hit the
+    # same metadata DB and need LIGHTDASH_SECRET to decrypt warehouse creds.
+    schedulerExtraEnv:
+      - name: LIGHTDASH_SECRET
+        valueFrom:
+          secretKeyRef:
+            name: lightdash
+            key: LIGHTDASH_SECRET
+      - name: PGHOST
+        value: cnpg18-rw.cnpg.svc.cluster.local
+      - name: PGPORT
+        value: "5432"
+      - name: PGDATABASE
+        valueFrom:
+          secretKeyRef:
+            name: lightdash
+            key: PGDATABASE
+      - name: PGUSER
+        valueFrom:
+          secretKeyRef:
+            name: lightdash
+            key: PGUSER
+      - name: PGPASSWORD
+        valueFrom:
+          secretKeyRef:
+            name: lightdash
+            key: PGPASSWORD
+      # Scheduler/worker also need S3 access — they materialize query
+      # results into the same bucket the API reads paginated pages from.
+      - name: S3_ENDPOINT
+        valueFrom:
+          secretKeyRef:
+            name: lightdash-s3
+            key: S3_ENDPOINT
+      - name: S3_BUCKET
+        valueFrom:
+          secretKeyRef:
+            name: lightdash-s3
+            key: S3_BUCKET
+      - name: S3_REGION
+        valueFrom:
+          secretKeyRef:
+            name: lightdash-s3
+            key: S3_REGION
+      - name: S3_ACCESS_KEY
+        valueFrom:
+          secretKeyRef:
+            name: lightdash-s3
+            key: S3_ACCESS_KEY
+      - name: S3_SECRET_KEY
+        valueFrom:
+          secretKeyRef:
+            name: lightdash-s3
+            key: S3_SECRET_KEY
+      - name: S3_FORCE_PATH_STYLE
+        value: "true"
+
+    ingress:
+      enabled: true
+      className: traefik
+      annotations:
+        cert-manager.io/cluster-issuer: letsencrypt-prod
+        traefik.ingress.kubernetes.io/router.entrypoints: internalsecure
+      hosts:
+        - host: lightdash.internal.example.com
+          paths:
+            - path: /
+              pathType: Prefix
+      tls:
+        - secretName: lightdash-tls
+          hosts:
+            - lightdash.internal.example.com
+
+    resources:
+      requests:
+        cpu: 100m
+        memory: 512Mi
+      limits:
+        memory: 1Gi

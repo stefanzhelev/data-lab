@@ -1,0 +1,11 @@
+---
+apiVersion: kustomize.config.k8s.io/v1beta1
+kind: Kustomization
+resources:
+  # namespace `cnpg` and the postgresql-credentials ExternalSecret are already
+  # created by cloudnative-pg-config; this overlay only adds the cnpg18 cluster.
+  - cluster.yaml
+  # VPN-only Postgres access on cnpg.internal.example.com:5432. It lives with
+  # the cluster rather than with traefik because it targets cnpg18-rw and shares
+  # this cluster's lifecycle — removing the cluster should take the route with it.
+  - ingressroutetcp.yaml

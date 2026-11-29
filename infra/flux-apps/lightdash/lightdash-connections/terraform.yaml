@@ -1,0 +1,23 @@
+---
+apiVersion: infra.contrib.fluxcd.io/v1alpha2
+kind: Terraform
+metadata:
+  name: lightdash-connections
+  namespace: flux-system
+spec:
+  approvePlan: auto
+  interval: 10m
+  retryInterval: 1m
+  path: ./infra/flux-apps/lightdash/lightdash-connections/tofu
+  sourceRef:
+    kind: GitRepository
+    name: flux-system
+    namespace: flux-system
+  varsFrom:
+    - kind: Secret
+      name: lightdash-connections-tf-vars
+  vars:
+    - name: lightdash_host
+      value: "http://lightdash.lightdash.svc.cluster.local:8080"
+    - name: project_name
+      value: "fortune"

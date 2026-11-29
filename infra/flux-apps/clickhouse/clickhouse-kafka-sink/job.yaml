@@ -1,0 +1,133 @@
+---
+# Bootstraps the ClickHouse consumer for the stocks intraday minute-aggregate stream:
+# a Kafka-engine table that reads the `stocks.minute.agg` Redpanda topic, a materialized
+# view, and the durable ReplacingMergeTree it lands into. This is the ONE piece of the
+# Redpanda pipeline that can't be expressed in tofu — the `clickhousedbops` provider
+# (flux-apps/stocks/stocks-database) only manages databases / users / roles / grants, not
+# table DDL. dbt was rejected because the Kafka consumer table is stateful standing infra
+# and dbt re-runs would DROP/recreate it and reset consumer offsets. So a minimal idempotent
+# DDL Job (the same pattern as the lightdash/netbird bootstrap Jobs).
+#
+# Runs as the ClickHouse `admin` user (existing clickhouse-credentials Secret in this
+# namespace) rather than the project-scoped `stocks` user: admin holds every privilege, so
+# creating a Kafka-engine table needs no extra grant in stocks-database/tofu. The objects
+# land in stocks__raw, where the `stocks` user already has SELECT (granted by
+# stocks-database) to read minute_agg downstream.
+#
+# ttlSecondsAfterFinished + Flux's reconcile cycle recreate this Job periodically; every
+# statement is CREATE ... IF NOT EXISTS so re-runs are harmless and pick up DDL edits.
+apiVersion: batch/v1
+kind: Job
+metadata:
+  name: clickhouse-kafka-sink-bootstrap
+  namespace: clickhouse
+spec:
+  backoffLimit: 5
+  ttlSecondsAfterFinished: 600
+  template:
+    spec:
+      restartPolicy: OnFailure
+      containers:
+        - name: ddl
+          image: clickhouse/clickhouse-server:24.8
+          env:
+            - name: CH_USER
+              valueFrom:
+                secretKeyRef:
+                  name: clickhouse-credentials
+                  key: admin-username
+            - name: CH_PASSWORD
+              valueFrom:
+                secretKeyRef:
+                  name: clickhouse-credentials
+                  key: admin-password
+          command: ["/bin/bash", "-c"]
+          args:
+            - |
+              set -euo pipefail
+              clickhouse-client \
+                --host clickhouse-clickhouse.clickhouse.svc.cluster.local \
+                --port 9000 \
+                --user "${CH_USER}" \
+                --password "${CH_PASSWORD}" \
+                --multiquery <<'SQL'
+              -- 1) Kafka-engine consumer. Columns map 1:1 to the JSON keys the stocks
+              --    producer emits (the producer normalizes Polygon/massive AM fields:
+              --    sym->ticker, s->window_start_ms, e->window_end_ms, o/h/l/c, v->volume,
+              --    av->accumulated_volume, vw->vwap, a->day_vwap, op->open_today,
+              --    z->avg_trade_size, n->transactions). Timestamps arrive as epoch millis
+              --    (Int64) for lossless JSON parsing; the MV converts them. Plaintext is the
+              --    Kafka default — no security_protocol / config.xml needed.
+              CREATE TABLE IF NOT EXISTS stocks__raw.minute_agg_queue
+              (
+                  ticker             String,
+                  window_start_ms    Int64,
+                  window_end_ms      Int64,
+                  open               Float64,
+                  high               Float64,
+                  low                Float64,
+                  close              Float64,
+                  volume             Float64,
+                  accumulated_volume Float64,
+                  vwap               Float64,
+                  day_vwap           Float64,
+                  open_today         Float64,
+                  avg_trade_size     Float64,
+                  transactions       UInt32
+              )
+              ENGINE = Kafka
+              SETTINGS
+                  kafka_broker_list = 'redpanda.redpanda.svc.cluster.local:9093',
+                  kafka_topic_list = 'stocks.minute.agg',
+                  kafka_group_name = 'clickhouse-stocks-minute',
+                  kafka_format = 'JSONEachRow',
+                  kafka_num_consumers = 1,
+                  kafka_max_block_size = 1048576,
+                  kafka_skip_broken_messages = 100;
+
+              -- 2) Durable intraday store. ReplacingMergeTree de-dups bars re-delivered on
+              --    consumer rebalance, keeping the row with the latest ingested_at. NOTE the
+              --    project's dbt FINAL gotcha: any model reading this must SELECT ... FINAL,
+              --    else re-runs see pre-merge duplicates.
+              CREATE TABLE IF NOT EXISTS stocks__raw.minute_agg
+              (
+                  ticker             String,
+                  window_start       DateTime64(3),
+                  window_end         DateTime64(3),
+                  open               Float64,
+                  high               Float64,
+                  low                Float64,
+                  close              Float64,
+                  volume             Float64,
+                  accumulated_volume Float64,
+                  vwap               Float64,
+                  day_vwap           Float64,
+                  open_today         Float64,
+                  avg_trade_size     Float64,
+                  transactions       UInt32,
+                  ingested_at        DateTime64(3) DEFAULT now64(3)
+              )
+              ENGINE = ReplacingMergeTree(ingested_at)
+              ORDER BY (ticker, window_start);
+
+              -- 3) Pump queue -> store, converting epoch millis to DateTime64(3).
+              --    ingested_at falls to its DEFAULT now64(3) at insert time.
+              CREATE MATERIALIZED VIEW IF NOT EXISTS stocks__raw.minute_agg_mv
+              TO stocks__raw.minute_agg AS
+              SELECT
+                  ticker,
+                  fromUnixTimestamp64Milli(window_start_ms) AS window_start,
+                  fromUnixTimestamp64Milli(window_end_ms)   AS window_end,
+                  open,
+                  high,
+                  low,
+                  close,
+                  volume,
+                  accumulated_volume,
+                  vwap,
+                  day_vwap,
+                  open_today,
+                  avg_trade_size,
+                  transactions
+              FROM stocks__raw.minute_agg_queue;
+              SQL

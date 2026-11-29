@@ -1,0 +1,11 @@
+---
+# Quack on Demand chart, published to GHCR as an OCI artifact on every release.
+apiVersion: source.toolkit.fluxcd.io/v1
+kind: HelmRepository
+metadata:
+  name: qod
+  namespace: flux-system
+spec:
+  type: oci
+  interval: 1h
+  url: oci://ghcr.io/starlake-ai/charts

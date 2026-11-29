@@ -1,0 +1,347 @@
+---
+# Idempotent Job that wires the `stocks` dbt project into Lightdash:
+#   1. If a Lightdash project named LIGHTDASH_PROJECT_NAME does not exist yet,
+#      create it via API with the ClickHouse warehouse connection (the dbt
+#      user from data-workflows-database doubles as the BI read user). On
+#      re-runs PATCH reconciles existing projects back to the manifest.
+#   2. Clone the repo, render profiles.yml, run `dbt deps && dbt compile`
+#      against the `dbt/` project (the same `stocks` project Dagster drives).
+#   3. Run `lightdash deploy` to push manifest.json + compiled models so
+#      the UI exits the "Waiting for data" state.
+#   4. Write the project UUID back to Vault at secret/lightdash-stocks-project.uuid
+#      so Forgejo Actions workflows can fetch it without hardcoding.
+#
+# This Job is the **initial seed**. Day-to-day dbt → Lightdash sync runs
+# from .forgejo/workflows/lightdash-deploy.yml (push) and
+# lightdash-preview.yml (PR events). Re-run only when re-creating the
+# project from scratch:
+#   kubectl -n lightdash delete job lightdash-stocks-project-bootstrap
+# Flux re-applies the Job manifest on the next reconcile.
+apiVersion: batch/v1
+kind: Job
+metadata:
+  name: lightdash-stocks-project-bootstrap
+  namespace: lightdash-stocks
+spec:
+  backoffLimit: 5
+  ttlSecondsAfterFinished: 600
+  template:
+    spec:
+      restartPolicy: OnFailure
+      containers:
+        - name: bootstrap
+          # node + python in one image so the Job can pip-install dbt-clickhouse
+          # and npm-install the Lightdash CLI without juggling two containers
+          # sharing /workspace. Debian (glibc) base — Alpine/musl breaks the
+          # @duckdb/node-bindings shipped by @lightdash/cli (the prebuilt .so
+          # is glibc-linked; gcompat got it to load but it segfaulted at run-
+          # time on internal libc calls).
+          image: node:20-bookworm-slim
+          command: ["/bin/bash", "-c"]
+          args:
+            - |
+              set -eu
+              export DEBIAN_FRONTEND=noninteractive
+              apt-get update -qq
+              apt-get install -y --no-install-recommends \
+                python3 python3-venv python3-pip \
+                git curl jq ca-certificates >/dev/null
+
+              LIGHTDASH_URL="http://lightdash-stocks.lightdash-stocks.svc.cluster.local:8080"
+              CLICKHOUSE_HOST="clickhouse-clickhouse.clickhouse.svc.cluster.local"
+              PROJECT_NAME="${LIGHTDASH_PROJECT_NAME:-stocks}"
+              GIT_REPO="${GIT_REPO:-example-org/stocks}"
+              REPO_URL="https://${GIT_USERNAME}:${GIT_TOKEN}@github.com/${GIT_REPO}.git"
+              REPO_BRANCH="${GIT_BRANCH:-main}"
+              REPO_DIR="/workspace/repo"
+              DBT_DIR="${REPO_DIR}/dbt"
+
+              # Desired dbt + warehouse connection bodies, reused by the
+              # create (POST) and reconcile (PATCH) paths so a one-time UI
+              # edit cannot drift the project away from this manifest.
+              # type: none means Lightdash holds no git credentials and does
+              # no dbt compilation of its own — schema sync is push-only via
+              # `lightdash deploy`, run by this Job (initial seed) and by
+              # .forgejo/workflows/lightdash-deploy.yml on every merge.
+              # Forgejo isn't a supported git provider in Lightdash; CI is
+              # the only sync path. hideRefreshButton hides the "Refresh
+              # dbt" button — with type: none it would render disabled with
+              # a popover pointing the user at lightdash deploy.
+              DBT_CONN=$(jq -nc \
+                '{
+                  type: "none",
+                  target: "prod",
+                  hideRefreshButton: true
+                }')
+              # dbname/schema MUST equal the dbt profile's target.schema
+              # (= "stocks"), NOT the resolved per-model schema. With type:
+              # none Lightdash no longer compiles dbt — the bootstrap Job
+              # and CI ship a pre-compiled manifest.json — but the
+              # warehouse connection still has to align with the dbt
+              # target so explore SQL resolves table names correctly. The
+              # stocks `generate_schema_name` macro concatenates
+              # `${target.schema}__${custom_schema_name}` for every model
+              # with a `+schema:` config (e.g. mart → stocks__mart). Setting
+              # this to "stocks__mart" would cause that macro to produce
+              # stocks__mart__mart and queries would fail with
+              # "Database stocks__mart__mart does not exist".
+              WAREHOUSE_CONN=$(jq -nc \
+                --arg host "${CLICKHOUSE_HOST}" \
+                --arg user "${CLICKHOUSE_USERNAME}" \
+                --arg pass "${CLICKHOUSE_PASSWORD}" \
+                '{
+                  type: "clickhouse",
+                  host: $host,
+                  user: $user,
+                  password: $pass,
+                  port: 8123,
+                  dbname: "stocks",
+                  schema: "stocks",
+                  secure: false
+                }')
+
+              # 1. Look up project by name. Lightdash API returns
+              # {"results": [{projectUuid, name, ...}, ...]}; if no match,
+              # POST /api/v1/org/projects to create one with the ClickHouse
+              # warehouse connection wired up.
+              echo "Checking if Lightdash project '${PROJECT_NAME}' exists..."
+              PROJECTS=$(curl -sk \
+                -H "Authorization: ApiKey ${LIGHTDASH_PAT}" \
+                "${LIGHTDASH_URL}/api/v1/org/projects")
+              PROJECT_UUID=$(echo "${PROJECTS}" \
+                | jq -r --arg n "${PROJECT_NAME}" \
+                  '.results[]? | select(.name == $n) | .projectUuid' \
+                | head -n1)
+
+              # PROJECT_CREATED tracks whether THIS Job invocation created
+              # the Lightdash project. Only the create path needs to seed
+              # the explore with `lightdash deploy` — re-runs of this Job
+              # (Flux re-applies after `ttlSecondsAfterFinished` expires)
+              # would otherwise overwrite the CI workflow's
+              # finalize-match-dashboard.sh URL substitution by re-shipping
+              # the source matches.yml (placeholder URL) every ~15 minutes.
+              # Day-to-day sync is .forgejo/workflows/lightdash-deploy.yml.
+              PROJECT_CREATED=false
+
+              if [ -z "${PROJECT_UUID}" ]; then
+                echo "Project not found, creating..."
+                PROJECT_CREATED=true
+                # dbtVersion is required by the API (SupportedDbtVersions
+                # enum). "v1.10" matches the dbt-core line that pip-installs
+                # below. Bump in lock-step if dbt-core jumps a minor.
+                CREATE_BODY=$(jq -nc \
+                  --arg name "${PROJECT_NAME}" \
+                  --argjson dbt "${DBT_CONN}" \
+                  --argjson wh "${WAREHOUSE_CONN}" \
+                  '{
+                    name: $name,
+                    type: "DEFAULT",
+                    dbtVersion: "v1.10",
+                    dbtConnection: $dbt,
+                    warehouseConnection: $wh
+                  }')
+                CREATE_RESP=$(curl -sk -o /tmp/create.json -w "%{http_code}" \
+                  -H "Authorization: ApiKey ${LIGHTDASH_PAT}" \
+                  -H "Content-Type: application/json" \
+                  -X POST "${LIGHTDASH_URL}/api/v1/org/projects" \
+                  -d "${CREATE_BODY}")
+                if [ "${CREATE_RESP}" != "200" ] && [ "${CREATE_RESP}" != "201" ]; then
+                  echo "Project creation failed (HTTP ${CREATE_RESP}). Response:"
+                  cat /tmp/create.json
+                  exit 1
+                fi
+                PROJECT_UUID=$(jq -r '.results.project.projectUuid // .results.projectUuid // empty' /tmp/create.json)
+                if [ -z "${PROJECT_UUID}" ]; then
+                  echo "Project create response missing projectUuid:"
+                  cat /tmp/create.json
+                  exit 1
+                fi
+                echo "Created project ${PROJECT_NAME} (uuid=${PROJECT_UUID})."
+              else
+                echo "Found existing project ${PROJECT_NAME} (uuid=${PROJECT_UUID}); reconciling settings..."
+                # PATCH replaces the full UpdateProject body — Lightdash
+                # treats this as a config-as-code apply, so re-runs of this
+                # Job pull existing projects back to the GitHub connection
+                # + branch defined here.
+                UPDATE_BODY=$(jq -nc \
+                  --arg name "${PROJECT_NAME}" \
+                  --argjson dbt "${DBT_CONN}" \
+                  --argjson wh "${WAREHOUSE_CONN}" \
+                  '{
+                    name: $name,
+                    dbtVersion: "v1.10",
+                    dbtConnection: $dbt,
+                    warehouseConnection: $wh
+                  }')
+                UPDATE_RESP=$(curl -sk -o /tmp/update.json -w "%{http_code}" \
+                  -H "Authorization: ApiKey ${LIGHTDASH_PAT}" \
+                  -H "Content-Type: application/json" \
+                  -X PATCH "${LIGHTDASH_URL}/api/v1/projects/${PROJECT_UUID}" \
+                  -d "${UPDATE_BODY}")
+                if [ "${UPDATE_RESP}" != "200" ]; then
+                  echo "Project update failed (HTTP ${UPDATE_RESP}). Response:"
+                  cat /tmp/update.json
+                  exit 1
+                fi
+                echo "Reconciled project ${PROJECT_NAME} settings (branch=${REPO_BRANCH})."
+              fi
+
+              # 2. Clone the repo + render profiles.yml. profiles.yml lives in
+              # ~/.dbt by convention; dbt picks it up automatically when the
+              # `profile:` in dbt_project.yml matches (= "stocks").
+              echo "Cloning repo (branch: ${REPO_BRANCH})..."
+              # restartPolicy: OnFailure restarts the container in the same
+              # pod, so /workspace (emptyDir) survives — wipe REPO_DIR so
+              # each attempt clones fresh.
+              rm -rf "${REPO_DIR}"
+              mkdir -p /workspace ~/.dbt
+              git clone --depth=1 --branch "${REPO_BRANCH}" "${REPO_URL}" "${REPO_DIR}"
+              # Port 8123 = HTTP, which dbt-clickhouse 1.10+ uses by default
+              # (clickhouse-connect driver). lightdash deploy runs its own
+              # warehouse query during validation and was failing with
+              # "Port 9000 is for clickhouse-client program. You must use
+              # port 8123 for HTTP" when this used 9000.
+              cat > ~/.dbt/profiles.yml <<EOF
+              stocks:
+                target: prod
+                outputs:
+                  prod:
+                    type: clickhouse
+                    schema: stocks
+                    host: ${CLICKHOUSE_HOST}
+                    port: 8123
+                    user: ${CLICKHOUSE_USERNAME}
+                    password: ${CLICKHOUSE_PASSWORD}
+                    secure: False
+                    verify: False
+              EOF
+
+              # 3. Install dbt-clickhouse + Lightdash CLI. Pin the CLI to the
+              # running server version (0.3455.0) so the deployed manifest
+              # format matches. dbt-core/dbt-clickhouse pins must stay in
+              # lockstep with dbt/pyproject.toml so the bootstrap and Dagster's
+              # containerised dbt resolve the same manifest schema. NOTE: drop
+              # the npm --silent flag so install failures (e.g. OOM during the
+              # native @duckdb/node-bindings step) surface in the logs.
+              echo "Installing dbt-clickhouse + lightdash CLI..."
+              python3 -m venv /venv
+              /venv/bin/pip install --quiet "dbt-core>=1.10,<1.11" "dbt-clickhouse>=1.10,<1.11"
+              npm install -g @lightdash/cli@0.3455.0
+
+              export PATH="/venv/bin:${PATH}"
+
+              # 4. dbt deps + compile produces target/manifest.json which
+              # `lightdash deploy` ships to the API.
+              # Force dbt to use the profile rendered into ~/.dbt above (the
+              # in-cluster ClickHouse + stocks creds). Without this, dbt picks
+              # up the stocks repo's committed dbt/profiles.yml (project dir
+              # wins), whose `prod` target points at clickhouse.internal:443 and
+              # needs DBT_CLICKHOUSE_PASSWORD — unset here — so compile fails with
+              # ClickHouse AUTHENTICATION_FAILED. Persists for lightdash deploy.
+              export DBT_PROFILES_DIR="${HOME}/.dbt"
+              echo "Compiling dbt project..."
+              cd "${DBT_DIR}"
+              dbt deps
+              dbt compile
+
+              # 5. Push compiled artifacts into the Lightdash project —
+              # ONLY when this Job invocation just created the project.
+              # On reconcile re-runs (PATCH path), CI's lightdash-deploy.yml
+              # is the authoritative deploy path: it ships the manifest
+              # AND runs finalize-match-dashboard.sh which substitutes
+              # filter UUIDs into the matches event_id drill-through URL.
+              # Re-deploying from source here would overwrite that
+              # substitution with the placeholder URL.
+              # Auth + project selection via env: LIGHTDASH_URL,
+              # LIGHTDASH_API_KEY, LIGHTDASH_PROJECT. Recent CLIs dropped
+              # the --project flag in favor of the env var.
+              # --select tag:lightdash restricts the explores published to
+              # Lightdash to models tagged for it (set in dbt_project.yml).
+              # Source/raw/elementary models are intentionally hidden from
+              # business users — they have no Lightdash annotations and
+              # only exist for transformations or monitoring.
+              export LIGHTDASH_URL
+              export LIGHTDASH_API_KEY="${LIGHTDASH_PAT}"
+              export LIGHTDASH_PROJECT="${PROJECT_UUID}"
+              if [ "${PROJECT_CREATED}" = "true" ]; then
+                echo "Seeding new project ${PROJECT_UUID} with initial lightdash deploy..."
+                lightdash deploy --project-dir "${DBT_DIR}" --select tag:lightdash --ignore-errors
+              else
+                echo "Project ${PROJECT_UUID} already exists; skipping lightdash deploy (CI handles ongoing sync)."
+              fi
+
+              # 6. Write the project UUID back to Vault. Forgejo Actions
+              # workflows (.forgejo/workflows/lightdash-deploy.yml,
+              # lightdash-preview.yml) fetch it from
+              # secret/lightdash-stocks-project.uuid at runtime so the UUID
+              # never has to live in Forgejo's secret store. Re-runs of
+              # this Job overwrite the field with the same value (KV v2
+              # versioning takes care of dupes); on a fresh project the
+              # POST creates a new path.
+              VAULT_ADDR="http://vault.vault.svc.cluster.local:8200"
+              VAULT_PATH="secret/data/lightdash-stocks-project"
+              echo "Writing project UUID to Vault at ${VAULT_PATH}..."
+              VAULT_RESP=$(curl -sk -X POST \
+                -H "X-Vault-Token: ${VAULT_TOKEN}" \
+                -H "Content-Type: application/json" \
+                "${VAULT_ADDR}/v1/${VAULT_PATH}" \
+                -d "$(jq -nc --arg u "${PROJECT_UUID}" '{data: {uuid: $u}}')")
+              echo "${VAULT_RESP}" | jq -e '.data.version' >/dev/null || {
+                echo "Failed to write UUID to Vault. Response:"
+                echo "${VAULT_RESP}"
+                exit 1
+              }
+              echo "Bootstrap complete. Lightdash should now be exit the 'Waiting for data' state."
+          env:
+            - name: LIGHTDASH_PROJECT_NAME
+              value: stocks
+            - name: GIT_REPO
+              value: example-org/stocks
+            - name: GIT_BRANCH
+              value: main
+            - name: LIGHTDASH_PAT
+              valueFrom:
+                secretKeyRef:
+                  name: lightdash-stocks-project-bootstrap
+                  key: lightdash-stocks-pat
+            - name: CLICKHOUSE_USERNAME
+              valueFrom:
+                secretKeyRef:
+                  name: lightdash-stocks-project-bootstrap
+                  key: clickhouse-username
+            - name: CLICKHOUSE_PASSWORD
+              valueFrom:
+                secretKeyRef:
+                  name: lightdash-stocks-project-bootstrap
+                  key: clickhouse-password
+            - name: GIT_USERNAME
+              valueFrom:
+                secretKeyRef:
+                  name: lightdash-stocks-project-bootstrap
+                  key: git-username
+            - name: GIT_TOKEN
+              valueFrom:
+                secretKeyRef:
+                  name: lightdash-stocks-project-bootstrap
+                  key: git-token
+            - name: VAULT_TOKEN
+              valueFrom:
+                secretKeyRef:
+                  name: lightdash-stocks-project-bootstrap
+                  key: vault-token
+          volumeMounts:
+            - name: workspace
+              mountPath: /workspace
+          resources:
+            requests:
+              cpu: 200m
+              memory: 1Gi
+            # The npm install of @lightdash/cli (native @duckdb/node-bindings)
+            # plus dbt compile peaks well above 1Gi; the old 1Gi cap OOM-killed
+            # the npm child mid-install, surfacing as the container's exitCode 2.
+            limits:
+              cpu: 1000m
+              memory: 3Gi
+      volumes:
+        - name: workspace
+          emptyDir: {}

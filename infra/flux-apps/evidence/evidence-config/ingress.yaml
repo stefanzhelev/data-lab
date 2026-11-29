@@ -1,0 +1,31 @@
+---
+# Internal-only ingress for evidence.dev. Served on the `internalsecure`
+# entrypoint (NOT exposed on the public Hetzner LB) — traffic can only
+# arrive via the traefik-internal ClusterIP reachable through the NetBird
+# VPN. TLS issued by cert-manager via DNS-01 (letsencrypt-prod) for
+# internal.example.com. Mirrors flux-apps/grafana/grafana-config/ingress.yaml.
+apiVersion: networking.k8s.io/v1
+kind: Ingress
+metadata:
+  name: evidence
+  namespace: evidence
+  annotations:
+    cert-manager.io/cluster-issuer: letsencrypt-prod
+    traefik.ingress.kubernetes.io/router.entrypoints: internalsecure
+spec:
+  ingressClassName: traefik
+  tls:
+    - secretName: evidence-tls
+      hosts:
+        - evidence.internal.example.com
+  rules:
+    - host: evidence.internal.example.com
+      http:
+        paths:
+          - path: /
+            pathType: Prefix
+            backend:
+              service:
+                name: evidence
+                port:
+                  number: 80

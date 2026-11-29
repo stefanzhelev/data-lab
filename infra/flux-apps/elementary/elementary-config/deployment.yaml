@@ -1,0 +1,92 @@
+---
+# Single-replica nginx serving the Elementary EDR observability report.
+# The HTML is rendered by the elementary_report Airflow DAG
+# (airflow-dags/elementary_report.py) and written to the shared NFS share
+# at /export/elementary; the pod mounts that path read-only as
+# /usr/share/nginx/html. To refresh the report, trigger the DAG (or wait
+# for the 08:30 daily run).
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: elementary
+  namespace: elementary
+  labels:
+    app.kubernetes.io/name: elementary
+spec:
+  replicas: 1
+  strategy:
+    type: RollingUpdate
+    rollingUpdate:
+      maxSurge: 1
+      maxUnavailable: 0
+  selector:
+    matchLabels:
+      app.kubernetes.io/name: elementary
+  template:
+    metadata:
+      labels:
+        app.kubernetes.io/name: elementary
+    spec:
+      nodeSelector:
+        node-role: stateless-single
+      securityContext:
+        runAsNonRoot: true
+        runAsUser: 101
+        runAsGroup: 101
+        fsGroup: 101
+        seccompProfile:
+          type: RuntimeDefault
+      containers:
+        - name: nginx
+          image: nginxinc/nginx-unprivileged:1.27
+          imagePullPolicy: IfNotPresent
+          ports:
+            - containerPort: 8080
+              name: http
+          resources:
+            requests:
+              cpu: 50m
+              memory: 64Mi
+            limits:
+              cpu: 500m
+              memory: 256Mi
+          readinessProbe:
+            httpGet:
+              path: /
+              port: http
+            initialDelaySeconds: 3
+            periodSeconds: 10
+          livenessProbe:
+            httpGet:
+              path: /
+              port: http
+            initialDelaySeconds: 10
+            periodSeconds: 30
+          securityContext:
+            allowPrivilegeEscalation: false
+            readOnlyRootFilesystem: true
+            capabilities:
+              drop:
+                - ALL
+          volumeMounts:
+            - name: html
+              mountPath: /usr/share/nginx/html
+              readOnly: true
+            - name: tmp
+              mountPath: /tmp
+            - name: nginx-cache
+              mountPath: /var/cache/nginx
+            - name: nginx-run
+              mountPath: /var/run
+      volumes:
+        - name: html
+          nfs:
+            server: 10.10.126.198
+            path: /export/elementary
+            readOnly: true
+        - name: tmp
+          emptyDir: {}
+        - name: nginx-cache
+          emptyDir: {}
+        - name: nginx-run
+          emptyDir: {}

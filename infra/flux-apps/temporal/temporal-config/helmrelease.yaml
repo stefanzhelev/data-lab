@@ -1,0 +1,135 @@
+---
+# Temporal — the workflow engine the trading app's backtests run on.
+#
+# The trading web service starts a workflow and returns; the Nautilus worker executes
+# it. Everything that makes a long backtest survivable — retry on worker loss,
+# heartbeats, timeouts, cancellation, and the guarantee that a submitted run is not
+# lost when a pod is evicted — is here rather than in the app.
+#
+# 🚨 TEMPORAL IS NOT A RESULT STORE. It carries a run id and a status. Trades, fills
+# and equity go to ClickHouse: workflow payloads are size-capped, history is capped in
+# both event count and bytes, and history is retention-bounded per namespace — so
+# results kept here would either exceed the payload limit or silently expire.
+#
+# 🚨 CHART 1.6.0 NO LONGER BUNDLES DATASTORES. Older guides tell you to disable
+# `cassandra.enabled`, `prometheus.enabled` and friends; those keys do not exist here
+# and setting them is a silent no-op that reads as configuration. Persistence is
+# entirely the `server.config.persistence` block below.
+apiVersion: helm.toolkit.fluxcd.io/v2
+kind: HelmRelease
+metadata:
+  name: temporal
+  namespace: flux-system
+spec:
+  interval: 30m
+  chart:
+    spec:
+      chart: temporal
+      # Pinned. The schema migration runs on upgrade, and a chart that floats a major
+      # version floats the server version and its schema with it.
+      version: '1.6.0'
+      sourceRef:
+        kind: HelmRepository
+        name: temporal
+        namespace: flux-system
+      interval: 12h
+  releaseName: temporal
+  targetNamespace: temporal
+  install:
+    # The schema job runs as a Helm hook and migrates two databases from empty before
+    # any server pod passes a readiness probe.
+    timeout: 20m
+    remediation:
+      retries: 3
+  upgrade:
+    timeout: 20m
+    cleanupOnFail: true
+    remediation:
+      retries: 3
+  values:
+    server:
+      config:
+        # 🚨 THE NAMESPACE IS NOT CREATED BY DEFAULT, and nothing says so until a
+        # worker starts: `create` is false in the chart's values, the server comes up
+        # perfectly healthy with no namespaces in it, and every worker then dies with
+        #   Worker validation failed: Namespace default is not found
+        # The Job is `describe || create`, so it is safe to leave enabled forever.
+        namespaces:
+          create: true
+          namespace:
+            - name: default
+              # 🚨 HISTORY RETENTION, NOT RESULT RETENTION. Nothing durable lives here
+              # — trades, fills and metrics are in ClickHouse — so this only bounds how
+              # long a finished run's execution history stays inspectable. Two weeks is
+              # long enough to debug a failure someone reports on Monday; the chart
+              # default of 3d is not.
+              retention: 14d
+
+        # 🚨 IMMUTABLE AFTER THE FIRST SETUP. numHistoryShards is baked into the data
+        # on schema creation; changing it later does not reshard, it corrupts. 512 is
+        # the chart default and is far more than this workload needs — but the cost of
+        # being wrong downward is a rebuild, so it stays at the default.
+        numHistoryShards: 512
+        persistence:
+          defaultStore: default
+          visibilityStore: visibility
+          datastores:
+            # 🚨 `existingSecret` and `secretKey` live INSIDE the sql block, not
+            # beside it. templates/_helpers.tpl reads them off the store config it
+            # gets from `get $datastore "sql"`; one level out they are silently
+            # ignored and the rendered config carries an empty password.
+            default:
+              sql:
+                pluginName: postgres12
+                databaseName: temporal
+                connectAddr: cnpg18-rw.cnpg.svc.cluster.local:5432
+                connectProtocol: tcp
+                user: temporal
+                existingSecret: temporal-db
+                secretKey: password
+                # Created by flux-apps/temporal/temporal-database, so the chart's own
+                # create-database init container is skipped — it would otherwise need
+                # CREATEDB on a role that has no other use for it.
+                createDatabase: false
+                maxConns: 20
+                maxIdleConns: 20
+                maxConnLifetime: 1h
+                tls:
+                  enabled: true
+                  # cnpg serves its own CA. Verification is off for the hostname, not
+                  # for the transport: the connection is still encrypted, and this
+                  # matches the sslmode=require every other module here uses.
+                  enableHostVerification: false
+            visibility:
+              sql:
+                pluginName: postgres12
+                databaseName: temporal_visibility
+                connectAddr: cnpg18-rw.cnpg.svc.cluster.local:5432
+                connectProtocol: tcp
+                user: temporal
+                existingSecret: temporal-db
+                secretKey: password
+                createDatabase: false
+                maxConns: 10
+                maxIdleConns: 10
+                maxConnLifetime: 1h
+                tls:
+                  enabled: true
+                  enableHostVerification: false
+
+    # 🚨 NO INGRESS, ON PURPOSE. The UI is genuinely useful for reading a failed
+    # backtest's history, but exposing it means a DNS record, a certificate and an
+    # Authentik provider — and it would be the only unauthenticated door into workflow
+    # payloads if any of those were got wrong. Reach it with:
+    #   kubectl port-forward -n temporal svc/temporal-web 8080:8080
+    # Adding the ingress later is the same three-module pattern the trading app uses.
+    web:
+      enabled: true
+      ingress:
+        enabled: false
+
+    # The frontend is what workers and the app dial:
+    #   temporal-frontend.temporal.svc.cluster.local:7233
+    frontend:
+      service:
+        type: ClusterIP

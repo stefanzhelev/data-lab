@@ -1,0 +1,516 @@
+---
+apiVersion: helm.toolkit.fluxcd.io/v2
+kind: HelmRelease
+metadata:
+  name: dagster
+  namespace: flux-system
+spec:
+  interval: 30m
+  chart:
+    spec:
+      chart: dagster
+      # Semver range so Flux tracks the latest 1.x. Pin to an exact version
+      # once verified against the deployed dagster-webserver image tag — the
+      # chart version tracks the Dagster release line.
+      version: '>=1.9.0 <2.0.0'
+      sourceRef:
+        kind: HelmRepository
+        name: dagster
+        namespace: flux-system
+      interval: 12h
+  releaseName: dagster
+  targetNamespace: dagster
+  install:
+    crds: Create
+    timeout: 15m
+    remediation:
+      retries: 3
+  upgrade:
+    crds: CreateReplace
+    timeout: 15m
+    remediation:
+      retries: 3
+  values:
+    # ---- External PostgreSQL (shared CNPG cluster) ----------------------
+    # Disable the bundled PostgreSQL StatefulSet and point Dagster's storage
+    # at the CNPG cluster. The password Secret (dagster-postgresql, key
+    # postgresql-password) is rendered by dagster-external-secrets; host/user/
+    # db are supplied here. generatePostgresqlPasswordSecret=false so the chart
+    # consumes our ExternalSecret rather than minting its own.
+    postgresql:
+      enabled: false
+      postgresqlHost: "cnpg18-rw.cnpg.svc.cluster.local"
+      postgresqlUsername: "dagster"
+      postgresqlDatabase: "dagster"
+      postgresqlParams:
+        sslmode: require
+      service:
+        port: 5432
+    generatePostgresqlPasswordSecret: false
+    global:
+      postgresqlSecretName: dagster-postgresql
+    # Pull secret for the user-code image (webserver/daemon also reference it
+    # for the dagster system image if it ever moves to Harbor).
+    imagePullSecrets:
+      - name: docker-registry
+    # ---- Webserver (UI) -------------------------------------------------
+    # Co-located on the 32 GiB stateless-single box alongside Airflow; see
+    # flux-clusters/dev/cluster.yaml for the pool/role mapping.
+    dagsterWebserver:
+      replicaCount: 1
+      nodeSelector:
+        node-role: stateful-single
+      service:
+        type: ClusterIP
+        port: 80
+      resources:
+        requests:
+          cpu: 100m
+          memory: 256Mi
+        limits:
+          cpu: 500m
+          memory: 512Mi
+    # ---- Daemon (schedules, sensors, run queue, run monitoring) ---------
+    dagsterDaemon:
+      enabled: true
+      nodeSelector:
+        node-role: stateful-single
+      resources:
+        requests:
+          cpu: 100m
+          memory: 256Mi
+        limits:
+          cpu: 500m
+          memory: 512Mi
+      # Run queue: cap concurrency so a large backfill can't storm the single
+      # stateful node with run pods. The chart default is maxConcurrentRuns: -1
+      # (unlimited), which let a 1,280-partition backfill spawn ~25 concurrent
+      # pods and OOM-kill the minute run pods. Global cap 8; backfill runs are
+      # throttled to 4 via the dagster/backfill tag so ad-hoc/scheduled runs
+      # stay responsive.
+      runCoordinator:
+        enabled: true
+        type: QueuedRunCoordinator
+        config:
+          queuedRunCoordinator:
+            maxConcurrentRuns: 8
+            tagConcurrencyLimits:
+              - key: "dagster/backfill"
+                limit: 4
+              # 🚨 Strategy extraction is serialised HERE, in the queue, not by
+              # the `codex` concurrency pool in the futures code. The pool gates
+              # op execution, which is too late: the run pod is already created
+              # and then idles waiting for a slot. Measured 2026-08-22 with a
+              # pool of 1 — eight pods launched at once, seven doing nothing
+              # while holding seven of the eight GLOBAL run slots that
+              # stocks-code, fortune-code and clickhouse-code share.
+              #
+              # Limit 1 because codex wants one auth.json per runner:
+              # concurrent `codex exec` processes racing a token refresh can
+              # corrupt the credential and cost a human device-auth to recover.
+              # Set by youtube_extraction_job in the futures repo; keep the key
+              # in lock-step with EXTRACTION_TAG there.
+              - key: "youtube/extraction"
+                limit: 1
+    # ---- Run launcher ---------------------------------------------------
+    # K8sRunLauncher launches one Job/pod per run into the release namespace
+    # (dagster); the chart provisions the run-launcher ServiceAccount + Role
+    # there. Run pods inherit the Harbor pull secret from the top-level
+    # `imagePullSecrets` via that ServiceAccount — the k8sRunLauncher schema
+    # has no imagePullSecrets field of its own.
+    runLauncher:
+      type: K8sRunLauncher
+      config:
+        k8sRunLauncher:
+          imagePullPolicy: Always
+    # ---- User code (gRPC code location) ---------------------------------
+    # Images built + pushed by .forgejo/workflows/dagster-fortune-build.yml and
+    # dagster-clickhouse-build.yml from the dagster/*-project/ build contexts.
+    # The webserver/daemon auto-discover these
+    # code location via the chart-generated workspace.yaml. Until the first
+    # CI build publishes the image this Deployment sits in ImagePullBackOff —
+    # trigger the workflow once (workflow_dispatch) after bootstrap.
+    dagster-user-deployments:
+      enabled: true
+      imagePullSecrets:
+        - name: docker-registry
+      deployments:
+        - name: fortune-code
+          image:
+            repository: harbor.internal.example.com/dagster/user-code
+            tag: latest
+            pullPolicy: Always
+          dagsterApiGrpcArgs:
+            - "--module-name"
+            - "fortune_project.definitions"
+          port: 3030
+          nodeSelector:
+            node-role: stateful-single
+          includeConfigInLaunchedRuns:
+            enabled: true
+          resources:
+            requests:
+              cpu: 100m
+              memory: 256Mi
+            limits:
+              cpu: 1000m
+              memory: 1Gi
+        # Second code location — the `stocks` project (separate repo,
+        # github.com/example-org/stocks). Its image is built by that repo's
+        # Forgejo CI and pushed to the shared Harbor dagster project. Runtime
+        # creds (massive.com API + S3, stocks ClickHouse user, Hetzner OS
+        # staging) come from the stocks-secrets ExternalSecret
+        # (flux-apps/stocks/stocks-external-secrets); envSecrets injects them
+        # and includeConfigInLaunchedRuns propagates them to launched run pods.
+        # Until the first stocks CI build publishes the image this Deployment
+        # sits in ImagePullBackOff (fortune-code and the webserver/daemon are
+        # unaffected — code locations are independent).
+        - name: stocks-code
+          image:
+            repository: harbor.internal.example.com/dagster/stocks-code
+            tag: 6d162f2db5aaaf51453f27a534019f514fabe2da
+            pullPolicy: Always
+          dagsterApiGrpcArgs:
+            - "--module-name"
+            - "dagster_project.definitions"
+          port: 3030
+          # env (a list → chart renders it verbatim, valueFrom supported).
+          # stocks-secrets exposes UPPER_SNAKE keys (template-renamed); the dlt code reads dlt-style
+          # env names, so remap via secretKeyRef. Non-secret config is plain.
+          # ClickHouse = in-cluster native service (NOT the :443 HTTP ingress).
+          env:
+            - name: MASSIVE_REST_BASE_URL
+              value: "https://api.massive.com"
+            # Free tier = 5 req/min; proactively throttle to avoid 429s. Set to
+            # 0 (or remove) once on a paid tier.
+            - name: MASSIVE_REST_MAX_RPM
+              value: "5"
+            - name: MASSIVE_API_KEY
+              valueFrom:
+                secretKeyRef:
+                  name: stocks-secrets
+                  key: MASSIVE_API_KEY
+            - name: MASSIVE_S3_ENDPOINT_URL
+              value: "https://files.massive.com"
+            - name: MASSIVE_S3_BUCKET
+              value: "flatfiles"
+            - name: MASSIVE_S3_ACCESS_KEY_ID
+              valueFrom:
+                secretKeyRef:
+                  name: stocks-secrets
+                  key: MASSIVE_S3_ACCESS_KEY
+            - name: MASSIVE_S3_SECRET_ACCESS_KEY
+              valueFrom:
+                secretKeyRef:
+                  name: stocks-secrets
+                  key: MASSIVE_S3_SECRET_KEY
+            - name: DESTINATION__CLICKHOUSE__CREDENTIALS__HOST
+              value: "clickhouse-clickhouse.clickhouse.svc.cluster.local"
+            - name: DESTINATION__CLICKHOUSE__CREDENTIALS__PORT
+              value: "9000"
+            - name: DESTINATION__CLICKHOUSE__CREDENTIALS__HTTP_PORT
+              value: "8123"
+            - name: DESTINATION__CLICKHOUSE__CREDENTIALS__SECURE
+              value: "0"
+            - name: DESTINATION__CLICKHOUSE__CREDENTIALS__DATABASE
+              value: "stocks__raw"
+            - name: DESTINATION__CLICKHOUSE__CREDENTIALS__USERNAME
+              valueFrom:
+                secretKeyRef:
+                  name: stocks-secrets
+                  key: CLICKHOUSE_USER
+            - name: DESTINATION__CLICKHOUSE__CREDENTIALS__PASSWORD
+              valueFrom:
+                secretKeyRef:
+                  name: stocks-secrets
+                  key: CLICKHOUSE_PASSWORD
+            - name: DESTINATION__FILESYSTEM__BUCKET_URL
+              value: "s3://example-stocks"
+            - name: DESTINATION__FILESYSTEM__CREDENTIALS__REGION_NAME
+              value: "fsn1"
+            - name: DESTINATION__FILESYSTEM__CREDENTIALS__ENDPOINT_URL
+              valueFrom:
+                secretKeyRef:
+                  name: stocks-secrets
+                  key: STOCKS_S3_ENDPOINT
+            - name: DESTINATION__FILESYSTEM__CREDENTIALS__AWS_ACCESS_KEY_ID
+              valueFrom:
+                secretKeyRef:
+                  name: stocks-secrets
+                  key: STOCKS_S3_ACCESS_KEY
+            - name: DESTINATION__FILESYSTEM__CREDENTIALS__AWS_SECRET_ACCESS_KEY
+              valueFrom:
+                secretKeyRef:
+                  name: stocks-secrets
+                  key: STOCKS_S3_SECRET_KEY
+            # dbt → ClickHouse over the HTTP interface (the dagster-dbt assets;
+            # NOT the dlt native-protocol path above). profiles.yml `prod` target
+            # defaults host/port to the :443 TLS ingress (proven fortune/lightdash
+            # path), so only user + password need wiring — both reuse the stocks
+            # CH credential whose grants are scoped to stocks* databases.
+            - name: DBT_CLICKHOUSE_USER
+              valueFrom:
+                secretKeyRef:
+                  name: stocks-secrets
+                  key: CLICKHOUSE_USER
+            - name: DBT_CLICKHOUSE_PASSWORD
+              valueFrom:
+                secretKeyRef:
+                  name: stocks-secrets
+                  key: CLICKHOUSE_PASSWORD
+            # --- IBKR borrow-fee asset (ibkr_borrow_rates, BORROW_SOURCE=tws) ---
+            # signals.py reads the day's qualifying tickers from ClickHouse over
+            # HTTP; it uses DBT_CLICKHOUSE_HOST (else CLICKHOUSE_HOST). dbt already
+            # DEFAULTS this host in profiles.yml but never sets the env, so
+            # signals.py would KeyError — set it explicitly to the SAME value dbt
+            # resolves (the :443 TLS ingress), a no-op for dbt. Port/secure fall to
+            # signals.py's 443/secure defaults, matching dbt.
+            - name: DBT_CLICKHOUSE_HOST
+              value: "clickhouse.internal.example.com"
+            # tws.py reads the borrow fee via the TWS API (reqHistoricalData
+            # FEE_RATE) on the SHARED IB Gateway in the redpanda ns — a read-only
+            # client on a distinct clientId (producer 11, executor 20, borrow 21).
+            # One IBKR session, one login.
+            - name: BORROW_SOURCE
+              value: "tws"
+            - name: IB_HOST
+              value: "ib-gateway.redpanda.svc.cluster.local"
+            - name: IB_PORT
+              value: "4004" # paper socat API port (4003 = live)
+            - name: IB_CLIENT_ID
+              value: "21"
+          nodeSelector:
+            node-role: stateful-single
+          includeConfigInLaunchedRuns:
+            enabled: true
+          resources:
+            requests:
+              cpu: 100m
+              memory: 256Mi
+            limits:
+              cpu: 1000m
+              memory: 1Gi
+        # Fourth code location — the `futures` project (separate repo,
+        # github.com/example-org/futures). Structural clone of stocks-code: massive.com
+        # FUTURES flat files land as parquet on Hetzner and dbt reads them into
+        # ClickHouse `futures__*`. Its image is built by that repo's Forgejo CI and
+        # pushed to the shared Harbor dagster project. Runtime creds come from the
+        # futures-secrets ExternalSecret (flux-apps/futures/futures-external-secrets);
+        # includeConfigInLaunchedRuns propagates them to launched run pods.
+        #
+        # No dlt here — unlike stocks, this project writes parquet directly and has
+        # no DESTINATION__* env at all. ClickHouse is reached ONLY by dbt over the
+        # :443 HTTP ingress, and the raw parquet is read server-side by the
+        # `s3_futures` named collection, so no Hetzner keys reach ClickHouse via env.
+        #
+        # Until the first futures CI build publishes the image this Deployment sits
+        # in ImagePullBackOff (the other code locations are unaffected — locations
+        # are independent).
+        - name: futures-code
+          image:
+            repository: harbor.internal.example.com/dagster/futures-code
+            # Bumped to the immutable :<sha> by the futures repo's CI after each
+            # build — a moving :latest never changes git content and so never
+            # triggers a Flux reconcile.
+            tag: 0e7d5842319f2ccef3b7b6c6e294303e02cea949
+            pullPolicy: Always
+          dagsterApiGrpcArgs:
+            - "--module-name"
+            - "dagster_project.definitions"
+          # Same port as the other locations — each runs in its own pod, so there
+          # is no collision to avoid.
+          port: 3030
+          env:
+            # --- massive REST (futures reference: products + contracts) ---
+            - name: MASSIVE_REST_BASE_URL
+              value: "https://api.massive.com"
+            # Futures Starter = unlimited calls, so no client-side throttle
+            # (contrast stocks-code above, which is on a 5/min free tier).
+            - name: MASSIVE_REST_MAX_RPM
+              value: "0"
+            - name: MASSIVE_API_KEY
+              valueFrom:
+                secretKeyRef:
+                  name: futures-secrets
+                  key: MASSIVE_API_KEY
+            # --- massive S3 flat files (the bulk feed) ---
+            - name: MASSIVE_S3_ENDPOINT_URL
+              value: "https://files.massive.com"
+            - name: MASSIVE_S3_BUCKET
+              value: "flatfiles"
+            - name: MASSIVE_S3_ACCESS_KEY_ID
+              valueFrom:
+                secretKeyRef:
+                  name: futures-secrets
+                  key: MASSIVE_S3_ACCESS_KEY
+            - name: MASSIVE_S3_SECRET_ACCESS_KEY
+              valueFrom:
+                secretKeyRef:
+                  name: futures-secrets
+                  key: MASSIVE_S3_SECRET_KEY
+            # --- raw layer: Hetzner Object Storage (durable parquet) ---
+            - name: FUTURES_RAW_S3_BUCKET_URL
+              value: "s3://example-futures"
+            - name: FUTURES_RAW_S3_REGION
+              value: "fsn1"
+            - name: FUTURES_RAW_S3_ENDPOINT_URL
+              valueFrom:
+                secretKeyRef:
+                  name: futures-secrets
+                  key: FUTURES_S3_ENDPOINT
+            - name: FUTURES_RAW_S3_ACCESS_KEY_ID
+              valueFrom:
+                secretKeyRef:
+                  name: futures-secrets
+                  key: FUTURES_S3_ACCESS_KEY
+            - name: FUTURES_RAW_S3_SECRET_ACCESS_KEY
+              valueFrom:
+                secretKeyRef:
+                  name: futures-secrets
+                  key: FUTURES_S3_SECRET_KEY
+            # --- dbt → ClickHouse (HTTP interface over the TLS ingress) ---
+            # profiles.yml `prod` defaults host/port to
+            # clickhouse.internal.example.com:443, which works in-cluster too,
+            # so only user + password need wiring. DBT_TARGET defaults to prod.
+            - name: DBT_CLICKHOUSE_USER
+              valueFrom:
+                secretKeyRef:
+                  name: futures-secrets
+                  key: CLICKHOUSE_USER
+            - name: DBT_CLICKHOUSE_PASSWORD
+              valueFrom:
+                secretKeyRef:
+                  name: futures-secrets
+                  key: CLICKHOUSE_PASSWORD
+            # --- YouTube sourcing: the trading raw layer on Hetzner ---
+            # Same Hetzner key as FUTURES_S3_* (one key serves every bucket on
+            # the account), different bucket and a different write discipline —
+            # this layer only ever appends timestamped observations.
+            - name: TRADING_S3_BUCKET
+              valueFrom:
+                secretKeyRef:
+                  name: futures-secrets
+                  key: TRADING_S3_BUCKET
+            - name: TRADING_S3_ENDPOINT_URL
+              valueFrom:
+                secretKeyRef:
+                  name: futures-secrets
+                  key: TRADING_S3_ENDPOINT
+            - name: TRADING_S3_REGION
+              valueFrom:
+                secretKeyRef:
+                  name: futures-secrets
+                  key: TRADING_S3_REGION
+            - name: TRADING_S3_ACCESS_KEY_ID
+              valueFrom:
+                secretKeyRef:
+                  name: futures-secrets
+                  key: TRADING_S3_ACCESS_KEY
+            - name: TRADING_S3_SECRET_ACCESS_KEY
+              valueFrom:
+                secretKeyRef:
+                  name: futures-secrets
+                  key: TRADING_S3_SECRET_KEY
+            # 🚨 Without this the YouTube assets fail in-cluster and ONLY
+            # in-cluster, in TWO different ways, both by IP reputation on the
+            # Hetzner range (measured 2026-08-20):
+            #   transcripts — RequestBlocked, while robots.txt from the same pod
+            #                 returns 200, so it is not egress;
+            #   yt-dlp      — "Sign in to confirm you're not a bot" on the
+            #                 per-video extract, even though the channel LISTING
+            #                 succeeds unproxied. That asymmetry is nasty: the
+            #                 sensor looks healthy and registers every partition,
+            #                 then every run fails.
+            # One variable covers both so the two halves cannot disagree about
+            # whether the VPN is in use. socks5h, not socks5: the `h` resolves
+            # DNS tunnel-side, so lookups neither leak to cluster DNS nor return
+            # a geo-mismatched address.
+            - name: YOUTUBE_PROXY
+              value: "socks5h://futures-wireproxy.dagster.svc.cluster.local:1080"
+            # Seconds of random pre-fetch delay. Set here rather than left to
+            # the code default so it is tunable by reconcile instead of by image
+            # rebuild. It was 20 when a single exit carried everything, which
+            # was a mitigation for a per-IP budget that pacing could not
+            # actually fix; the exit pool fixed it, so this is now only a
+            # de-burst for run pods starting together — at ~139 videos, 20s was
+            # pure dead time.
+            - name: YOUTUBE_FETCH_JITTER_S
+              value: "3"
+          nodeSelector:
+            node-role: stateful-single
+          includeConfigInLaunchedRuns:
+            enabled: true
+          resources:
+            requests:
+              cpu: 100m
+              memory: 256Mi
+            limits:
+              cpu: 1000m
+              memory: 1Gi
+        # Third code location — the `clickhouse-code` project (dagster/clickhouse
+        # -project, this repo). Daily differential + weekly full ClickHouse
+        # backups, plus the Sunday restore-validation against the clickhouse-
+        # restore standby. Image built by .forgejo/workflows/dagster-clickhouse-
+        # build.yml into the shared dagster Harbor project. Runtime creds come
+        # from the clickhouse-backup-creds ExternalSecret (dagster-external-
+        # secrets); env wires CH admin (both prod + restore hosts) and the S3
+        # prune creds, and includeConfigInLaunchedRuns propagates them to
+        # launched run pods. Until the first CI build publishes the image this
+        # Deployment sits in ImagePullBackOff (other code locations unaffected).
+        - name: clickhouse-code
+          image:
+            repository: harbor.internal.example.com/dagster/clickhouse-code
+            tag: latest
+            pullPolicy: Always
+          dagsterApiGrpcArgs:
+            - "--module-name"
+            - "clickhouse_project.definitions"
+          port: 3030
+          env:
+            # In-cluster native services (NOT the :443 HTTP ingress); the jobs
+            # connect over 8123 (CH_HTTP_PORT default in the code).
+            - name: CH_PROD_HOST
+              value: "clickhouse-clickhouse.clickhouse.svc.cluster.local"
+            - name: CH_RESTORE_HOST
+              value: "clickhouse-restore.clickhouse.svc.cluster.local"
+            - name: CLICKHOUSE_USERNAME
+              valueFrom:
+                secretKeyRef:
+                  name: clickhouse-backup-creds
+                  key: CLICKHOUSE_USERNAME
+            - name: CLICKHOUSE_PASSWORD
+              valueFrom:
+                secretKeyRef:
+                  name: clickhouse-backup-creds
+                  key: CLICKHOUSE_PASSWORD
+            - name: S3_BACKUP_ENDPOINT
+              valueFrom:
+                secretKeyRef:
+                  name: clickhouse-backup-creds
+                  key: S3_BACKUP_ENDPOINT
+            - name: S3_BACKUP_ACCESS_KEY_ID
+              valueFrom:
+                secretKeyRef:
+                  name: clickhouse-backup-creds
+                  key: S3_BACKUP_ACCESS_KEY_ID
+            - name: S3_BACKUP_SECRET_ACCESS_KEY
+              valueFrom:
+                secretKeyRef:
+                  name: clickhouse-backup-creds
+                  key: S3_BACKUP_SECRET_ACCESS_KEY
+            - name: S3_BACKUP_REGION
+              valueFrom:
+                secretKeyRef:
+                  name: clickhouse-backup-creds
+                  key: S3_BACKUP_REGION
+          nodeSelector:
+            node-role: stateful-single
+          includeConfigInLaunchedRuns:
+            enabled: true
+          resources:
+            requests:
+              cpu: 100m
+              memory: 256Mi
+            limits:
+              cpu: 1000m
+              memory: 1Gi

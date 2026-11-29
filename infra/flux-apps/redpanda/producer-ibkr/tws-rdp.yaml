@@ -1,0 +1,59 @@
+---
+# Durable RDP access to the TWS desktop: tws.internal.example.com:3389
+#
+# Replaces `kubectl port-forward`, which breaks on every pod restart (the pod name
+# changes) and dies with the shell that started it.
+#
+# No DNS record is needed: *.internal.example.com is a wildcard pointing at
+# the traefik-internal ClusterIP (10.10.120.1), which is inside the 10.10.0.0/16
+# range the Headscale subnet routers advertise. Any tailnet member can therefore
+# reach it; nothing is published to the internet (the `rdp` entrypoint is declared
+# with expose.default: false, so it is absent from the public Hetzner LB).
+#
+# WHY A SECOND SERVICE INSTEAD OF REUSING `tws`:
+# the main Service's readiness probe tracks the TWS *API socket* (7497). When the
+# API wedges — which is exactly when you need the GUI — the pod goes NotReady and
+# Kubernetes strips ALL its endpoints, including 3389, so RDP dies at the precise
+# moment it becomes essential. This happened on 2026-07-29: the desktop was alive
+# and logged in, but unroutable. publishNotReadyAddresses keeps 3389 routed
+# regardless of API health, which is the whole point of having a desktop.
+apiVersion: v1
+kind: Service
+metadata:
+  name: tws-rdp
+  namespace: redpanda
+  labels:
+    app.kubernetes.io/name: tws
+    app.kubernetes.io/part-of: stocks
+spec:
+  type: ClusterIP
+  # The one line that matters — see above. Do not "tidy" this away.
+  publishNotReadyAddresses: true
+  selector:
+    app.kubernetes.io/name: tws
+  ports:
+    - name: rdp
+      port: 3389
+      targetPort: 3389
+      protocol: TCP
+---
+# RDP is raw TCP at connect time (TLS is negotiated only after the X.224
+# exchange), so there is no SNI for Traefik to route on: HostSNI(`*`) is the only
+# possible match and the `rdp` entrypoint therefore serves this one backend. A
+# second RDP host would need its own entrypoint/port, not another rule here.
+apiVersion: traefik.io/v1alpha1
+kind: IngressRouteTCP
+metadata:
+  name: tws-rdp
+  namespace: redpanda
+  labels:
+    app.kubernetes.io/name: tws
+    app.kubernetes.io/part-of: stocks
+spec:
+  entryPoints:
+    - rdp
+  routes:
+    - match: HostSNI(`*`)
+      services:
+        - name: tws-rdp
+          port: 3389

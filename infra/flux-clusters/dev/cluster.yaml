@@ -1,0 +1,56 @@
+# dev Cluster Configuration
+# Hetzner Cloud: 3x CX33 control + 3x CX43 stateful-ha + 1x CX43 stateful-single + 1x CX53 stateless-single
+# OS: Talos Linux
+#
+# NOTE — pool name vs. node-role label divergence (2026-06-05): K8s node names
+# are immutable and bound to the Terraform pool name, and the module keys VMs by
+# pool name, so a VM can't be moved between pools without destroy+create. To get
+# the scheduling roles right without rebuilding the cx53, we swapped only the
+# `node-role` LABELS (in terraform/hcloud/main.tf) — not the pool names, not the
+# server types. The node-role LABEL is now the source of truth; the pool/node
+# NAMES stay historically inverted (the big box is still named
+# dev-stateless-single-1). Treat:
+#   node-role: stateful-single   -> the 32 GiB cx53 (hosts ClickHouse, heavy stateful single-replicas)
+#                                   — physically the node NAMED stateless-single-1
+#   node-role: stateless-single  -> the 16 GiB cx43 (hosts lighter / stateless single-replicas)
+#                                   — physically the node NAMED stateful-single-1
+#   node-role: stateful-ha       -> the 3x16 GiB pool (Postgres, Vault — true HA only)
+# The label change is in-place (no reboot/rebuild); apps just roll once as Flux
+# realigns their nodeSelectors. Confirm `tofu plan` proposes no node replacement.
+
+environment: dev
+cluster_name: dev
+kubectl_context: dev
+
+# Namespace naming convention
+ns_prefix: ""
+ns_suffix: ""
+
+# Domain configuration for ingress
+domain: example.com
+
+# TLS configuration
+tls:
+  enabled: true
+  cluster_issuer: letsencrypt-prod
+
+# Flux configuration
+flux:
+  branch: dev
+  path: infra/flux-clusters/dev
+
+# Flux-managed apps on this cluster
+apps:
+  - vault
+  - external-secrets
+  - tofu-controller
+  - cloudnative-pg
+  - grafana
+  - authentik
+  - forgejo
+  - clickhouse
+  - clickstack
+  - airflow
+  - dremio
+  - tailscale
+  - hcloud-firewall

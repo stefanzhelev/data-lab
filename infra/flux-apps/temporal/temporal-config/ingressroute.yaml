@@ -1,0 +1,149 @@
+---
+# One VPN-only hostname, two things behind it:
+#
+#     https://temporal.internal.example.com/   -> the Web UI, Authentik-gated
+#     temporal.internal.example.com:443        -> the gRPC frontend, ungated
+#
+# 🚨 THERE IS NO PORT 80 ON traefik-internal (it publishes 443, 6333, 3389, 5432), so
+# http:// on this host does not connect and cannot be made to without changing a
+# Service that every internal host shares. Every *.internal host here is https-only.
+#
+# No DNS record is needed: *.internal.example.com is a wildcard onto the
+# traefik-internal ClusterIP, which is why this hostname resolved before any of this
+# existed and answered nothing.
+apiVersion: cert-manager.io/v1
+kind: Certificate
+metadata:
+  name: temporal-frontend-tls
+  namespace: temporal
+spec:
+  secretName: temporal-frontend-tls
+  # Explicit rather than defaulted: cert-manager >= 1.18 changed this default from
+  # Never to Always, and a manifest that reads differently on two cert-manager
+  # versions is a manifest that will surprise someone during an upgrade.
+  privateKey:
+    rotationPolicy: Always
+  issuerRef:
+    name: letsencrypt-prod
+    kind: ClusterIssuer
+  dnsNames:
+    - temporal.internal.example.com
+---
+# 🚨 THE WEB UI HAS NO LOGIN OF ITS OWN and is a read/write console over every
+# workflow in the cluster — inputs, payloads, and the ability to terminate a run. This
+# middleware is the entire access boundary in front of it. The provider and outpost
+# behind it live in flux-apps/temporal/temporal-authentik-app.
+#
+# 🚨 NAME AND NAMESPACE ARE THE TRAEFIK REFERENCE. Get the pair wrong and traefik does
+# not fail loudly — it serves the route with NO authentication at all, which here is
+# the whole boundary silently absent.
+#
+# If the outpost Service is missing, forwardAuth fails and traefik returns 5xx. That
+# is fail-closed and deliberate, and it is why the `temporal` Kustomization does NOT
+# depend on `authentik-app-temporal`: coupling the workflow engine's reconciliation to
+# Authentik would let an SSO problem stop backtests, which is a worse failure than an
+# unreachable UI.
+apiVersion: traefik.io/v1alpha1
+kind: Middleware
+metadata:
+  name: temporal-forward-auth
+  namespace: temporal
+spec:
+  forwardAuth:
+    address: http://ak-outpost-temporal-proxy.authentik.svc.cluster.local:9000/outpost.goauthentik.io/auth/traefik
+    trustForwardHeader: true
+    authResponseHeaders:
+      - X-authentik-username
+      - X-authentik-groups
+      - X-authentik-entitlements
+      - X-authentik-email
+      - X-authentik-name
+      - X-authentik-uid
+      - X-authentik-jwt
+      - X-authentik-meta-jwks
+      - X-authentik-meta-outpost
+      - X-authentik-meta-provider
+      - X-authentik-meta-app
+      - X-authentik-meta-version
+---
+# The gRPC frontend: what workers and the trading app dial.
+#
+# 🚨 THIS ROUTE MUST NOT CARRY THE FORWARD-AUTH MIDDLEWARE. Authentik answers an
+# unauthenticated request with a 302 into an HTML login flow, and a gRPC client cannot
+# follow one. It would surface as every worker and every submit failing against a
+# frontend that looks perfectly healthy in a browser.
+#
+# 🚨 AN IngressRoute, NOT AN Ingress, BECAUSE gRPC NEEDS h2c TO THE BACKEND. Traefik
+# talks HTTP/1.1 to a backend by default; gRPC is HTTP/2 end to end, and a plain
+# Ingress can only say so via `service.serversscheme: h2c` — an annotation on the
+# SERVICE, which the Temporal chart owns and this overlay would have to patch. Saying
+# it on the route leaves chart-generated objects untouched. Same shape as
+# netbird-management-grpc, the cluster's other gRPC route.
+#
+# 🚨 AND BECAUSE IT IS AN IngressRoute, THE CERTIFICATE ABOVE IS EXPLICIT.
+# cert-manager's ingress-shim watches Ingress objects only, so the cluster-issuer
+# annotation that issues every other internal host's cert does nothing here.
+# letsencrypt-prod resolves this one over DNS-01 — its solver is selected for the
+# internal.example.com zone, the only way to validate a host that never appears
+# on the public LB.
+#
+# The prefixes are gRPC method paths (/<package>.<Service>/<Method>), which is what
+# makes splitting one hostname between a gRPC API and a browser UI possible at all.
+# `temporal.api.` covers workflowservice and operatorservice; the health service is a
+# separate package and the SDK uses it, so it is matched too.
+#
+# Long polling is safe on this entrypoint: internalsecure sets
+# `transport.respondingTimeouts.readTimeout=0`, and a worker polling for a task holds
+# a stream open for a minute at a time. On an entrypoint with a read timeout every
+# poll would be severed and the worker would look like it was crash-looping.
+apiVersion: traefik.io/v1alpha1
+kind: IngressRoute
+metadata:
+  name: temporal-frontend-grpc
+  namespace: temporal
+spec:
+  entryPoints:
+    - internalsecure
+  routes:
+    - kind: Rule
+      match: >-
+        Host(`temporal.internal.example.com`) &&
+        (PathPrefix(`/temporal.api.`) || PathPrefix(`/grpc.health.v1.`))
+      # Explicit so the split is stated intent rather than an accident of rule length.
+      # It cannot shadow the outpost's handshake Ingress: priority only decides
+      # between routers that BOTH match, and these prefixes never match
+      # /outpost.goauthentik.io/.
+      priority: 100
+      services:
+        - name: temporal-frontend
+          port: 7233
+          scheme: h2c
+  tls:
+    secretName: temporal-frontend-tls
+---
+# The Web UI: workflow history for backtest runs — what a run did, and why it failed.
+#
+# 🚨 NO EXPLICIT priority ON THIS ROUTE, DELIBERATELY. Authentik's integrated
+# controller creates its own Ingress for the /outpost.goauthentik.io/ handshake paths
+# on this same host, and traefik prefers it over this route because its rule is
+# longer. A priority here would outrank that Ingress and break the login redirect on a
+# host that otherwise looks fine — the symptom would be a redirect loop, not an error.
+apiVersion: traefik.io/v1alpha1
+kind: IngressRoute
+metadata:
+  name: temporal-web
+  namespace: temporal
+spec:
+  entryPoints:
+    - internalsecure
+  routes:
+    - kind: Rule
+      match: Host(`temporal.internal.example.com`)
+      middlewares:
+        - name: temporal-forward-auth
+          namespace: temporal
+      services:
+        - name: temporal-web
+          port: 8080
+  tls:
+    secretName: temporal-frontend-tls

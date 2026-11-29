@@ -1,0 +1,78 @@
+---
+# Enforces the OAuth2 grant types on the Authentik "MarimoHub" provider.
+#
+# Why this exists: newer Authentik creates OAuth2 providers with an EMPTY
+# grant_types list, so the authorize endpoint rejects every authorization_code
+# request with "invalid_request / The request is otherwise malformed" — which
+# breaks MarimoHub SSO right after the Authentik login. No released
+# goauthentik/authentik terraform provider (≤ v2026.2.0) exposes a grant_types
+# argument, so it can't be set in authentik-app-marimohub's tofu; we PATCH it via
+# the Authentik API instead (same as headscale-oidc-grants).
+#
+# Idempotent: it only PATCHes when authorization_code is missing. Flux
+# re-applies the Job after ttlSecondsAfterFinished, so it self-heals if the
+# provider is ever recreated (which resets grant_types to empty).
+apiVersion: batch/v1
+kind: Job
+metadata:
+  name: marimohub-oidc-grants
+  namespace: marimohub
+spec:
+  backoffLimit: 5
+  ttlSecondsAfterFinished: 600
+  template:
+    spec:
+      restartPolicy: OnFailure
+      containers:
+        - name: patch-grants
+          image: alpine:3.20
+          command: ["/bin/sh", "-c"]
+          args:
+            - |
+              set -eu
+              apk add --no-cache curl jq >/dev/null
+
+              AK="https://auth.example.com"
+              NAME="MarimoHub"
+              WANT='["authorization_code","refresh_token"]'
+
+              auth() { curl -sf -H "Authorization: Bearer ${AUTHENTIK_TOKEN}" "$@"; }
+
+              echo "Looking up OAuth2 provider '${NAME}'..."
+              PROV=$(auth "${AK}/api/v3/providers/oauth2/?name=${NAME}")
+              PID=$(echo "${PROV}" | jq -r '.results[0].pk // empty')
+              if [ -z "${PID}" ]; then
+                echo "Provider '${NAME}' not found."; exit 1
+              fi
+              CURRENT=$(echo "${PROV}" | jq -c '.results[0].grant_types // []')
+              echo "Provider pk=${PID}, current grant_types=${CURRENT}"
+
+              # Idempotency: nothing to do if authorization_code is already allowed.
+              if echo "${CURRENT}" | jq -e 'index("authorization_code")' >/dev/null; then
+                echo "authorization_code already allowed, nothing to do."
+                exit 0
+              fi
+
+              echo "Patching grant_types to ${WANT}..."
+              RESP=$(auth -X PATCH -H "Content-Type: application/json" \
+                "${AK}/api/v3/providers/oauth2/${PID}/" \
+                -d "$(jq -nc --argjson g "${WANT}" '{grant_types: $g}')")
+              NEW=$(echo "${RESP}" | jq -c '.grant_types // []')
+              echo "grant_types now=${NEW}"
+              echo "${NEW}" | jq -e 'index("authorization_code")' >/dev/null || {
+                echo "PATCH did not take effect."; exit 1
+              }
+              echo "Done."
+          env:
+            - name: AUTHENTIK_TOKEN
+              valueFrom:
+                secretKeyRef:
+                  name: marimohub-oidc-grants-authentik
+                  key: authentik-token
+          resources:
+            requests:
+              cpu: 50m
+              memory: 64Mi
+            limits:
+              cpu: 200m
+              memory: 128Mi

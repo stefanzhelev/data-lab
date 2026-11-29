@@ -1,0 +1,109 @@
+---
+# Apache Polaris — Iceberg REST catalog for the datalake in
+# s3://example-datalake (Hetzner Object Storage).
+#
+# Metastore: relational-jdbc on the shared cnpg18 cluster (database `polaris`,
+# schema `polaris_schema`). Tables are created by the bootstrap Job, not by
+# the server — a fresh server against an un-bootstrapped database starts but
+# rejects every token request for the realm.
+#
+# 🚨 NO CREDENTIAL VENDING. Hetzner has no STS, so the catalog is created with
+# stsUnavailable=true (polaris-catalog). Polaris uses the storage key below for
+# its own metadata I/O, but query engines must bring their own S3 key — they
+# get table locations from Polaris, not credentials.
+apiVersion: helm.toolkit.fluxcd.io/v2
+kind: HelmRelease
+metadata:
+  name: polaris
+  namespace: flux-system
+spec:
+  interval: 30m
+  chart:
+    spec:
+      chart: polaris
+      version: '1.9.0'
+      sourceRef:
+        kind: HelmRepository
+        name: polaris
+        namespace: flux-system
+      interval: 12h
+  releaseName: polaris
+  targetNamespace: polaris
+  install:
+    remediation:
+      retries: 3
+  upgrade:
+    cleanupOnFail: true
+    remediation:
+      retries: 3
+  values:
+    realmContext:
+      realms:
+        - POLARIS
+
+    persistence:
+      type: relational-jdbc
+      relationalJdbc:
+        secret:
+          name: polaris-database
+
+    storage:
+      secret:
+        name: polaris-storage
+        awsAccessKeyId: awsAccessKeyId
+        awsSecretAccessKey: awsSecretAccessKey
+
+    # 🚨 storage.secret above is NOT enough on its own. It only feeds
+    # polaris.storage.aws.*, which the STS credential-vending path uses. With
+    # stsUnavailable=true the server's Iceberg S3FileIO falls back to the
+    # default AWS SDK credential chain, and without these env vars table
+    # creation 500s with "Unable to load credentials from any of the providers
+    # in the chain". The SDK also needs a region even though each catalog's
+    # storageConfigInfo carries its own; fall back to the Hetzner one.
+    extraEnv:
+      - name: AWS_ACCESS_KEY_ID
+        valueFrom:
+          secretKeyRef:
+            name: polaris-storage
+            key: awsAccessKeyId
+      - name: AWS_SECRET_ACCESS_KEY
+        valueFrom:
+          secretKeyRef:
+            name: polaris-storage
+            key: awsSecretAccessKey
+      - name: AWS_REGION
+        valueFrom:
+          secretKeyRef:
+            name: polaris-storage
+            key: region
+
+    authentication:
+      tokenBroker:
+        type: symmetric-key
+        secret:
+          name: polaris-token-broker
+          symmetricKey:
+            secretKey: symmetric.key
+
+    # The Polaris Console (flux-apps/polaris/polaris-console) calls this API
+    # straight from the browser, so its origin must pass CORS.
+    cors:
+      enabled: true
+      allowedOrigins:
+        - https://polaris-console.internal.example.com
+      allowedMethods: [GET, POST, PUT, DELETE, PATCH, OPTIONS]
+      allowedHeaders: [Content-Type, Authorization, Polaris-Realm, X-Request-ID]
+      exposedHeaders: ["*"]
+      accessControlMaxAge: PT10M
+      accessControlAllowCredentials: true
+
+    # No prometheus-operator in this cluster (metrics go through Alloy).
+    serviceMonitor:
+      enabled: false
+
+    resources:
+      requests:
+        cpu: 100m
+        memory: 512Mi
+      limits:
+        memory: 1Gi

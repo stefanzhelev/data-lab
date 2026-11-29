@@ -1,0 +1,70 @@
+---
+# Initialises the DuckLake catalog on cnpg18 (first ATTACH creates the
+# ducklake_* tables and pins DATA_PATH = s3://example-ducklake/lake/) and
+# smoke-tests a write → read round trip through S3. No Terraform provider can
+# do this; DuckLake is a client-side DuckDB extension, not a server.
+#
+# Idempotent: re-ATTACH reuses the existing catalog; the healthcheck table is
+# CREATE OR REPLACE. The Kustomization waits on it, so ducklake-config is only
+# Ready once the lake is usable. force: enabled lets Flux recreate it on spec
+# changes (Job spec is immutable).
+#
+# Pin the same DuckDB version in every client: newer DuckLake extensions
+# migrate the catalog format on ATTACH, which can lock out older clients.
+apiVersion: batch/v1
+kind: Job
+metadata:
+  name: ducklake-init
+  namespace: ducklake
+  annotations:
+    kustomize.toolkit.fluxcd.io/force: enabled
+spec:
+  backoffLimit: 10
+  template:
+    metadata:
+      annotations:
+        # Bump to re-run the Job when the catalog location changes (the SQL
+        # lives in a Secret, so the Job spec alone wouldn't change).
+        ducklake.example.com/catalog: fortune_lake/public/lake
+    spec:
+      restartPolicy: OnFailure
+      securityContext:
+        runAsNonRoot: true
+        runAsUser: 65532
+        runAsGroup: 65532
+        fsGroup: 65532
+        seccompProfile:
+          type: RuntimeDefault
+      containers:
+        - name: init
+          # Official distroless image: just /duckdb, no shell.
+          image: duckdb/duckdb:2.0.0
+          command: ["/duckdb"]
+          args: ["-bail", "-no-agent", "-f", "/sql/init.sql"]
+          env:
+            # Extensions install under $HOME/.duckdb; root FS is read-only.
+            - name: HOME
+              value: /tmp
+          volumeMounts:
+            - name: sql
+              mountPath: /sql
+              readOnly: true
+            - name: tmp
+              mountPath: /tmp
+          securityContext:
+            allowPrivilegeEscalation: false
+            readOnlyRootFilesystem: true
+            capabilities:
+              drop: ["ALL"]
+          resources:
+            requests:
+              cpu: 100m
+              memory: 256Mi
+            limits:
+              memory: 1Gi
+      volumes:
+        - name: sql
+          secret:
+            secretName: ducklake-init-sql
+        - name: tmp
+          emptyDir: {}

@@ -1,0 +1,253 @@
+---
+# Parallel to ../lightdash-project-bootstrap/job.yaml — same workflow, but
+# wires the developer-sandbox `fortune-dev` Lightdash project into the `dev`
+# dbt target (schema=dev, last-month-only window enforced in
+# dbt/macros/incremental_clause.sql under target.name=='dev'). CI
+# (lightdash-deploy.yml) continues to push the `fortune` project; this
+# bootstrap is the only sync path for fortune-dev — the user pushes to it
+# manually via `lightdash deploy --project-dir dbt --select tag:lightdash`
+# with LIGHTDASH_PROJECT pointed at the fortune-dev UUID written to Vault
+# below.
+apiVersion: batch/v1
+kind: Job
+metadata:
+  name: lightdash-project-bootstrap-dev
+  namespace: lightdash
+spec:
+  backoffLimit: 5
+  ttlSecondsAfterFinished: 600
+  template:
+    spec:
+      restartPolicy: OnFailure
+      containers:
+        - name: bootstrap
+          image: node:20-bookworm-slim
+          command: ["/bin/bash", "-c"]
+          args:
+            - |
+              set -eu
+              export DEBIAN_FRONTEND=noninteractive
+              apt-get update -qq
+              apt-get install -y --no-install-recommends \
+                python3 python3-venv python3-pip \
+                git curl jq ca-certificates >/dev/null
+
+              LIGHTDASH_URL="http://lightdash.lightdash.svc.cluster.local:8080"
+              CLICKHOUSE_HOST="clickhouse-clickhouse.clickhouse.svc.cluster.local"
+              PROJECT_NAME="${LIGHTDASH_PROJECT_NAME:-fortune-dev}"
+              GIT_REPO="${GIT_REPO:-example-org/data-lab}"
+              REPO_URL="https://${GIT_USERNAME}:${GIT_TOKEN}@github.com/${GIT_REPO}.git"
+              REPO_BRANCH="${GIT_BRANCH:-main}"
+              REPO_DIR="/workspace/repo"
+              DBT_DIR="${REPO_DIR}/dbt"
+
+              # target=dev so dbt's generate_schema_name produces
+              # dev/dev__sources/dev__calculations/dev__mart/dev__elementary.
+              # incremental_clause clamps event_date to the previous calendar
+              # month under target.name=='dev' (see
+              # dbt/macros/incremental_clause.sql), and bet365 sources are
+              # remapped to read from prod__raw (see
+              # dbt/models/raw/betsapi/properties.yml).
+              DBT_CONN=$(jq -nc \
+                '{
+                  type: "none",
+                  target: "dev",
+                  hideRefreshButton: true
+                }')
+              # dbname/schema must equal the dbt profile's target.schema (=
+              # "dev") so generate_schema_name produces dev__mart not
+              # dev__mart__mart.
+              WAREHOUSE_CONN=$(jq -nc \
+                --arg host "${CLICKHOUSE_HOST}" \
+                --arg user "${CLICKHOUSE_USERNAME}" \
+                --arg pass "${CLICKHOUSE_PASSWORD}" \
+                '{
+                  type: "clickhouse",
+                  host: $host,
+                  user: $user,
+                  password: $pass,
+                  port: 8123,
+                  dbname: "dev",
+                  schema: "dev",
+                  secure: false
+                }')
+
+              echo "Checking if Lightdash project '${PROJECT_NAME}' exists..."
+              PROJECTS=$(curl -sk \
+                -H "Authorization: ApiKey ${LIGHTDASH_PAT}" \
+                "${LIGHTDASH_URL}/api/v1/org/projects")
+              PROJECT_UUID=$(echo "${PROJECTS}" \
+                | jq -r --arg n "${PROJECT_NAME}" \
+                  '.results[]? | select(.name == $n) | .projectUuid' \
+                | head -n1)
+
+              PROJECT_CREATED=false
+
+              if [ -z "${PROJECT_UUID}" ]; then
+                echo "Project not found, creating..."
+                PROJECT_CREATED=true
+                CREATE_BODY=$(jq -nc \
+                  --arg name "${PROJECT_NAME}" \
+                  --argjson dbt "${DBT_CONN}" \
+                  --argjson wh "${WAREHOUSE_CONN}" \
+                  '{
+                    name: $name,
+                    type: "DEFAULT",
+                    dbtVersion: "v1.10",
+                    dbtConnection: $dbt,
+                    warehouseConnection: $wh
+                  }')
+                CREATE_RESP=$(curl -sk -o /tmp/create.json -w "%{http_code}" \
+                  -H "Authorization: ApiKey ${LIGHTDASH_PAT}" \
+                  -H "Content-Type: application/json" \
+                  -X POST "${LIGHTDASH_URL}/api/v1/org/projects" \
+                  -d "${CREATE_BODY}")
+                if [ "${CREATE_RESP}" != "200" ] && [ "${CREATE_RESP}" != "201" ]; then
+                  echo "Project creation failed (HTTP ${CREATE_RESP}). Response:"
+                  cat /tmp/create.json
+                  exit 1
+                fi
+                PROJECT_UUID=$(jq -r '.results.project.projectUuid // .results.projectUuid // empty' /tmp/create.json)
+                if [ -z "${PROJECT_UUID}" ]; then
+                  echo "Project create response missing projectUuid:"
+                  cat /tmp/create.json
+                  exit 1
+                fi
+                echo "Created project ${PROJECT_NAME} (uuid=${PROJECT_UUID})."
+              else
+                echo "Found existing project ${PROJECT_NAME} (uuid=${PROJECT_UUID}); reconciling settings..."
+                UPDATE_BODY=$(jq -nc \
+                  --arg name "${PROJECT_NAME}" \
+                  --argjson dbt "${DBT_CONN}" \
+                  --argjson wh "${WAREHOUSE_CONN}" \
+                  '{
+                    name: $name,
+                    dbtVersion: "v1.10",
+                    dbtConnection: $dbt,
+                    warehouseConnection: $wh
+                  }')
+                UPDATE_RESP=$(curl -sk -o /tmp/update.json -w "%{http_code}" \
+                  -H "Authorization: ApiKey ${LIGHTDASH_PAT}" \
+                  -H "Content-Type: application/json" \
+                  -X PATCH "${LIGHTDASH_URL}/api/v1/projects/${PROJECT_UUID}" \
+                  -d "${UPDATE_BODY}")
+                if [ "${UPDATE_RESP}" != "200" ]; then
+                  echo "Project update failed (HTTP ${UPDATE_RESP}). Response:"
+                  cat /tmp/update.json
+                  exit 1
+                fi
+                echo "Reconciled project ${PROJECT_NAME} settings."
+              fi
+
+              echo "Cloning repo (branch: ${REPO_BRANCH})..."
+              rm -rf "${REPO_DIR}"
+              mkdir -p /workspace ~/.dbt
+              git clone --depth=1 --branch "${REPO_BRANCH}" "${REPO_URL}" "${REPO_DIR}"
+              # profile name must match dbt_project.yml (`profile: 'fortune'`).
+              # target=dev materialises into dev/dev__*; CI uses target=prod
+              # in its own rendered profiles.yml to keep the production
+              # `fortune` project on prod/prod__*.
+              cat > ~/.dbt/profiles.yml <<EOF
+              fortune:
+                target: dev
+                outputs:
+                  dev:
+                    type: clickhouse
+                    schema: dev
+                    host: ${CLICKHOUSE_HOST}
+                    port: 8123
+                    user: ${CLICKHOUSE_USERNAME}
+                    password: ${CLICKHOUSE_PASSWORD}
+                    secure: False
+                    verify: False
+              EOF
+
+              echo "Installing dbt-clickhouse + lightdash CLI..."
+              python3 -m venv /venv
+              /venv/bin/pip install --quiet "dbt-core>=1.10,<1.11" "dbt-clickhouse>=1.10,<1.11"
+              npm install -g --silent @lightdash/cli
+
+              export PATH="/venv/bin:${PATH}"
+
+              echo "Compiling dbt project..."
+              cd "${DBT_DIR}"
+              dbt deps
+              dbt compile
+
+              export LIGHTDASH_URL
+              export LIGHTDASH_API_KEY="${LIGHTDASH_PAT}"
+              export LIGHTDASH_PROJECT="${PROJECT_UUID}"
+              if [ "${PROJECT_CREATED}" = "true" ]; then
+                echo "Seeding new project ${PROJECT_UUID} with initial lightdash deploy..."
+                lightdash deploy --project-dir "${DBT_DIR}" --select tag:lightdash
+              else
+                echo "Project ${PROJECT_UUID} already exists; skipping lightdash deploy (user-driven sync from here on)."
+              fi
+
+              # Write the fortune-dev UUID under its own Vault path so it
+              # doesn't collide with secret/lightdash-project (the fortune
+              # project's UUID, consumed by CI workflows).
+              VAULT_ADDR="http://vault.vault.svc.cluster.local:8200"
+              VAULT_PATH="secret/data/lightdash-project-dev"
+              echo "Writing project UUID to Vault at ${VAULT_PATH}..."
+              VAULT_RESP=$(curl -sk -X POST \
+                -H "X-Vault-Token: ${VAULT_TOKEN}" \
+                -H "Content-Type: application/json" \
+                "${VAULT_ADDR}/v1/${VAULT_PATH}" \
+                -d "$(jq -nc --arg u "${PROJECT_UUID}" '{data: {uuid: $u}}')")
+              echo "${VAULT_RESP}" | jq -e '.data.version' >/dev/null || {
+                echo "Failed to write UUID to Vault. Response:"
+                echo "${VAULT_RESP}"
+                exit 1
+              }
+              echo "Bootstrap complete for ${PROJECT_NAME}."
+          env:
+            - name: LIGHTDASH_PROJECT_NAME
+              value: fortune-dev
+            - name: GIT_REPO
+              value: example-org/data-lab
+            - name: GIT_BRANCH
+              value: example-org
+            - name: LIGHTDASH_PAT
+              valueFrom:
+                secretKeyRef:
+                  name: lightdash-project-bootstrap-dev
+                  key: lightdash-pat
+            - name: CLICKHOUSE_USERNAME
+              valueFrom:
+                secretKeyRef:
+                  name: lightdash-project-bootstrap-dev
+                  key: clickhouse-username
+            - name: CLICKHOUSE_PASSWORD
+              valueFrom:
+                secretKeyRef:
+                  name: lightdash-project-bootstrap-dev
+                  key: clickhouse-password
+            - name: GIT_USERNAME
+              valueFrom:
+                secretKeyRef:
+                  name: lightdash-project-bootstrap-dev
+                  key: git-username
+            - name: GIT_TOKEN
+              valueFrom:
+                secretKeyRef:
+                  name: lightdash-project-bootstrap-dev
+                  key: git-token
+            - name: VAULT_TOKEN
+              valueFrom:
+                secretKeyRef:
+                  name: lightdash-project-bootstrap-dev
+                  key: vault-token
+          volumeMounts:
+            - name: workspace
+              mountPath: /workspace
+          resources:
+            requests:
+              cpu: 200m
+              memory: 512Mi
+            limits:
+              cpu: 1000m
+              memory: 1Gi
+      volumes:
+        - name: workspace
+          emptyDir: {}

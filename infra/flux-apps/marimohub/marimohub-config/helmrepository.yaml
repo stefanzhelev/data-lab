@@ -1,0 +1,12 @@
+---
+# MarimoHub chart, published to GHCR as an OCI artifact; chart version ==
+# appVersion == image tag.
+apiVersion: source.toolkit.fluxcd.io/v1
+kind: HelmRepository
+metadata:
+  name: marimohub
+  namespace: flux-system
+spec:
+  type: oci
+  interval: 1h
+  url: oci://ghcr.io/marimo-team/charts

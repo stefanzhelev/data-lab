@@ -1,0 +1,33 @@
+---
+apiVersion: infra.contrib.fluxcd.io/v1alpha2
+kind: Terraform
+metadata:
+  name: lightdash-database
+  namespace: flux-system
+spec:
+  approvePlan: auto
+  interval: 10m
+  retryInterval: 1m
+  path: ./infra/flux-apps/lightdash/lightdash-database/tofu
+  sourceRef:
+    kind: GitRepository
+    name: flux-system
+    namespace: flux-system
+  varsFrom:
+    - kind: Secret
+      name: lightdash-database-tf-vars
+  vars:
+    - name: pg_host
+      value: "cnpg18-rw.cnpg.svc.cluster.local"
+    - name: pg_port
+      value: "5432"
+    - name: db_name
+      # Bumped v2 → v3 because an OIDC sign-in raced ahead of the
+      # lightdash-pat-creation Job and claimed the first-user-becomes-org-
+      # admin slot in lightdash_v2, blocking POST /api/v1/user. Keep this
+      # value in lock-step with pg-database in lightdash-vault-secrets and
+      # externalDatabase.database in lightdash-config/helmrelease.yaml.
+      # Old lightdash + lightdash_v2 databases remain in CNPG (orphaned).
+      value: "lightdash_v3"
+    - name: db_user
+      value: "lightdash"

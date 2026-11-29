@@ -1,0 +1,41 @@
+---
+# Internal-only ingress for the Dagster UI. Served on the `internalsecure`
+# entrypoint (NOT exposed on the public Hetzner LB) — traffic can only arrive
+# via the traefik-internal ClusterIP reachable through the NetBird VPN. TLS
+# issued by cert-manager via DNS-01 (letsencrypt-prod) for
+# internal.example.com. Mirrors flux-apps/evidence/evidence-config/ingress.yaml,
+# with the dagster-forward-auth middleware added so Authentik gates the UI
+# (Dagster OSS has no login of its own).
+#
+# The /outpost.goauthentik.io/ auth-handshake paths are NOT handled here —
+# Authentik's integrated controller creates its own ingress for them in the
+# authentik namespace (pointing at the proxy outpost Service), configured via
+# the outpost `config` in flux-apps/dagster/dagster-authentik-app/tofu. Traefik routes
+# the longer /outpost.goauthentik.io prefix to that ingress and everything
+# else here.
+apiVersion: networking.k8s.io/v1
+kind: Ingress
+metadata:
+  name: dagster
+  namespace: dagster
+  annotations:
+    cert-manager.io/cluster-issuer: letsencrypt-prod
+    traefik.ingress.kubernetes.io/router.entrypoints: internalsecure
+    traefik.ingress.kubernetes.io/router.middlewares: dagster-dagster-forward-auth@kubernetescrd
+spec:
+  ingressClassName: traefik
+  tls:
+    - secretName: dagster-tls
+      hosts:
+        - dagster.internal.example.com
+  rules:
+    - host: dagster.internal.example.com
+      http:
+        paths:
+          - path: /
+            pathType: Prefix
+            backend:
+              service:
+                name: dagster-dagster-webserver
+                port:
+                  number: 80

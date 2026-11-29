@@ -1,0 +1,78 @@
+---
+# Seeds the POLARIS realm in the JDBC metastore: creates the tables in
+# polaris_schema and the root principal with the Vault-managed credentials
+# (secret/polaris). No Terraform provider can do this — it is a direct DB
+# operation by the admin tool, not an API call.
+#
+# Idempotent: since 1.x, bootstrapping an already-bootstrapped realm prints
+# "already bootstrapped; skipping" and exits 0, and never alters the existing
+# root credentials. So rotating secret/polaris root-client-* does NOT rotate
+# the live root principal — use the management API's credential reset for that.
+#
+# Runs alongside the server (it only needs the DB). The Kustomization waits on
+# it, so polaris-catalog only starts once the realm exists.
+# force: enabled lets Flux recreate it on spec changes (Job spec is immutable).
+apiVersion: batch/v1
+kind: Job
+metadata:
+  name: polaris-bootstrap
+  namespace: polaris
+  annotations:
+    kustomize.toolkit.fluxcd.io/force: enabled
+spec:
+  backoffLimit: 10
+  template:
+    spec:
+      restartPolicy: OnFailure
+      securityContext:
+        runAsNonRoot: true
+        runAsUser: 10000
+        fsGroup: 10001
+        seccompProfile:
+          type: RuntimeDefault
+      containers:
+        - name: bootstrap
+          image: apache/polaris-admin-tool:1.9.0
+          # Credentials come from a mounted file, never argv: the launcher logs
+          # its full command line (see polaris-root ExternalSecret).
+          args:
+            - bootstrap
+            - --credentials-file
+            - /credentials/credentials.yaml
+          volumeMounts:
+            - name: root-credentials
+              mountPath: /credentials
+              readOnly: true
+          env:
+            - name: QUARKUS_DATASOURCE_JDBC_URL
+              valueFrom:
+                secretKeyRef:
+                  name: polaris-database
+                  key: jdbcUrl
+            - name: QUARKUS_DATASOURCE_USERNAME
+              valueFrom:
+                secretKeyRef:
+                  name: polaris-database
+                  key: username
+            - name: QUARKUS_DATASOURCE_PASSWORD
+              valueFrom:
+                secretKeyRef:
+                  name: polaris-database
+                  key: password
+          securityContext:
+            allowPrivilegeEscalation: false
+            capabilities:
+              drop: ["ALL"]
+          resources:
+            requests:
+              cpu: 100m
+              memory: 256Mi
+            limits:
+              memory: 512Mi
+      volumes:
+        - name: root-credentials
+          secret:
+            secretName: polaris-root
+            items:
+              - key: credentials.yaml
+                path: credentials.yaml

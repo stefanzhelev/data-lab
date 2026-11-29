@@ -1,0 +1,45 @@
+---
+# Durable Postgres access to the cnpg18 primary:
+# cnpg.internal.example.com:5432
+#
+# Replaces `kubectl port-forward -n cnpg svc/cnpg18-rw 5432:5432`, which dies with
+# the shell that started it and has to be restarted on every failover.
+#
+# No DNS record is needed: *.internal.example.com is a wildcard pointing at
+# the traefik-internal ClusterIP (10.10.120.1), inside the 10.10.0.0/16 range the
+# VPN advertises. Any VPN member can therefore reach it; nothing is published to
+# the internet (the `postgres` entrypoint is declared with expose.default: false,
+# so it is absent from the public Hetzner LB).
+#
+# WHY -rw AND NOT -ro: every consumer that needs an out-of-cluster connection is
+# writing (the trading app saves a strategy version on nearly every request), and
+# a replica would serve the reads and fail those writes — a failure mode that only
+# shows up after the connection looks healthy. Read-only clients that want a
+# replica should get their own entrypoint rather than a second rule here.
+#
+# HostSNI(`*`) IS THE ONLY POSSIBLE MATCH. libpq connects in cleartext and asks to
+# upgrade afterwards (the SSLRequest packet), so there is no SNI at connect time to
+# route on. Consequence: this entrypoint serves exactly ONE backend, and the
+# hostname you dial is documentation rather than routing — anything resolving to
+# 10.10.120.1:5432 lands here. A second cluster needs its own port.
+#
+# TLS is unaffected: this is a TCP passthrough, so the client still negotiates TLS
+# with Postgres itself. Use sslmode=require; Traefik never sees the credentials.
+apiVersion: traefik.io/v1alpha1
+kind: IngressRouteTCP
+metadata:
+  name: cnpg18-postgres
+  namespace: cnpg
+  labels:
+    app.kubernetes.io/name: cnpg18
+    app.kubernetes.io/part-of: cloudnative-pg
+spec:
+  entryPoints:
+    - postgres
+  routes:
+    - match: HostSNI(`*`)
+      services:
+        # The CNPG-managed primary Service. It follows the primary across a
+        # failover, which is the reason to point at it rather than at a pod.
+        - name: cnpg18-rw
+          port: 5432

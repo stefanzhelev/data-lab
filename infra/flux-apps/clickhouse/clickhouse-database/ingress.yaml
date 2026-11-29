@@ -1,0 +1,30 @@
+---
+# Internal-only ingress for ClickHouse's HTTP interface (port 8123). Served on
+# the `internalsecure` entrypoint which is NOT exposed on the public Hetzner LB
+# — traffic arrives via the traefik-internal ClusterIP reachable over NetBird
+# VPN. TLS is issued by cert-manager (DNS-01, letsencrypt-prod).
+apiVersion: networking.k8s.io/v1
+kind: Ingress
+metadata:
+  name: clickhouse
+  namespace: clickhouse
+  annotations:
+    cert-manager.io/cluster-issuer: letsencrypt-prod
+    traefik.ingress.kubernetes.io/router.entrypoints: internalsecure
+spec:
+  ingressClassName: traefik
+  tls:
+    - secretName: clickhouse-tls
+      hosts:
+        - clickhouse.internal.example.com
+  rules:
+    - host: clickhouse.internal.example.com
+      http:
+        paths:
+          - path: /
+            pathType: Prefix
+            backend:
+              service:
+                name: clickhouse-clickhouse
+                port:
+                  number: 8123

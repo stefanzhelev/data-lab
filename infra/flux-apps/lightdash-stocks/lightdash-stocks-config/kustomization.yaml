@@ -1,0 +1,9 @@
+---
+apiVersion: kustomize.config.k8s.io/v1beta1
+kind: Kustomization
+resources:
+  - namespace.yaml
+  # HelmRepository `lightdash` is reused from the existing flux-apps/lightdash
+  # app (same chart repo, flux-system ns), so it is not re-declared here.
+  - helmrelease.yaml
+  - ingress.yaml

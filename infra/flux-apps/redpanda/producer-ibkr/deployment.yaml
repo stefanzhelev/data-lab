@@ -1,0 +1,110 @@
+---
+# IBKR (Interactive Brokers) -> Redpanda producer for the stocks project. Sibling
+# of producer-massive-am: it connects to the in-namespace IB Gateway
+# (ib-gateway.yaml), runs a TOP_PERC_GAIN scanner, drops names that already
+# popped in the prior ~30 trading days (isolation filter vs ClickHouse), streams
+# the survivors' 5s real-time bars folded to 1-minute bars, and publishes to
+# `stocks.minute.ibkr`. The app code + image are built in the separate stocks repo
+# (Forgejo CI redpanda-producer-ibkr-build.yml); this manifest only runs it.
+#
+# IMAGE / ROLL: the stocks CI roll step rewrites the `image:` tag on this file to
+# the immutable :<sha> it just pushed (so Flux rolls the pod — a moving :latest
+# never re-triggers Flux). The image lives in the shared `dagster` Harbor project
+# (dagster/stocks-producer-ibkr); the dagster pull-only robot already grants pull,
+# via the `docker-registry` Secret rendered into this ns by producer-massive-am.
+# The CI roll selects the container by name `producer-ibkr` — keep them in sync.
+#
+# DELAYED DATA: IB_MARKET_DATA_TYPE=3 uses the FREE delayed feed (scanner works;
+# 5s real-time bars stay sparse until the live US-equity subscription is active).
+# Flip to 1 once subscriptions are on — that is the only change needed to go live.
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: producer-ibkr
+  namespace: redpanda
+  labels:
+    app.kubernetes.io/name: producer-ibkr
+    app.kubernetes.io/part-of: stocks
+spec:
+  # Single replica: one Gateway session + per-ticker keying — a second replica
+  # would double-publish.
+  replicas: 1
+  strategy:
+    type: Recreate
+  selector:
+    matchLabels:
+      app.kubernetes.io/name: producer-ibkr
+  template:
+    metadata:
+      labels:
+        app.kubernetes.io/name: producer-ibkr
+        app.kubernetes.io/part-of: stocks
+    spec:
+      # Reuses the docker-registry pull Secret rendered into this ns by
+      # producer-massive-am (same dagster Harbor project / pull robot).
+      imagePullSecrets:
+        - name: docker-registry
+      securityContext:
+        runAsNonRoot: true
+        runAsUser: 1000
+        runAsGroup: 1000
+        fsGroup: 1000
+        seccompProfile:
+          type: RuntimeDefault
+      containers:
+        # Name must match the stocks CI roll step's yq selector
+        # (select(.name == "producer-ibkr")) or the tag roll no-ops.
+        - name: producer-ibkr
+          # Tag rolled by the stocks CI deploy step (see header).
+          image: harbor.internal.example.com/dagster/stocks-producer-ibkr:02466ee9bb5f44f45cf909a7458c64532eeb00e9
+          imagePullPolicy: Always
+          # Creds + connection config (IB_HOST/IB_PORT, CLICKHOUSE_*, REDPANDA_*)
+          # come from the producer-ibkr Secret (external-secret.yaml). The TWS_*
+          # keys in that Secret are for the Gateway pod and are ignored here.
+          envFrom:
+            - secretRef:
+                name: producer-ibkr
+          env:
+            # Real-time (1): paper account has real-time data shared from the live
+            # account (example-account). Fall back to "3" (free delayed) if you see
+            # "market data not subscribed" errors at the open.
+            - name: IB_MARKET_DATA_TYPE
+              value: "1"
+            - name: IB_CLIENT_ID
+              value: "11"
+            # Scanner: cast a wide net (watchlist); the pop>=30%/$25M/close-in-range
+            # gates are applied downstream at the close in clc_live_signals.
+            - name: SCAN_CHANGE_PERC_ABOVE
+              value: "10"
+            - name: SCAN_ABOVE_PRICE
+              value: "2"
+            - name: SCAN_ABOVE_VOLUME
+              value: "500000"
+            - name: SCAN_INTERVAL_S
+              value: "90"
+            - name: MAX_STREAMS
+              value: "50"
+            # Isolation pre-filter on (no comparable pop in the prior ~30 trading days).
+            - name: ENABLE_POP_FILTER
+              value: "1"
+            - name: PRODUCER_DRY_RUN
+              value: "0"
+            - name: LOG_LEVEL
+              value: "INFO"
+          volumeMounts:
+            - {name: tmp, mountPath: /tmp}
+          resources:
+            requests:
+              cpu: 50m
+              memory: 128Mi
+            limits:
+              cpu: 500m
+              memory: 384Mi
+          securityContext:
+            allowPrivilegeEscalation: false
+            readOnlyRootFilesystem: true
+            capabilities:
+              drop:
+                - ALL
+      volumes:
+        - {name: tmp, emptyDir: {}}

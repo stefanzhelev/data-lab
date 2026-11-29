@@ -1,0 +1,230 @@
+---
+# IB Gateway + IBC for the stocks IBKR live-signal feed.
+#
+# Runs the gnzsnz/ib-gateway image: IB Gateway auto-logged-in by IBC, with socat
+# bridging the Gateway's localhost-bound API to 0.0.0.0 so in-cluster clients can
+# reach it. producer-ibkr (deployment.yaml) connects to the Service below on the
+# paper API port and drives the TOP_PERC_GAIN scanner + real-time bars.
+#
+# 🔴 LIVE session: TRADING_MODE=live + READ_ONLY_API=no — the SHARED LIVE Gateway
+# (ibkr-user) for BOTH the read-only producer (market data, clientId 11, on
+# its own connectAsync(readonly=True)) AND the executor-ibkr order client
+# (clientId 20), which places REAL pop_swing orders. One IBKR login per username →
+# one Gateway, many API clients. Credentials are the ibkr-*-tws pair (rendered as
+# TWS_USERID/TWS_PASSWORD by external-secret.yaml).
+#
+# To revert to paper: TRADING_MODE=paper, ports/probes back to 4004/4002, and the
+# external-secret back to the ibkr-*-paper pair. The paper creds stay in Vault.
+#
+# ⚠️ VERIFY ON FIRST DEPLOY:
+#   * 2FA — a LIVE login prompts the enrolled authenticator on EVERY cold start and
+#     cannot be automated (IBC can neither approve a push nor type a code). Watch
+#     the pod logs and approve on the phone, or the startupProbe fails the pod after
+#     ~5 min and it retries. Trading is stopped until the approval lands.
+#   * API port — this image exposes the live API on 4001 (paper 4002) via socat on
+#     4003 (paper 4004). If your pinned image version differs, adjust the Service
+#     port + the producer's and executor's IB_PORT.
+#   * PodSecurity — the redpanda ns runs the massive producer "restricted". This
+#     image needs a writable FS (Xvfb/IBC/settings), so readOnlyRootFilesystem is
+#     off. If admission rejects the pod, confirm the image's non-root uid (1000)
+#     or adjust the ns PSS label.
+#   * Persistence — the per-user Gateway/IBC session settings persist on a PVC
+#     mounted at TWS_SETTINGS_PATH=/home/ibgateway/tws_settings (a DEDICATED dir,
+#     NOT /home/ibgateway/Jts — mounting over Jts hides the image's shipped
+#     jts.ini/IBC config and crashes the Gateway; the image seeds a fresh empty
+#     settings volume on first start). NOTE: this survives pod reschedules but does
+#     NOT remove LIVE 2FA — the challenge is server-side per session, so a
+#     (re)start still prompts a phone approval regardless.
+#   * Market data is bound to ONE session — with this Gateway holding the live
+#     login, signing into TWS/Client Portal on the desk with the same user takes
+#     the data away and the executor's tick-236 locate gate starts returning NULL
+#     (IBKR error 10197). Stay logged out of the desk during the session.
+#   * Health — a TCP readiness+liveness probe on the socat API port (4004) is the
+#     ONLY signal that IBC actually logged in: the pod can sit Running with a dead
+#     API socket after a failed/timed-out login, so the liveness probe restarts a
+#     wedged Gateway and IBC re-attempts login rather than spinning silently.
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: ib-gateway
+  namespace: redpanda
+  labels:
+    app.kubernetes.io/name: ib-gateway
+    app.kubernetes.io/part-of: stocks
+spec:
+  # Single replica: one Gateway session per credential.
+  replicas: 1
+  strategy:
+    type: Recreate
+  selector:
+    matchLabels:
+      app.kubernetes.io/name: ib-gateway
+  template:
+    metadata:
+      labels:
+        app.kubernetes.io/name: ib-gateway
+        app.kubernetes.io/part-of: stocks
+    spec:
+      securityContext:
+        runAsNonRoot: true
+        runAsUser: 1000
+        runAsGroup: 1000
+        fsGroup: 1000
+        seccompProfile:
+          type: RuntimeDefault
+      containers:
+        - name: ib-gateway
+          # Public image on ghcr (no pull secret). Pin to a specific tag for prod
+          # (tags track IB Gateway versions, e.g. :10.30); :stable for now.
+          image: ghcr.io/gnzsnz/ib-gateway:stable
+          imagePullPolicy: IfNotPresent
+          env:
+            # LIVE credentials (ibkr-user) from the producer-ibkr Secret.
+            - name: TWS_USERID
+              valueFrom: { secretKeyRef: { name: producer-ibkr, key: TWS_USERID } }
+            - name: TWS_PASSWORD
+              valueFrom: { secretKeyRef: { name: producer-ibkr, key: TWS_PASSWORD } }
+            # 🔴 LIVE mode — real money. READ_ONLY_API=no so the executor-ibkr client
+            # (clientId 20) can place orders through this session; this is
+            # gateway-wide and does NOT force the producer to write — it stays
+            # read-only via its own connectAsync(readonly=True).
+            - name: TRADING_MODE
+              value: "live"
+            - name: READ_ONLY_API
+              value: "no"
+            # Seize the IBKR session on login instead of wedging at the "Existing
+            # session detected" dialog. All API clients (producer, executor, and the
+            # borrow-fee reader) share THIS one Gateway session, so `primary` simply
+            # lets a (re)start — including the nightly AUTO_RESTART — take over any
+            # stray/orphaned session cleanly instead of hanging at the dialog.
+            - name: EXISTING_SESSION_DETECTED_ACTION
+              value: "primary"
+            # On a 2FA timeout, restart and re-attempt login rather than wedge.
+            - name: TWOFA_TIMEOUT_ACTION
+              value: "restart"
+            # Which second factor to use. The account has BOTH Mobile Authenticator
+            # (TOTP) and IB Key active and IBKR cannot drop the former, so the login
+            # shows a device-CHOICE dialog. Left unset, IBC just logs "You should
+            # specify the required second factor device using the SecondFactorDevice
+            # setting" and sits on the dialog until it times out — which is what kept
+            # this gateway from logging in on 2026-08-04.
+            #
+            # This must name IB Key: it is the only active method with a PUSH mode.
+            # Mobile Authenticator is TOTP — a code typed into the Gateway window,
+            # which nothing in a headless pod can do.
+            #
+            # Renders into config.ini via `SecondFactorDevice=${TWOFA_DEVICE}`. The
+            # value must match the label IBKR shows in the dialog; if login still
+            # stalls on the choice, read the exact string off the dialog over VNC.
+            - name: TWOFA_DEVICE
+              value: "IB Key"
+            - name: BYPASS_WARNING
+              value: "yes"
+            # Daily Gateway restart (IBC re-logs-in); keep clear of the US session.
+            - name: AUTO_RESTART_TIME
+              value: "11:30 PM"
+            - name: TIME_ZONE
+              value: "America/New_York"
+            # Dedicated settings dir backed by the PVC below — NOT /home/ibgateway/Jts
+            # (that holds the image's shipped jts.ini/IBC config; mounting over it
+            # crashes the Gateway). The image seeds a fresh empty volume on first run.
+            - name: TWS_SETTINGS_PATH
+              value: "/home/ibgateway/tws_settings"
+          ports:
+            # The image binds the Gateway API to localhost on 4001 (live) and
+            # socat-exposes it on SOCAT_PORT 4003 for external clients — connect
+            # to 4003, not 4001. (Paper would be 4002 → socat 4004.)
+            - name: api-live
+              containerPort: 4003
+          # Persist ONLY the dedicated settings dir (see TWS_SETTINGS_PATH). The
+          # image's shipped jts.ini/IBC config under /home/ibgateway/Jts is left on
+          # the writable container fs untouched — mounting over Jts would hide it and
+          # crash the Gateway.
+          volumeMounts:
+            - name: tws-settings
+              mountPath: /home/ibgateway/tws_settings
+          # Probe the REAL Gateway API on localhost:4001 (live) via an exec check,
+          # NOT the socat listener on 4003: socat accepts a TCP connection on 4003
+          # whether or not the Gateway behind it has logged in, so a tcpSocket:4003
+          # probe reports healthy while the Gateway is wedged. socat -u to 4001
+          # exits 0 only when the Gateway is actually accepting → a true login check,
+          # which on live means "2FA was approved". (socat ships in the image;
+          # 4001=live, 4002 would be paper.)
+          startupProbe:
+            exec:
+              command: ["socat", "-T2", "-u", "OPEN:/dev/null", "TCP:127.0.0.1:4001"]
+            periodSeconds: 10
+            # ~15 min for the first login. Deliberately long for LIVE: the login
+            # blocks on a human approving 2FA on their phone, and a startupProbe
+            # that gives up first restarts the container — which cancels the pending
+            # challenge and issues a NEW one, i.e. an unapprovable loop. Give the
+            # person time. (Paper needed only ~5 min / threshold 30.)
+            failureThreshold: 90
+          readinessProbe:
+            exec:
+              command: ["socat", "-T2", "-u", "OPEN:/dev/null", "TCP:127.0.0.1:4001"]
+            periodSeconds: 15
+            failureThreshold: 3
+          livenessProbe:
+            exec:
+              command: ["socat", "-T2", "-u", "OPEN:/dev/null", "TCP:127.0.0.1:4001"]
+            periodSeconds: 30
+            # ~4 min dead before a restart. Deliberately generous: IBC's nightly
+            # AUTO_RESTART re-login is a SOFT in-place restart; killing the pod would
+            # force a cold container restart (and, on live, another 2FA push). Only
+            # fire on a genuinely wedged Gateway, not a normal nightly re-login blip.
+            failureThreshold: 8
+          resources:
+            requests:
+              cpu: 250m
+              memory: 768Mi
+            limits:
+              cpu: "1"
+              memory: 2Gi
+          securityContext:
+            allowPrivilegeEscalation: false
+            capabilities:
+              drop:
+                - ALL
+      volumes:
+        - name: tws-settings
+          persistentVolumeClaim:
+            claimName: ib-gateway-settings
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: ib-gateway
+  namespace: redpanda
+  labels:
+    app.kubernetes.io/name: ib-gateway
+    app.kubernetes.io/part-of: stocks
+spec:
+  selector:
+    app.kubernetes.io/name: ib-gateway
+  ports:
+    # LIVE socat port. Paper was 4004 — swap both back together with TRADING_MODE.
+    - name: api-live
+      port: 4003
+      targetPort: 4003
+---
+# Persists ONLY the dedicated per-user Gateway/IBC settings dir (TWS_SETTINGS_PATH),
+# so a pod reschedule keeps the session workspace instead of regenerating it. Small
+# (settings/logs only). local-path = node-local, same class as the stocks ClickHouse;
+# lost on a node rebuild, but the image reseeds a fresh empty volume on first start.
+# Recreate strategy + single replica → RWO is safe (never two mounters at once).
+apiVersion: v1
+kind: PersistentVolumeClaim
+metadata:
+  name: ib-gateway-settings
+  namespace: redpanda
+  labels:
+    app.kubernetes.io/name: ib-gateway
+    app.kubernetes.io/part-of: stocks
+spec:
+  accessModes:
+    - ReadWriteOnce
+  resources:
+    requests:
+      storage: 1Gi
+  storageClassName: local-path

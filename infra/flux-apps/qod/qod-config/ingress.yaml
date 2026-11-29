@@ -1,0 +1,59 @@
+---
+# Admin UI (/ui), REST API (/api), /mcp, /health on the manager port. VPN-only
+# (internalsecure); no forward-auth — QOD does its own Authentik OIDC login.
+apiVersion: networking.k8s.io/v1
+kind: Ingress
+metadata:
+  name: qod
+  namespace: qod
+  annotations:
+    cert-manager.io/cluster-issuer: letsencrypt-prod
+    traefik.ingress.kubernetes.io/router.entrypoints: internalsecure
+spec:
+  ingressClassName: traefik
+  tls:
+    - secretName: qod-tls
+      hosts:
+        - qod.internal.example.com
+  rules:
+    - host: qod.internal.example.com
+      http:
+        paths:
+          - path: /
+            pathType: Prefix
+            backend:
+              service:
+                name: quack-on-demand
+                port:
+                  number: 20900
+---
+# Native Quack protocol front door for DuckDB 2.0 clients (DBCode, CLI):
+#   ATTACH 'quack:qod-quack.internal.example.com:443' AS qod (TYPE quack, TOKEN '...')
+# Traefik terminates TLS (the DuckDB client only speaks plain HTTP to loopback)
+# and forwards plain HTTP to :9494. Single manager replica, so no stickiness
+# is needed; replicaCount > 1 would require a session-sticky route.
+apiVersion: networking.k8s.io/v1
+kind: Ingress
+metadata:
+  name: qod-quack
+  namespace: qod
+  annotations:
+    cert-manager.io/cluster-issuer: letsencrypt-prod
+    traefik.ingress.kubernetes.io/router.entrypoints: internalsecure
+spec:
+  ingressClassName: traefik
+  tls:
+    - secretName: qod-quack-tls
+      hosts:
+        - qod-quack.internal.example.com
+  rules:
+    - host: qod-quack.internal.example.com
+      http:
+        paths:
+          - path: /
+            pathType: Prefix
+            backend:
+              service:
+                name: quack-on-demand-quack
+                port:
+                  number: 9494

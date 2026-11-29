@@ -1,0 +1,9 @@
+---
+apiVersion: kustomize.config.k8s.io/v1beta1
+kind: Kustomization
+resources:
+  - evidence-vault-secrets
+  - evidence-docker-registry
+  - evidence-database
+  - evidence-external-secrets
+  - evidence-config

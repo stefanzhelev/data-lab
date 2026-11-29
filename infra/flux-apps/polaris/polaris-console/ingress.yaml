@@ -1,0 +1,30 @@
+---
+# VPN-only ingress for the Polaris Console (internalsecure entrypoint, *.internal
+# wildcard DNS). No Authentik forward-auth: the console's own login is a Polaris
+# principal's client credentials, and it only reaches the (also VPN-only)
+# Polaris API. This host is the CORS origin allowed in polaris-config.
+apiVersion: networking.k8s.io/v1
+kind: Ingress
+metadata:
+  name: polaris-console
+  namespace: polaris
+  annotations:
+    cert-manager.io/cluster-issuer: letsencrypt-prod
+    traefik.ingress.kubernetes.io/router.entrypoints: internalsecure
+spec:
+  ingressClassName: traefik
+  tls:
+    - secretName: polaris-console-tls
+      hosts:
+        - polaris-console.internal.example.com
+  rules:
+    - host: polaris-console.internal.example.com
+      http:
+        paths:
+          - path: /
+            pathType: Prefix
+            backend:
+              service:
+                name: polaris-console
+                port:
+                  number: 8080

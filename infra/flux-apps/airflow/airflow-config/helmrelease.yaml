@@ -1,0 +1,253 @@
+---
+apiVersion: helm.toolkit.fluxcd.io/v2
+kind: HelmRelease
+metadata:
+  name: airflow
+  namespace: flux-system
+spec:
+  interval: 30m
+  chart:
+    spec:
+      chart: airflow
+      version: '1.18.0'
+      sourceRef:
+        kind: HelmRepository
+        name: apache-airflow
+        namespace: flux-system
+      interval: 12h
+  releaseName: airflow
+  targetNamespace: airflow
+  install:
+    crds: Create
+    timeout: 20m
+    remediation:
+      retries: 3
+  upgrade:
+    crds: CreateReplace
+    # Bumped from 10m to 20m: PVC migrations for workers/triggerer/redis
+    # StatefulSets between nodes (detach + attach via Hetzner CSI) burn ~1
+    # minute each, and the chart waits for all of them serially.
+    timeout: 20m
+    disableWaitForJobs: true
+    remediation:
+      retries: 3
+  valuesFrom:
+    - kind: Secret
+      name: airflow-webserver-credentials
+      valuesKey: username
+      targetPath: webserver.defaultUser.username
+    - kind: Secret
+      name: airflow-webserver-credentials
+      valuesKey: password
+      targetPath: webserver.defaultUser.password
+  values:
+    # See flux-clusters/dev/cluster.yaml for the pool name vs. role
+    # inversion. stateless-single = the cx53 (32 GiB) host. Workers fork a
+    # supervisor + venv per task and routinely cross 3 GiB; co-locating all
+    # Airflow components on the 32 GiB box keeps headroom and avoids OOMs
+    # under bursty DAG schedules.
+    nodeSelector:
+      node-role: stateful-single
+
+    # Airflow configuration
+    airflowVersion: "3.0.2"
+
+    # Explicit image configuration for production
+    images:
+      airflow:
+        repository: apache/airflow
+        tag: "3.0.2"
+        pullPolicy: IfNotPresent
+
+    # Executor configuration - Celery
+    executor: "CeleryExecutor"
+
+    # External PostgreSQL database (postgresql)
+    postgresql:
+      enabled: false  # Disable built-in PostgreSQL
+
+    data:
+      metadataSecretName: airflow-metadata-secret
+      brokerUrlSecretName: airflow-broker-url
+
+    # Use external fernet key from Vault
+    fernetKeySecretName: airflow-fernet-key
+
+    # Use shared secrets for Airflow 3.x API authentication
+    # These secrets must be shared across all components (api-server, workers, scheduler)
+    apiSecretKeySecretName: airflow-api-secret-key
+    jwtSecretName: airflow-jwt-secret
+
+    # FluxCD-specific configuration for jobs
+    migrateDatabaseJob:
+      enabled: true
+      useHelmHooks: false  # Required for FluxCD
+      applyCustomEnv: false  # Required for FluxCD
+
+    createUserJob:
+      useHelmHooks: false  # Required for FluxCD
+      applyCustomEnv: false  # Required for FluxCD
+
+    # DAGs configuration with git-sync. The airflow-dags/ folder in this repo
+    # (example-org/data-lab) is the DAG root; git-sync pulls it via a GitHub
+    # fine-grained PAT seeded into Vault as secret/github-dags and rendered
+    # into the airflow-git-credentials Secret by an ExternalSecret.
+    dags:
+      gitSync:
+        enabled: true
+        repo: https://github.com/example-org/data-lab.git
+        branch: dev
+        rev: HEAD
+        depth: 1
+        maxFailures: 0
+        subPath: "airflow-dags"
+        wait: 60
+        credentialsSecret: airflow-git-credentials
+
+    # Inject S3 credentials for remote logging
+    extraEnvFrom: |
+      - secretRef:
+          name: airflow-s3-logging
+
+    # Environment variables for Airflow configuration. Bucket is created
+    # manually in the Hetzner Object Storage console; the regional endpoint
+    # is pulled from Vault (secret/hcloud-object-storage/endpoint) via the
+    # airflow-s3-logging ExternalSecret (extraEnvFrom above).
+    extraEnv: |
+      - name: AIRFLOW__CORE__LOAD_EXAMPLES
+        value: 'False'
+      - name: AIRFLOW__LOGGING__REMOTE_LOGGING
+        value: 'True'
+      - name: AIRFLOW__LOGGING__REMOTE_BASE_LOG_FOLDER
+        value: 's3://example-airflow-logs/logs'
+      - name: AIRFLOW__LOGGING__ENCRYPT_S3_LOGS
+        value: 'False'
+      - name: AIRFLOW__LOGGING__REMOTE_LOG_CONN_ID
+        value: 'aws_default'
+
+    # Provide empty airflow_local_settings to avoid Airflow 3.x compatibility issues
+    airflowLocalSettings: |
+      # Empty local settings file for Airflow 3.x compatibility
+
+    # Logs persistence - disabled, using S3 remote logging instead
+    logs:
+      persistence:
+        enabled: false
+
+    # Worker configuration for Celery. Airflow 3.x forks a supervisor per
+    # task; each supervisor + task venv easily crosses 2Gi, so the pod gets
+    # OOMKilled mid-task and the DAG sits stuck in "queued". 4Gi keeps headroom.
+    workers:
+      replicas: 2
+      resources:
+        requests:
+          cpu: 500m
+          memory: 1Gi
+        limits:
+          cpu: 2000m
+          memory: 4Gi
+      # Disable the per-worker log PVC (same rationale as triggerer): logs ship
+      # to S3 and logs.persistence is off, so these volumes sat at ~0.06 GiB
+      # used. NB: a "1Gi" request couldn't shrink them — Hetzner's minimum
+      # volume is 10 GiB — so emptyDir is the only way to actually drop the cost.
+      persistence:
+        enabled: false
+
+    # Scheduler configuration
+    scheduler:
+      replicas: 1
+      resources:
+        requests:
+          cpu: 500m
+          memory: 1Gi
+        limits:
+          cpu: 2000m
+          memory: 2Gi
+
+    # Webserver configuration
+    webserver:
+      replicas: 1
+      defaultUser:
+        enabled: true
+        role: Admin
+        # username and password are injected via valuesFrom
+        email: admin@example.com
+        firstName: Admin
+        lastName: User
+
+      service:
+        type: ClusterIP
+        ports:
+          - name: airflow-ui
+            port: 8080
+
+      resources:
+        requests:
+          cpu: 250m
+          memory: 512Mi
+        limits:
+          cpu: 1000m
+          memory: 1Gi
+
+    # Triggerer configuration. 512Mi was below the 3.x baseline and would
+    # OOMKill before deferred tasks could resume.
+    triggerer:
+      enabled: true
+      replicas: 1
+      # Disable the per-triggerer log PVC. The chart defaults this to a 100Gi
+      # volume, but all logs ship to S3 (REMOTE_BASE_LOG_FOLDER above) and
+      # logs.persistence is off, so the PVC sat at 0 bytes used — pure cost.
+      # emptyDir is sufficient for the local log buffer before S3 upload.
+      persistence:
+        enabled: false
+      resources:
+        requests:
+          cpu: 100m
+          memory: 512Mi
+        limits:
+          cpu: 500m
+          memory: 1Gi
+
+    # Redis for Celery (required for CeleryExecutor)
+    redis:
+      enabled: true
+      passwordSecretName: airflow-redis-password
+      # Celery broker holds only in-flight task messages; on loss the scheduler
+      # re-queues, so it needs no persistence at all — emptyDir. Drops the
+      # redis-db-airflow-redis-0 PVC.
+      persistence:
+        enabled: false
+      resources:
+        requests:
+          cpu: 100m
+          memory: 128Mi
+        limits:
+          cpu: 500m
+          memory: 512Mi
+
+    # Flower - Celery monitoring UI
+    flower:
+      enabled: true
+      resources:
+        requests:
+          cpu: 100m
+          memory: 128Mi
+        limits:
+          cpu: 500m
+          memory: 512Mi
+
+    # StatsD/Prometheus metrics
+    statsd:
+      enabled: false
+
+    # PgBouncer (connection pooling) - recommended for production
+    pgbouncer:
+      enabled: true
+      replicas: 1
+      resources:
+        requests:
+          cpu: 100m
+          memory: 128Mi
+        limits:
+          cpu: 500m
+          memory: 512Mi

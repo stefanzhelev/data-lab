@@ -1,0 +1,21 @@
+---
+apiVersion: kustomize.config.k8s.io/v1beta1
+kind: Kustomization
+resources:
+  - external-secret.yaml
+  # ROLLED BACK to the headless Gateway on 2026-07-29 (see the revert commit).
+  # The TWS desktop bound its API socket on 7497 but never accept()ed on it —
+  # `rx_queue` on the listener climbed while nothing was ever read, so every
+  # client's handshake sat unread and timed out. Reproduced on a COMPLETELY FRESH
+  # settings profile (wiped PVC), so it is not profile corruption; the cause is
+  # still unknown. Rolled back rather than trade blind.
+  #
+  # tws.yaml / rdp-password.yaml / tws-rdp.yaml are deliberately KEPT in the repo
+  # but left OUT of this list: unreferenced means Flux prunes the TWS Deployment
+  # (so the account holds one session again) while the work survives intact for
+  # the retry. Re-add these three lines and drop ib-gateway.yaml to resume.
+  - ib-gateway.yaml
+  - deployment.yaml
+  # No external-secret-docker-registry.yaml here: the `docker-registry` pull
+  # Secret is already rendered into the redpanda namespace by producer-massive-am
+  # (same dagster Harbor project / pull robot), so this producer reuses it.

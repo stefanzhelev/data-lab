@@ -1,0 +1,130 @@
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: clickhouse-backup
+  namespace: clickhouse
+  labels:
+    app: clickhouse-backup
+spec:
+  # Recreate so we never have two replicas competing for the same
+  # backup name on the embedded disk during a rollout. Backups are
+  # serialized inside the binary anyway.
+  strategy:
+    type: Recreate
+  replicas: 1
+  selector:
+    matchLabels:
+      app: clickhouse-backup
+  template:
+    metadata:
+      labels:
+        app: clickhouse-backup
+    spec:
+      # Co-located with the ClickHouse server pod on the cx53 (32 GiB)
+      # — currently labeled `node-role: stateful-single` per the legacy
+      # pool naming. See flux-clusters/dev/cluster.yaml.
+      nodeSelector:
+        node-role: stateful-single
+      securityContext:
+        runAsNonRoot: true
+        # Altinity image's `clickhouse-backup` user is uid/gid 1001.
+        runAsUser: 1001
+        runAsGroup: 1001
+        fsGroup: 1001
+        seccompProfile:
+          type: RuntimeDefault
+      volumes:
+        # Even in embedded mode the binary needs a writable
+        # /var/lib/clickhouse/ for its local index + intermediate
+        # paths (tries to mkdir /var/lib/clickhouse/disks on first
+        # create). emptyDir is fine because the data itself lives on
+        # the s3_backup disk on ClickHouse server — we'd only lose
+        # the binary's index here, which it rebuilds by querying
+        # ClickHouse on startup.
+        - name: state
+          emptyDir: {}
+      containers:
+        - name: clickhouse-backup
+          image: altinity/clickhouse-backup:latest
+          args: ["server"]
+          ports:
+            - name: api
+              containerPort: 7171
+              protocol: TCP
+          envFrom:
+            # CLICKHOUSE_USERNAME / CLICKHOUSE_PASSWORD (admin creds for
+            # the SQL BACKUP/RESTORE statements) — rendered by
+            # flux-apps/clickhouse/clickhouse-external-secrets/
+            # external-secret-clickhouse-backup.yaml.
+            - secretRef:
+                name: clickhouse-backup-secrets
+          env:
+            # Embedded mode against the s3_backup disk configured on the
+            # ClickHouse server (config.d/backup.xml in
+            # clickhouse-database/installation.yaml). Env var names need
+            # the CLICKHOUSE_ prefix because both fields live under the
+            # binary's `clickhouse:` config section, not `general:`.
+            - name: CLICKHOUSE_USE_EMBEDDED_BACKUP_RESTORE
+              value: "true"
+            - name: CLICKHOUSE_EMBEDDED_BACKUP_DISK
+              value: "s3_backup"
+            # Embedded mode rejects the default 30m client timeout —
+            # BACKUP/RESTORE SQL can run for hours.
+            - name: CLICKHOUSE_TIMEOUT
+              value: "4h"
+            - name: CLICKHOUSE_HOST
+              value: "clickhouse-clickhouse.clickhouse.svc.cluster.local"
+            - name: CLICKHOUSE_PORT
+              value: "9000"
+            # Bind the API on all interfaces so the in-cluster Service
+            # can reach it; default is 127.0.0.1 only.
+            - name: API_LISTEN
+              value: "0.0.0.0:7171"
+            # Dependency-aware retention applied automatically after
+            # each create. Persistent state on this long-running pod
+            # means BACKUPS_TO_KEEP_LOCAL actually sees previous
+            # backups (unlike the ephemeral-DAG layout that came
+            # before), so it can safely prune the oldest beyond N=14
+            # while refusing to drop a full that still has incremental
+            # children.
+            - name: BACKUPS_TO_KEEP_LOCAL
+              value: "14"
+          volumeMounts:
+            - name: state
+              mountPath: /var/lib/clickhouse
+          securityContext:
+            allowPrivilegeEscalation: false
+            capabilities:
+              drop:
+                - ALL
+            readOnlyRootFilesystem: false
+          # /backup/status returns the current operation queue;
+          # always-200 once the API is up, so it's a simple health pulse.
+          # initialDelaySeconds is generous because the binary scans
+          # the embedded disk on startup to rebuild its index.
+          startupProbe:
+            httpGet:
+              path: /backup/status
+              port: api
+            periodSeconds: 5
+            failureThreshold: 24  # 2 min budget
+          livenessProbe:
+            httpGet:
+              path: /backup/status
+              port: api
+            periodSeconds: 30
+            failureThreshold: 3
+          readinessProbe:
+            httpGet:
+              path: /backup/status
+              port: api
+            periodSeconds: 10
+            failureThreshold: 3
+          resources:
+            requests:
+              cpu: 50m
+              memory: 128Mi
+            limits:
+              cpu: "1"
+              memory: 512Mi

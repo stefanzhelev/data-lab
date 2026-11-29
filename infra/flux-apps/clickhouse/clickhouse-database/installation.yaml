@@ -1,0 +1,182 @@
+---
+apiVersion: clickhouse.altinity.com/v1
+kind: ClickHouseInstallation
+metadata:
+  name: clickhouse
+  namespace: clickhouse
+spec:
+  defaults:
+    templates:
+      dataVolumeClaimTemplate: data-vct
+      podTemplate: clickhouse-pod
+      serviceTemplate: chi-service
+  configuration:
+    # Embedded backup target for the altinity/clickhouse-backup server
+    # (flux-apps/clickhouse/clickhouse-backup/, deployed in this namespace). Defines
+    # an S3 disk against the Hetzner OS bucket
+    # `example-clickhouse-backup` (managed manually outside tofu so a
+    # `tofu destroy` can never wipe historical backups — create/delete via
+    # the Hetzner Cloud console) and whitelists it under
+    # <backups>/<allowed_disk> so `BACKUP TABLE ... TO Disk('s3_backup', ...)`
+    # SQL is permitted. Endpoint/region/credentials are read from env vars
+    # injected via the clickhouse-backup-s3 Secret (envFrom on the
+    # podTemplate below) — the Secret is rendered by
+    # clickhouse-external-secrets/external-secret-backup-s3.yaml from the
+    # Hetzner Object Storage credentials in secret/hcloud-object-storage.
+    files:
+      config.d/backup.xml: |
+        <clickhouse>
+          <storage_configuration>
+            <disks>
+              <s3_backup>
+                <!-- s3_plain (not plain s3): writes a SELF-CONTAINED backup to
+                     S3 under readable paths with no local-metadata dependency,
+                     so it can be restored to a fresh instance after PVC loss.
+                     A plain `s3` disk keeps backup metadata on the local PVC
+                     (verified 2026-06-06: restore to a fresh instance failed
+                     BACKUP_NOT_FOUND), making it useless for disaster recovery. -->
+                <type>s3_plain</type>
+                <endpoint from_env="S3_BACKUP_ENDPOINT"></endpoint>
+                <access_key_id from_env="S3_BACKUP_ACCESS_KEY_ID"></access_key_id>
+                <secret_access_key from_env="S3_BACKUP_SECRET_ACCESS_KEY"></secret_access_key>
+                <region from_env="S3_BACKUP_REGION"></region>
+              </s3_backup>
+            </disks>
+          </storage_configuration>
+          <backups>
+            <allowed_disk>s3_backup</allowed_disk>
+          </backups>
+        </clickhouse>
+      # Named collection `s3_stocks`: Hetzner Object Storage credentials for the
+      # stocks raw layer (bucket `example-stocks`), read via the s3() table
+      # function by the dbt views in stocks__raw. Credentials come from env vars
+      # injected by the stocks-clickhouse-s3 Secret (envFrom on the podTemplate
+      # below) — rendered by clickhouse-external-secrets/external-secret-stocks-s3.yaml
+      # from Hetzner creds in secret/hcloud-object-storage. The bucket/object URL
+      # is passed per-call by the view, so only the keys + region live here.
+      # Config-defined, so the `stocks` user (named_collection_control off) can use
+      # it without a GRANT; it only needs the existing `S3 ON *.*` privilege.
+      config.d/stocks_s3.xml: |
+        <clickhouse>
+          <named_collections>
+            <s3_stocks>
+              <!-- `url` is a REQUIRED key for s3 named collections (and `region`
+                   is NOT a valid key — that only applies to s3 *disks*). The dbt
+                   views pass the per-table url at call time, which overrides this
+                   base. The endpoint host is non-secret; only the keys are from_env. -->
+              <url>https://fsn1.your-objectstorage.com/example-stocks/</url>
+              <access_key_id from_env="S3_STOCKS_ACCESS_KEY_ID"></access_key_id>
+              <secret_access_key from_env="S3_STOCKS_SECRET_ACCESS_KEY"></secret_access_key>
+            </s3_stocks>
+          </named_collections>
+        </clickhouse>
+    profiles:
+      # The native `JSON` column type is still gated behind this profile flag
+      # in 24.8 (production-ready since 24.10). Setting it on `default` means
+      # every user (admin + dlt + dbt) inherits it on connect, so dlt's
+      # auto-DDL and dbt-side CREATE TABLE both succeed.
+      default/allow_experimental_json_type: "1"
+    users:
+      # admin password is pulled by the operator from the ExternalSecret-managed
+      # Secret `clickhouse-credentials` in this namespace. Format is
+      # <namespace>/<secret>/<key>.
+      admin/k8s_secret_password: clickhouse/clickhouse-credentials/admin-password
+      admin/networks/ip:
+        - "0.0.0.0/0"
+      admin/profile: default
+      admin/quota: default
+      admin/access_management: "1"
+      # access_management alone does NOT cover named collections — under SQL
+      # access control, granting `NAMED COLLECTION ON <x>` needs the granter to
+      # hold it WITH GRANT OPTION, which nobody does by default (bootstrap
+      # deadlock). named_collection_control gives admin that authority, so it can
+      # `GRANT NAMED COLLECTION ON s3_stocks TO stocks` (the stocks user reads the
+      # raw parquet via the s3_stocks collection). show_named_collections lets
+      # admin see them in system.named_collections; secrets stay hidden.
+      admin/named_collection_control: "1"
+      admin/show_named_collections: "1"
+      # The `dlt` and `dbt` service users are created by
+      # flux-apps/data-workflows/data-workflows-database/tofu (clickhousedbops
+      # provider) so that user + database + GRANT are managed as one unit.
+      # Passwords still come from `secret/clickhouse` in Vault (SHA256-hashed
+      # at apply time); the ClickHouseInstallation only owns `admin` here.
+    clusters:
+      - name: "default"
+        layout:
+          shardsCount: 1
+          replicasCount: 1
+  templates:
+    volumeClaimTemplates:
+      - name: data-vct
+        spec:
+          # Migrated off Hetzner block storage to node-local disk (2026-06-07).
+          # The data is disaster-recoverable via the s3_plain backups + the
+          # clickhouse-restore standby (both verified), so durable block storage
+          # is no longer required here. VCT storageClass is immutable, so this
+          # change is applied by recreating the StatefulSet (operator paused,
+          # old PVC removed, restore from backup) — not an in-place edit.
+          storageClassName: local-path
+          accessModes:
+            - ReadWriteOnce
+          resources:
+            requests:
+              storage: 100Gi
+    podTemplates:
+      - name: clickhouse-pod
+        spec:
+          # Pinned to the cx53 (32 GiB) node, currently labeled
+          # `node-role: stateful-single` due to the legacy pool naming.
+          # See `flux-clusters/dev/cluster.yaml` for the
+          # name-vs-role inversion note. ClickHouse needs the 32 GiB host
+          # so the cgroup observer can compute a 14.4 GiB max_server_memory_usage
+          # (0.9 × 16 GiB cgroup limit), well above the 7.2 GiB OOM seen on
+          # full-refresh aggregates.
+          nodeSelector:
+            node-role: stateful-single
+          securityContext:
+            runAsNonRoot: true
+            runAsUser: 101
+            runAsGroup: 101
+            fsGroup: 101
+            # The data volume holds ~4M small files; with the default
+            # fsGroupChangePolicy (Always) the kubelet recursively chowns
+            # every file on each mount, stalling the pod in ContainerCreating
+            # for ~9 min on every restart. OnRootMismatch skips the walk when
+            # the volume root already has the right owner (the common case).
+            fsGroupChangePolicy: OnRootMismatch
+            seccompProfile:
+              type: RuntimeDefault
+          containers:
+            - name: clickhouse
+              image: clickhouse/clickhouse-server:24.8
+              securityContext:
+                allowPrivilegeEscalation: false
+                capabilities:
+                  drop:
+                    - ALL
+              # Inject the Hetzner S3 endpoint + credentials referenced by
+              # config.d/backup.xml's `from_env` attributes. Without these
+              # env vars the s3_backup disk fails to initialize at startup.
+              # stocks-clickhouse-s3 likewise feeds config.d/stocks_s3.xml's
+              # s3_stocks named collection (S3_STOCKS_* keys).
+              envFrom:
+                - secretRef:
+                    name: clickhouse-backup-s3
+                - secretRef:
+                    name: stocks-clickhouse-s3
+              resources:
+                requests:
+                  cpu: 500m
+                  memory: 4Gi
+                limits:
+                  memory: 16Gi
+    serviceTemplates:
+      - name: chi-service
+        generateName: "clickhouse-{chi}"
+        spec:
+          type: ClusterIP
+          ports:
+            - name: http
+              port: 8123
+            - name: tcp
+              port: 9000

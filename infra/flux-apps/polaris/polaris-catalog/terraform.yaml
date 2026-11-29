@@ -1,0 +1,25 @@
+---
+apiVersion: infra.contrib.fluxcd.io/v1alpha2
+kind: Terraform
+metadata:
+  name: polaris-catalog
+  namespace: flux-system
+spec:
+  approvePlan: auto
+  interval: 10m
+  retryInterval: 1m
+  path: ./infra/flux-apps/polaris/polaris-catalog/tofu
+  sourceRef:
+    kind: GitRepository
+    name: flux-system
+    namespace: flux-system
+  varsFrom:
+    - kind: Secret
+      name: polaris-catalog-tf-vars
+  vars:
+    - name: polaris_url
+      value: "http://polaris.polaris.svc.cluster.local:8181"
+    - name: catalog_name
+      value: "datalake"
+    - name: bucket
+      value: "example-datalake"

@@ -1,0 +1,264 @@
+---
+apiVersion: helm.toolkit.fluxcd.io/v2
+kind: HelmRelease
+metadata:
+  name: lightdash-stocks
+  namespace: flux-system
+spec:
+  interval: 30m
+  chart:
+    spec:
+      chart: lightdash
+      # Pinned to the chart that is actually running. ">=2.7.0" floated to 2.16.494,
+      # whose configmap template refuses to render unless S3 comes from s3.* values,
+      # configMap, secrets or existingSecret — it cannot see the extraEnv below — so
+      # every upgrade failed (336 attempts by 2026-09-15). Bump deliberately.
+      version: "2.16.11"
+      sourceRef:
+        kind: HelmRepository
+        name: lightdash
+        namespace: flux-system
+      interval: 12h
+  releaseName: lightdash-stocks
+  targetNamespace: lightdash-stocks
+  install:
+    timeout: 20m
+    remediation:
+      retries: 3
+  upgrade:
+    timeout: 20m
+    cleanupOnFail: true
+    remediation:
+      retries: 3
+  values:
+    # Pin the application image — the upstream Helm chart's appVersion has
+    # been frozen at 0.2248.0 across the entire 2.x line, so without this
+    # override we'd silently run a year-old Lightdash. Bump in lock-step
+    # with whatever the upstream release notes call out.
+    image:
+      tag: "0.3455.0"
+
+    # Use the shared CNPG cluster as the metadata DB; disable the bundled
+    # bitnami postgresql subchart. Connection creds come in via extraEnv
+    # (PGUSER/PGPASSWORD/PGDATABASE) from the `lightdash` ExternalSecret.
+    postgresql:
+      enabled: false
+    externalDatabase:
+      host: cnpg18-rw.cnpg.svc.cluster.local
+      port: 5432
+      # Bumped v2 → v3 to give the bootstrap Job an empty DB after an OIDC
+      # sign-in claimed the first-user slot in lightdash_v2. Runtime
+      # PGDATABASE comes from extraEnv below (sourced from the `lightdash`
+      # Secret rendered out of Vault) — keep this in sync to be safe.
+      database: lightdash_stocks_v5
+      # Own CNPG role (shared cluster with the internal instance, which uses
+      # `lightdash`). Runtime PGUSER comes from the Secret's pg-username.
+      user: lightdash_stocks
+      # Source the DB password from the `lightdash` ExternalSecret (key
+      # PGPASSWORD) instead of the chart's default `<release>-externaldb`
+      # secret, whose `postgresql-password` is empty. Without this the chart
+      # injects an empty PGPASSWORD env -> backend crashes with
+      # "SASL: client password must be a string". This is now the SINGLE
+      # PGPASSWORD source (extraEnv no longer sets it), so the Deployment
+      # patch no longer has a duplicate-env conflict.
+      existingSecret: lightdash
+      secretKeys:
+        passwordKey: PGPASSWORD
+
+    # Bumped any time we need to force the API/scheduler/worker pods to roll
+    # so they pick up updated Secret content (PGDATABASE swap, admin creds,
+    # etc.). The chart wires this through podAnnotations, so a value change
+    # rewrites the PodTemplate hash.
+    podAnnotations:
+      lightdash.example.com/db-revision: "v3"
+
+    configMap:
+      # Public: traefik websecure entrypoint (exposed on the Hetzner LB, no
+      # VPN). Auth is Lightdash's own OIDC (AUTH_OIDC_* below) + local
+      # bootstrap-admin password login, like the internal instance — no
+      # forward-auth outpost. TRUST_PROXY + SECURE_COOKIES are required so
+      # Lightdash honors the X-Forwarded-Proto header from traefik and sets the
+      # auth cookie with the Secure attribute.
+      SITE_URL: "https://lightdash.stocks.example.com"
+      TRUST_PROXY: "true"
+      SECURE_COOKIES: "true"
+      PORT: "8080"
+      # Turn on the user-groups feature flag so the GroupsService stops
+      # 403'ing the lightdash-stocks-connections tofu module's stub
+      # `lightdash_group "viewers"` resource. The flag is comma-separated;
+      # add more to the same string when needed.
+      LIGHTDASH_ENABLE_FEATURE_FLAGS: "user-groups-enabled"
+
+    # Disable the chart's auto-generated LIGHTDASH_SECRET — we render it from
+    # Vault. The chart only consumes secrets.LIGHTDASH_SECRET if extraEnv
+    # doesn't provide LIGHTDASH_SECRET, so set extraEnv below to override.
+    secrets:
+      LIGHTDASH_SECRET: ""
+
+    extraEnv:
+      # Disable the Headway "what's new" changelog widget. It injects an iframe
+      # popover into the navbar that, once opened/closed, leaves an invisible
+      # container over the top-right area and intercepts clicks on the user menu
+      # / settings. The widget is hardcoded (account 7L3Bzx) with no frontend
+      # toggle, but the backend gates it via HEADWAY_ENABLED -> health.headway
+      # .enabled, which the navbar checks before rendering HeadwayMenuItem.
+      - name: HEADWAY_ENABLED
+        value: "false"
+      - name: LIGHTDASH_SECRET
+        valueFrom:
+          secretKeyRef:
+            name: lightdash
+            key: LIGHTDASH_SECRET
+      - name: PGHOST
+        value: cnpg18-rw.cnpg.svc.cluster.local
+      - name: PGPORT
+        value: "5432"
+      - name: PGDATABASE
+        valueFrom:
+          secretKeyRef:
+            name: lightdash
+            key: PGDATABASE
+      - name: PGUSER
+        valueFrom:
+          secretKeyRef:
+            name: lightdash
+            key: PGUSER
+      # PGPASSWORD comes from here. Once externalDatabase.existingSecret is set,
+      # the chart no longer wires a DB password env of its own (it used to inject
+      # one from the empty `<release>-externaldb` secret), so extraEnv is the
+      # SINGLE PGPASSWORD source — no duplicate, real value from the `lightdash`
+      # Secret. Removing this crashes the backend with "SASL:
+      # SCRAM-SERVER-FIRST-MESSAGE: client password must be a string".
+      - name: PGPASSWORD
+        valueFrom:
+          secretKeyRef:
+            name: lightdash
+            key: PGPASSWORD
+      # Authentik via Lightdash's (undocumented) generic OIDC connector
+      # (AUTH_OIDC_*). Renders a "Sign in with OpenID Connect" button instead
+      # of the Okta-branded one. Redirect URI registered in Authentik is
+      # /api/v1/oauth/redirect/oidc. Lightdash discovers everything else from
+      # the OIDC metadata document.
+      - name: AUTH_OIDC_METADATA_DOCUMENT_URL
+        value: https://auth.example.com/application/o/lightdash-stocks/.well-known/openid-configuration
+      - name: AUTH_OIDC_SCOPES
+        value: "openid email profile"
+      - name: AUTH_OIDC_CLIENT_ID
+        valueFrom:
+          secretKeyRef:
+            name: lightdash
+            key: AUTH_OIDC_CLIENT_ID
+      - name: AUTH_OIDC_CLIENT_SECRET
+        valueFrom:
+          secretKeyRef:
+            name: lightdash
+            key: AUTH_OIDC_CLIENT_SECRET
+      # S3 results cache — required by the ClickHouse warehouse driver.
+      # Without it, queries fall back to native pagination (unsupported by
+      # dbt-clickhouse) and the explorer surfaces "Native pagination not
+      # supported". Bucket lives on Hetzner Object Storage; creds rendered
+      # by the lightdash-s3 ExternalSecret. S3_FORCE_PATH_STYLE is required
+      # because Hetzner's S3 endpoint uses path-style addressing.
+      - name: S3_ENDPOINT
+        valueFrom:
+          secretKeyRef:
+            name: lightdash-s3
+            key: S3_ENDPOINT
+      - name: S3_BUCKET
+        valueFrom:
+          secretKeyRef:
+            name: lightdash-s3
+            key: S3_BUCKET
+      - name: S3_REGION
+        valueFrom:
+          secretKeyRef:
+            name: lightdash-s3
+            key: S3_REGION
+      - name: S3_ACCESS_KEY
+        valueFrom:
+          secretKeyRef:
+            name: lightdash-s3
+            key: S3_ACCESS_KEY
+      - name: S3_SECRET_KEY
+        valueFrom:
+          secretKeyRef:
+            name: lightdash-s3
+            key: S3_SECRET_KEY
+      - name: S3_FORCE_PATH_STYLE
+        value: "true"
+
+    # Same env wired into the scheduler/worker deployments — they hit the
+    # same metadata DB and need LIGHTDASH_SECRET to decrypt warehouse creds.
+    schedulerExtraEnv:
+      - name: LIGHTDASH_SECRET
+        valueFrom:
+          secretKeyRef:
+            name: lightdash
+            key: LIGHTDASH_SECRET
+      - name: PGHOST
+        value: cnpg18-rw.cnpg.svc.cluster.local
+      - name: PGPORT
+        value: "5432"
+      - name: PGDATABASE
+        valueFrom:
+          secretKeyRef:
+            name: lightdash
+            key: PGDATABASE
+      - name: PGUSER
+        valueFrom:
+          secretKeyRef:
+            name: lightdash
+            key: PGUSER
+      # PGPASSWORD comes from here. Once externalDatabase.existingSecret is set,
+      # the chart no longer wires a DB password env of its own (it used to inject
+      # one from the empty `<release>-externaldb` secret), so extraEnv is the
+      # SINGLE PGPASSWORD source — no duplicate, real value from the `lightdash`
+      # Secret. Removing this crashes the backend with "SASL:
+      # SCRAM-SERVER-FIRST-MESSAGE: client password must be a string".
+      - name: PGPASSWORD
+        valueFrom:
+          secretKeyRef:
+            name: lightdash
+            key: PGPASSWORD
+      # Scheduler/worker also need S3 access — they materialize query
+      # results into the same bucket the API reads paginated pages from.
+      - name: S3_ENDPOINT
+        valueFrom:
+          secretKeyRef:
+            name: lightdash-s3
+            key: S3_ENDPOINT
+      - name: S3_BUCKET
+        valueFrom:
+          secretKeyRef:
+            name: lightdash-s3
+            key: S3_BUCKET
+      - name: S3_REGION
+        valueFrom:
+          secretKeyRef:
+            name: lightdash-s3
+            key: S3_REGION
+      - name: S3_ACCESS_KEY
+        valueFrom:
+          secretKeyRef:
+            name: lightdash-s3
+            key: S3_ACCESS_KEY
+      - name: S3_SECRET_KEY
+        valueFrom:
+          secretKeyRef:
+            name: lightdash-s3
+            key: S3_SECRET_KEY
+      - name: S3_FORCE_PATH_STYLE
+        value: "true"
+
+    # The chart-managed ingress is disabled in favor of a standalone public
+    # Ingress (lightdash-config/ingress.yaml) on the `websecure` entrypoint, so
+    # the host/TLS/annotations live in one reviewable manifest.
+    ingress:
+      enabled: false
+
+    resources:
+      requests:
+        cpu: 100m
+        memory: 512Mi
+      limits:
+        memory: 1Gi

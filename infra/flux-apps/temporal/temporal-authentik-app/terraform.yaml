@@ -1,0 +1,24 @@
+---
+# tofu-controller runs the module in-cluster. Both varsFrom entries name Secrets that
+# external-secrets renders from Vault: vault-tofu-credentials is the shared backend
+# credential every module here uses, and authentik-app-temporal-tf-vars is the
+# Authentik API token from external-secret.yaml alongside this file.
+apiVersion: infra.contrib.fluxcd.io/v1alpha2
+kind: Terraform
+metadata:
+  name: authentik-app-temporal
+  namespace: flux-system
+spec:
+  approvePlan: auto
+  interval: 10m
+  retryInterval: 1m
+  path: ./infra/flux-apps/temporal/temporal-authentik-app/tofu
+  sourceRef:
+    kind: GitRepository
+    name: flux-system
+    namespace: flux-system
+  varsFrom:
+    - kind: Secret
+      name: vault-tofu-credentials
+    - kind: Secret
+      name: authentik-app-temporal-tf-vars

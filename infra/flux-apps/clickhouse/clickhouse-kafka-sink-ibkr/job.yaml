@@ -1,0 +1,130 @@
+---
+# ClickHouse consumer for the IBKR live-signal stream — the parallel sibling of
+# clickhouse-kafka-sink (massive `stocks.minute.agg`). It bootstraps a Kafka-engine
+# table reading the `stocks.minute.ibkr` Redpanda topic, a materialized view, and a
+# durable ReplacingMergeTree, all in stocks__raw. Kept SEPARATE from the massive
+# chain (own queue/table/MV + own consumer group) so the two feeds land in distinct
+# tables and can be compared (the "parallel + compare" topology) before IBKR is
+# trusted as the live source.
+#
+# Same rationale as the massive sink: this DDL can't be expressed in tofu
+# (clickhousedbops manages only db/user/role/grant, not table DDL) and must not be
+# a dbt model (the Kafka consumer table is stateful standing infra; dbt re-runs would
+# DROP/recreate it and reset offsets). So a minimal idempotent CREATE ... IF NOT
+# EXISTS Job. Runs as the ClickHouse `admin` user; objects land in stocks__raw where
+# the `stocks` user already has SELECT to read minute_agg_ibkr downstream.
+#
+# The producer (producer_ibkr) emits the SAME 14-column JSON contract as the massive
+# producer, so the schema below is identical to clickhouse-kafka-sink's — only the
+# table names, topic, and consumer group differ.
+apiVersion: batch/v1
+kind: Job
+metadata:
+  name: clickhouse-kafka-sink-ibkr-bootstrap
+  namespace: clickhouse
+spec:
+  backoffLimit: 5
+  ttlSecondsAfterFinished: 600
+  template:
+    spec:
+      restartPolicy: OnFailure
+      containers:
+        - name: ddl
+          image: clickhouse/clickhouse-server:24.8
+          env:
+            - name: CH_USER
+              valueFrom:
+                secretKeyRef:
+                  name: clickhouse-credentials
+                  key: admin-username
+            - name: CH_PASSWORD
+              valueFrom:
+                secretKeyRef:
+                  name: clickhouse-credentials
+                  key: admin-password
+          command: ["/bin/bash", "-c"]
+          args:
+            - |
+              set -euo pipefail
+              clickhouse-client \
+                --host clickhouse-clickhouse.clickhouse.svc.cluster.local \
+                --port 9000 \
+                --user "${CH_USER}" \
+                --password "${CH_PASSWORD}" \
+                --multiquery <<'SQL'
+              -- 1) Kafka-engine consumer for the IBKR topic. Columns map 1:1 to the JSON
+              --    keys producer_ibkr emits (identical contract to the massive producer:
+              --    ticker, window_start_ms/window_end_ms epoch-millis Int64, o/h/l/c,
+              --    volume, accumulated_volume, vwap, day_vwap, open_today, avg_trade_size,
+              --    transactions). Distinct consumer group from the massive chain.
+              CREATE TABLE IF NOT EXISTS stocks__raw.minute_agg_ibkr_queue
+              (
+                  ticker             String,
+                  window_start_ms    Int64,
+                  window_end_ms      Int64,
+                  open               Float64,
+                  high               Float64,
+                  low                Float64,
+                  close              Float64,
+                  volume             Float64,
+                  accumulated_volume Float64,
+                  vwap               Float64,
+                  day_vwap           Float64,
+                  open_today         Float64,
+                  avg_trade_size     Float64,
+                  transactions       UInt32
+              )
+              ENGINE = Kafka
+              SETTINGS
+                  kafka_broker_list = 'redpanda.redpanda.svc.cluster.local:9093',
+                  kafka_topic_list = 'stocks.minute.ibkr',
+                  kafka_group_name = 'clickhouse-stocks-minute-ibkr',
+                  kafka_format = 'JSONEachRow',
+                  kafka_num_consumers = 1,
+                  kafka_max_block_size = 1048576,
+                  kafka_skip_broken_messages = 100;
+
+              -- 2) Durable intraday store. ReplacingMergeTree de-dups bars re-delivered on
+              --    consumer rebalance, keeping the row with the latest ingested_at. Any
+              --    model reading this must SELECT ... FINAL (project FINAL gotcha).
+              CREATE TABLE IF NOT EXISTS stocks__raw.minute_agg_ibkr
+              (
+                  ticker             String,
+                  window_start       DateTime64(3),
+                  window_end         DateTime64(3),
+                  open               Float64,
+                  high               Float64,
+                  low                Float64,
+                  close              Float64,
+                  volume             Float64,
+                  accumulated_volume Float64,
+                  vwap               Float64,
+                  day_vwap           Float64,
+                  open_today         Float64,
+                  avg_trade_size     Float64,
+                  transactions       UInt32,
+                  ingested_at        DateTime64(3) DEFAULT now64(3)
+              )
+              ENGINE = ReplacingMergeTree(ingested_at)
+              ORDER BY (ticker, window_start);
+
+              -- 3) Pump queue -> store, converting epoch millis to DateTime64(3).
+              CREATE MATERIALIZED VIEW IF NOT EXISTS stocks__raw.minute_agg_ibkr_mv
+              TO stocks__raw.minute_agg_ibkr AS
+              SELECT
+                  ticker,
+                  fromUnixTimestamp64Milli(window_start_ms) AS window_start,
+                  fromUnixTimestamp64Milli(window_end_ms)   AS window_end,
+                  open,
+                  high,
+                  low,
+                  close,
+                  volume,
+                  accumulated_volume,
+                  vwap,
+                  day_vwap,
+                  open_today,
+                  avg_trade_size,
+                  transactions
+              FROM stocks__raw.minute_agg_ibkr_queue;
+              SQL

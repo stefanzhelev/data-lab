@@ -1,0 +1,23 @@
+---
+apiVersion: infra.contrib.fluxcd.io/v1alpha2
+kind: Terraform
+metadata:
+  name: lightdash-stocks-connections
+  namespace: flux-system
+spec:
+  approvePlan: auto
+  interval: 10m
+  retryInterval: 1m
+  path: ./infra/flux-apps/lightdash-stocks/lightdash-stocks-connections/tofu
+  sourceRef:
+    kind: GitRepository
+    name: flux-system
+    namespace: flux-system
+  varsFrom:
+    - kind: Secret
+      name: lightdash-stocks-connections-tf-vars
+  vars:
+    - name: lightdash_host
+      value: "http://lightdash-stocks.lightdash-stocks.svc.cluster.local:8080"
+    - name: project_name
+      value: "stocks"

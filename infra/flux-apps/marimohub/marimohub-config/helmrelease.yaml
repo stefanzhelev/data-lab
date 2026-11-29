@@ -1,0 +1,113 @@
+---
+# MarimoHub — self-hosted hub for marimo notebooks.
+#
+# - State: s3://example-marimo on Cloudflare R2 (creds: secret/marimohub-r2,
+#   central vault tofu module). No database — metadata and notebooks both live
+#   in the bucket. Not Hetzner OS: it rejects PUT If-Match with a quoted ETag,
+#   so every compare-and-swap write fails (409s, "signal timed out").
+# - Auth: app-native Authentik OIDC (marimohub-authentik-app). Login gated to
+#   the app-marimohub + admins groups by the Authentik app binding;
+#   no in-app group mapping (see auth config below).
+# - Compute: kubernetes backend — one bare Pod + Service per session in
+#   marimohub-kernels (RBAC in rbac.yaml). Proxy exposure: the browser reaches
+#   kernels through the hub (same origin), so no wildcard DNS/cert is needed.
+#   Acceptable because every user is trusted.
+# - Secrets: marimohub-secrets (external-secret.yaml).
+apiVersion: helm.toolkit.fluxcd.io/v2
+kind: HelmRelease
+metadata:
+  name: marimohub
+  namespace: flux-system
+spec:
+  interval: 30m
+  chart:
+    spec:
+      chart: marimohub
+      version: '0.7.1'
+      sourceRef:
+        kind: HelmRepository
+        name: marimohub
+        namespace: flux-system
+      interval: 12h
+  releaseName: marimohub
+  targetNamespace: marimohub
+  install:
+    remediation:
+      retries: 3
+  upgrade:
+    cleanupOnFail: true
+    remediation:
+      retries: 3
+  values:
+    # Stateless API tier; one replica is plenty for a single user.
+    replicaCount: 1
+
+    # Our Fedora build (marimohub/Dockerfile): upstream bundle + the
+    # @kubernetes/client-node package the kubernetes compute backend needs.
+    # Tag == chart version; bump both together.
+    image:
+      repository: harbor.internal.example.com/marimohub/hub
+      tag: '0.7.1'
+      pullPolicy: Always
+    imagePullSecrets:
+      - name: docker-registry
+
+    secrets:
+      existingSecret: marimohub-secrets
+
+    # Sandbox CPU/memory per session (first profile is the default).
+    compute:
+      profiles: 'small:cpu=1;mem=4Gi'
+
+    config:
+      MARIMOHUB_APP_BASE_URL: https://marimohub.internal.example.com
+
+      # --- storage (endpoint/region/keys come from marimohub-secrets) ---
+      MARIMOHUB_STORAGE_BACKEND: s3
+      # Keep in lock-step with secret/marimohub-r2 `bucket` (central vault module).
+      MARIMOHUB_STORAGE_S3_BUCKET: example-marimo
+      MARIMOHUB_STORAGE_S3_FORCE_PATH_STYLE: 'true'
+
+      # --- auth ---
+      MARIMOHUB_AUTH_BACKEND: oidc
+      MARIMOHUB_AUTH_OIDC_ISSUER: https://auth.example.com/application/o/marimohub/
+      MARIMOHUB_AUTH_OIDC_CLIENT_ID: marimohub
+      MARIMOHUB_AUTH_OIDC_REDIRECT_URI: https://marimohub.internal.example.com/api/auth/callback
+      MARIMOHUB_AUTH_OIDC_SCOPES: openid email profile
+      # Login is gated at Authentik (app policy bindings: app-marimohub +
+      # admins, deny-by-default), so any email domain is fine here.
+      # Deliberately NO MARIMOHUB_AUTH_OIDC_*GROUPS* vars: any of them makes a
+      # group-derived session capped at 1h (max 3600s), and at expiry the hub
+      # destroys the kernel without a final save.
+      MARIMOHUB_AUTH_ALLOWED_EMAIL_DOMAINS: '*'
+      # Break-glass super admin: Authentik user `marimohub-admin` (password at
+      # secret/marimohub-admin, created by marimohub-authentik-app). Sign in as
+      # it to promote people; MarimoHub has no local password login.
+      MARIMOHUB_SUPER_ADMINS: marimohub-admin@example.com
+
+      # --- compute ---
+      MARIMOHUB_COMPUTE_BACKEND: kubernetes
+      MARIMOHUB_COMPUTE_KUBERNETES_NAMESPACE: marimohub-kernels
+      # Upstream maintained sandbox (marimo + uv + python + git, boto3,
+      # obstore, DuckDB w/ httpfs+iceberg). Pinned tag → IfNotPresent pulls.
+      MARIMOHUB_COMPUTE_IMAGE: ghcr.io/marimo-team/marimo-sandbox:py3.13-marimo0.25.2
+      MARIMOHUB_SANDBOX_EXPOSURE: proxy
+      MARIMOHUB_SANDBOX_PROXY_ACK_UNTRUSTED: 'true'
+      # Per-session 256-bit marimo token; the hub injects it on proxied
+      # requests. Without it the ClusterIP kernel is open to any cluster pod.
+      MARIMOHUB_SANDBOX_AUTH: 'on'
+      # One running kernel per user for now.
+      MARIMOHUB_MAX_SESSIONS_PER_USER: '1'
+
+    # VPN-only (internalsecure), no forward-auth — the hub does its own OIDC.
+    # Traefik proxies the notebook websockets without extra config.
+    ingress:
+      enabled: true
+      className: traefik
+      host: marimohub.internal.example.com
+      annotations:
+        cert-manager.io/cluster-issuer: letsencrypt-prod
+        traefik.ingress.kubernetes.io/router.entrypoints: internalsecure
+      tls:
+        enabled: true
+        secretName: marimohub-tls

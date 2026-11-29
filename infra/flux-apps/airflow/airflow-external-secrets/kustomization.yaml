@@ -1,0 +1,13 @@
+apiVersion: kustomize.config.k8s.io/v1beta1
+kind: Kustomization
+
+resources:
+  - external-secret-database.yaml
+  - external-secret-git-credentials.yaml
+  - external-secret-broker-url.yaml
+  - external-secret-redis-password.yaml
+  - external-secret-fernet-key.yaml
+  - external-secret-api-secret-key.yaml
+  - external-secret-jwt-secret.yaml
+  - external-secret-s3-logging.yaml
+  - external-secret-webserver-credentials.yaml
