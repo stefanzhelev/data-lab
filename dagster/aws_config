@@ -1,0 +1,9 @@
+# Read by boto3 through AWS_CONFIG_FILE. S3ComputeLogManager has no addressing-style option,
+# and the Hugging Face S3 API needs path-style URLs (https://<endpoint>/<bucket>/<key>).
+[default]
+s3 =
+    addressing_style = path
+# Only send checksum headers when an operation requires them: newer boto3 defaults
+# are rejected by some S3-compatible stores.
+request_checksum_calculation = when_required
+response_checksum_validation = when_required

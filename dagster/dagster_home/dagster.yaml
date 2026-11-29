@@ -1,0 +1,33 @@
+# Dagster instance config, shared by local runs and GitHub Actions (DAGSTER_HOME points here).
+# Every value comes from an environment variable: see dagster/.env.example.
+
+# Run, event log and schedule storage in Postgres (Neon). Use the direct host, not the -pooler one:
+# Dagster's schema migrations and LISTEN/NOTIFY don't work through PgBouncer.
+storage:
+  postgres:
+    postgres_db:
+      username: {env: DAGSTER_PG_USERNAME}
+      password: {env: DAGSTER_PG_PASSWORD}
+      hostname: {env: DAGSTER_PG_HOST}
+      db_name: {env: DAGSTER_PG_DB}
+      port: 5432
+      params:
+        sslmode: require
+
+# stdout/stderr of each step, uploaded to an S3-compatible bucket (Hugging Face).
+# Credentials come from AWS_ACCESS_KEY_ID / AWS_SECRET_ACCESS_KEY, path-style addressing
+# from the AWS config file at AWS_CONFIG_FILE (dagster/aws_config).
+compute_logs:
+  module: dagster_aws.s3.compute_log_manager
+  class: S3ComputeLogManager
+  config:
+    bucket: {env: DAGSTER_S3_BUCKET}
+    # Keys: logs/storage/<run_id>/compute_logs/<step>.out|.err. Dagster adds everything after
+    # the prefix, and the prefix can't be empty (keys would start with "/").
+    prefix: logs
+    endpoint_url: {env: DAGSTER_S3_ENDPOINT_URL}
+    region: {env: DAGSTER_S3_REGION}
+    skip_empty_files: true
+
+telemetry:
+  enabled: false

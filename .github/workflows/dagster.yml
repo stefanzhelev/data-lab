@@ -1,0 +1,46 @@
+name: Dagster smoke test
+
+# Runs a Dagster job on a throwaway runner against the same external services as a local run:
+# run history in Neon Postgres, step stdout/stderr in the Hugging Face S3 bucket.
+# Config: dagster/dagster_home/dagster.yaml. Secrets: see dagster/.env.example.
+
+on:
+  workflow_dispatch:
+    inputs:
+      job:
+        description: Dagster job to execute
+        type: choice
+        options: [smoke_job, dbt_job]
+        default: smoke_job
+
+permissions:
+  contents: read
+
+jobs:
+  run:
+    runs-on: ubuntu-latest
+    env:
+      DAGSTER_HOME: ${{ github.workspace }}/dagster/dagster_home
+      AWS_CONFIG_FILE: ${{ github.workspace }}/dagster/aws_config
+      DAGSTER_PG_USERNAME: ${{ secrets.DAGSTER_PG_USERNAME }}
+      DAGSTER_PG_PASSWORD: ${{ secrets.DAGSTER_PG_PASSWORD }}
+      DAGSTER_PG_HOST: ${{ secrets.DAGSTER_PG_HOST }}
+      DAGSTER_PG_DB: ${{ secrets.DAGSTER_PG_DB }}
+      DAGSTER_S3_BUCKET: ${{ secrets.DAGSTER_S3_BUCKET }}
+      DAGSTER_S3_ENDPOINT_URL: ${{ secrets.DAGSTER_S3_ENDPOINT_URL }}
+      DAGSTER_S3_REGION: ${{ secrets.DAGSTER_S3_REGION }}
+      AWS_ACCESS_KEY_ID: ${{ secrets.DAGSTER_S3_ACCESS_KEY_ID }}
+      AWS_SECRET_ACCESS_KEY: ${{ secrets.DAGSTER_S3_SECRET_ACCESS_KEY }}
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          persist-credentials: false
+      - uses: astral-sh/setup-uv@v6
+      - run: uv sync --locked --group dagster
+      # dbt_job loads the dbt manifest, which `dagster dev` builds itself but `job execute` doesn't.
+      - name: Parse the dbt project
+        working-directory: dbt
+        run: uv run dbt parse --profiles-dir .
+      - name: Execute ${{ inputs.job }}
+        working-directory: dagster
+        run: uv run dagster job execute -m data_lab_dagster.definitions -j "${{ inputs.job }}"

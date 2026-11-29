@@ -1,0 +1,4 @@
+.env
+# DAGSTER_HOME holds local scratch (compute-log staging, .telemetry, ...): keep only the config.
+dagster_home/*
+!dagster_home/dagster.yaml

@@ -1,0 +1,11 @@
+version: 2
+
+models:
+  - name: numbers
+    columns:
+      - name: n
+        data_tests: [unique, not_null]
+  - name: numbers_summary
+    columns:
+      - name: row_count
+        data_tests: [not_null]

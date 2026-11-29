@@ -1,0 +1,8 @@
+# Local DuckDB file: the smoke test only needs dbt to run, the external services are Dagster's.
+data_lab:
+  target: dev
+  outputs:
+    dev:
+      type: duckdb
+      path: "{{ env_var('DBT_DUCKDB_PATH', 'target/data_lab.duckdb') }}"
+      threads: 1
