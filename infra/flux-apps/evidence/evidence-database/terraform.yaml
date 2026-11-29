@@ -1,0 +1,21 @@
+---
+apiVersion: infra.contrib.fluxcd.io/v1alpha2
+kind: Terraform
+metadata:
+  name: evidence-database
+  namespace: flux-system
+spec:
+  approvePlan: auto
+  destroyResourcesOnDeletion: true
+  interval: 10m
+  retryInterval: 1m
+  path: ./infra/flux-apps/evidence/evidence-database/tofu
+  sourceRef:
+    kind: GitRepository
+    name: flux-system
+    namespace: flux-system
+  varsFrom:
+    - kind: Secret
+      name: vault-tofu-credentials
+  dependsOn:
+    - name: evidence-vault-secrets

@@ -1,0 +1,24 @@
+---
+apiVersion: infra.contrib.fluxcd.io/v1alpha2
+kind: Terraform
+metadata:
+  name: lightdash-object-storage
+  namespace: flux-system
+spec:
+  approvePlan: auto
+  interval: 10m
+  retryInterval: 1m
+  path: ./infra/flux-apps/lightdash/lightdash-object-storage/tofu
+  sourceRef:
+    kind: GitRepository
+    name: flux-system
+    namespace: flux-system
+  varsFrom:
+    - kind: Secret
+      name: lightdash-object-storage-tf-vars
+  vars:
+    - name: bucket
+      # Keep in lock-step with S3_BUCKET in external-secret.yaml — the
+      # runtime Secret hard-codes the same string because the bucket name
+      # is not a tofu output the runtime ExternalSecret can consume.
+      value: "example-lightdash-results"

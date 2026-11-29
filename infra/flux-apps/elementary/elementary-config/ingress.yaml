@@ -1,0 +1,30 @@
+---
+# Internal-only ingress for the Elementary EDR report. Same pattern as
+# flux-apps/dbt-docs/dbt-docs-config/ingress.yaml — Traefik
+# `internalsecure` entrypoint, NetBird-only reachability, cert-manager
+# DNS-01 wildcard for internal.example.com.
+apiVersion: networking.k8s.io/v1
+kind: Ingress
+metadata:
+  name: elementary
+  namespace: elementary
+  annotations:
+    cert-manager.io/cluster-issuer: letsencrypt-prod
+    traefik.ingress.kubernetes.io/router.entrypoints: internalsecure
+spec:
+  ingressClassName: traefik
+  tls:
+    - secretName: elementary-tls
+      hosts:
+        - elementary.internal.example.com
+  rules:
+    - host: elementary.internal.example.com
+      http:
+        paths:
+          - path: /
+            pathType: Prefix
+            backend:
+              service:
+                name: elementary
+                port:
+                  number: 80

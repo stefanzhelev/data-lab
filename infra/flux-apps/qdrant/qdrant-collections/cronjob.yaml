@@ -1,0 +1,90 @@
+---
+# Ensures the `trading` Qdrant collection exists — the store for trading
+# strategy specs (the JJSimon scalping spec and its siblings), written from the
+# futures code location. Qdrant has no users or databases; the only data
+# namespace is a collection, so "provision the trading vector DB" reduces to:
+# create one collection, idempotently.
+#
+# Runs on a schedule rather than as a one-shot Job because the Qdrant PVC is
+# node-local `local-path` and explicitly disposable — a node rebuild wipes it,
+# and this re-creates the collection without a human. Same pattern as
+# hermes-qdrant-bootstrap, but it lives in the qdrant namespace and reads
+# secret/qdrant directly: unlike hermes, no application here needs the
+# connection projected into its own namespace, so there is nothing for an
+# ExternalSecret to render.
+#
+# VECTOR_SIZE / DISTANCE are immutable once the collection is created — Qdrant
+# rejects a resize, so changing them means DROP + recreate + re-embed. 768 /
+# Cosine matches Gemini `gemini-embedding-001` at its 768-dim MRL setting (and
+# the older text-embedding-004); secret/gemini is already provisioned in Vault,
+# and it is the same geometry as the `hermes` collection.
+apiVersion: batch/v1
+kind: CronJob
+metadata:
+  name: qdrant-trading-bootstrap
+  namespace: qdrant
+spec:
+  schedule: "*/30 * * * *"
+  concurrencyPolicy: Forbid
+  successfulJobsHistoryLimit: 3
+  failedJobsHistoryLimit: 3
+  jobTemplate:
+    spec:
+      ttlSecondsAfterFinished: 3600
+      backoffLimit: 2
+      template:
+        spec:
+          restartPolicy: Never
+          securityContext:
+            runAsNonRoot: true
+            # curlimages/curl declares its user by name (curl_user), which
+            # kubelet can't verify as non-root under runAsNonRoot — pin the
+            # image's numeric UID/GID (100) so the check passes.
+            runAsUser: 100
+            runAsGroup: 100
+            seccompProfile:
+              type: RuntimeDefault
+          containers:
+            - name: ensure-collection
+              image: curlimages/curl:8.20.0
+              securityContext:
+                allowPrivilegeEscalation: false
+                capabilities:
+                  drop: ["ALL"]
+              env:
+                - name: QDRANT_URL
+                  value: http://qdrant.qdrant.svc.cluster.local:6333
+                - name: QDRANT_COLLECTION
+                  value: trading
+                - name: QDRANT_API_KEY
+                  valueFrom:
+                    secretKeyRef:
+                      name: qdrant
+                      key: api-key
+                - name: VECTOR_SIZE
+                  value: "768"
+                - name: DISTANCE
+                  value: "Cosine"
+              command:
+                - sh
+                - -ec
+                - |
+                  code=$(curl -s -o /dev/null -w '%{http_code}' \
+                    -H "api-key: $QDRANT_API_KEY" \
+                    "$QDRANT_URL/collections/$QDRANT_COLLECTION")
+                  if [ "$code" = "200" ]; then
+                    echo "collection '$QDRANT_COLLECTION' already exists"
+                    exit 0
+                  fi
+                  echo "creating collection '$QDRANT_COLLECTION' (size=$VECTOR_SIZE distance=$DISTANCE)"
+                  curl -fsS -X PUT \
+                    -H "api-key: $QDRANT_API_KEY" \
+                    -H 'Content-Type: application/json' \
+                    "$QDRANT_URL/collections/$QDRANT_COLLECTION" \
+                    -d "{\"vectors\":{\"size\":$VECTOR_SIZE,\"distance\":\"$DISTANCE\"}}"
+              resources:
+                requests:
+                  cpu: 25m
+                  memory: 32Mi
+                limits:
+                  memory: 64Mi

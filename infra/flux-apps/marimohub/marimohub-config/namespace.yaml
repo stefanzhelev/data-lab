@@ -1,0 +1,13 @@
+---
+# Hub (API + maintenance) pods.
+apiVersion: v1
+kind: Namespace
+metadata:
+  name: marimohub
+---
+# One bare Pod + ClusterIP Service per notebook session, created and reaped
+# by the hub through the K8s API (see rbac.yaml).
+apiVersion: v1
+kind: Namespace
+metadata:
+  name: marimohub-kernels

@@ -1,0 +1,8 @@
+---
+apiVersion: kustomize.config.k8s.io/v1beta1
+kind: Kustomization
+resources:
+  - marimohub-vault-secrets
+  - marimohub-authentik-app
+  - marimohub-docker-registry
+  - marimohub-config

@@ -1,0 +1,87 @@
+---
+apiVersion: batch/v1
+kind: Job
+metadata:
+  name: minio-airflow-bucket-init
+  namespace: minio
+spec:
+  ttlSecondsAfterFinished: 300
+  backoffLimit: 1000
+  template:
+    spec:
+      restartPolicy: OnFailure
+      containers:
+        - name: init
+          image: minio/mc:latest
+          env:
+            - name: MINIO_ROOT_USER
+              valueFrom:
+                secretKeyRef:
+                  name: minio-credentials
+                  key: root-user
+            - name: MINIO_ROOT_PASSWORD
+              valueFrom:
+                secretKeyRef:
+                  name: minio-credentials
+                  key: root-password
+            - name: AIRFLOW_LOGS_USER
+              valueFrom:
+                secretKeyRef:
+                  name: minio-airflow-logs
+                  key: airflow-logs-user
+            - name: AIRFLOW_LOGS_PASSWORD
+              valueFrom:
+                secretKeyRef:
+                  name: minio-airflow-logs
+                  key: airflow-logs-password
+          command:
+            - /bin/sh
+            - -c
+            - |
+              echo "Waiting for MinIO to be ready..."
+              until mc alias set minio http://minio.minio.svc.cluster.local:9003 "${MINIO_ROOT_USER}" "${MINIO_ROOT_PASSWORD}" > /dev/null 2>&1; do
+                echo "MinIO not ready. Retrying in 5 seconds..."
+                sleep 5
+              done
+              echo "MinIO is ready!"
+
+              echo "Creating airflow-logs bucket if it doesn't exist..."
+              mc mb minio/airflow-logs --ignore-existing
+
+              echo "Creating airflow-logs user..."
+              # Remove user if exists (to update password), then create
+              mc admin user remove minio "${AIRFLOW_LOGS_USER}" 2>/dev/null || true
+              mc admin user add minio "${AIRFLOW_LOGS_USER}" "${AIRFLOW_LOGS_PASSWORD}"
+
+              echo "Creating airflow-logs-policy..."
+              cat > /tmp/airflow-logs-policy.json << 'EOF'
+              {
+                "Version": "2012-10-17",
+                "Statement": [
+                  {
+                    "Effect": "Allow",
+                    "Action": [
+                      "s3:GetBucketLocation",
+                      "s3:ListBucket"
+                    ],
+                    "Resource": ["arn:aws:s3:::airflow-logs"]
+                  },
+                  {
+                    "Effect": "Allow",
+                    "Action": [
+                      "s3:GetObject",
+                      "s3:PutObject",
+                      "s3:DeleteObject"
+                    ],
+                    "Resource": ["arn:aws:s3:::airflow-logs/*"]
+                  }
+                ]
+              }
+              EOF
+              mc admin policy create minio airflow-logs-policy /tmp/airflow-logs-policy.json 2>/dev/null || \
+                mc admin policy info minio airflow-logs-policy > /dev/null
+
+              echo "Attaching policy to user..."
+              mc admin policy attach minio airflow-logs-policy --user "${AIRFLOW_LOGS_USER}"
+
+              echo "MinIO airflow-logs bucket and user setup complete!"

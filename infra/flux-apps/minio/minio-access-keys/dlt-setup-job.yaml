@@ -1,0 +1,87 @@
+---
+apiVersion: batch/v1
+kind: Job
+metadata:
+  name: minio-dlt-bucket-init
+  namespace: minio
+spec:
+  ttlSecondsAfterFinished: 300
+  backoffLimit: 1000
+  template:
+    spec:
+      restartPolicy: OnFailure
+      containers:
+        - name: init
+          image: minio/mc:latest
+          env:
+            - name: MINIO_ROOT_USER
+              valueFrom:
+                secretKeyRef:
+                  name: minio-credentials
+                  key: root-user
+            - name: MINIO_ROOT_PASSWORD
+              valueFrom:
+                secretKeyRef:
+                  name: minio-credentials
+                  key: root-password
+            - name: DLT_USER
+              valueFrom:
+                secretKeyRef:
+                  name: minio-dlt
+                  key: dlt-user
+            - name: DLT_PASSWORD
+              valueFrom:
+                secretKeyRef:
+                  name: minio-dlt
+                  key: dlt-password
+          command:
+            - /bin/sh
+            - -c
+            - |
+              echo "Waiting for MinIO to be ready..."
+              until mc alias set minio http://minio.minio.svc.cluster.local:9003 "${MINIO_ROOT_USER}" "${MINIO_ROOT_PASSWORD}" > /dev/null 2>&1; do
+                echo "MinIO not ready. Retrying in 5 seconds..."
+                sleep 5
+              done
+              echo "MinIO is ready!"
+
+              echo "Creating data bucket if it doesn't exist..."
+              mc mb minio/data --ignore-existing
+
+              echo "Creating dlt user..."
+              # Remove user if exists (to update password), then create
+              mc admin user remove minio "${DLT_USER}" 2>/dev/null || true
+              mc admin user add minio "${DLT_USER}" "${DLT_PASSWORD}"
+
+              echo "Creating dlt-policy..."
+              cat > /tmp/dlt-policy.json << 'EOF'
+              {
+                "Version": "2012-10-17",
+                "Statement": [
+                  {
+                    "Effect": "Allow",
+                    "Action": [
+                      "s3:GetBucketLocation",
+                      "s3:ListBucket"
+                    ],
+                    "Resource": ["arn:aws:s3:::data"]
+                  },
+                  {
+                    "Effect": "Allow",
+                    "Action": [
+                      "s3:GetObject",
+                      "s3:PutObject",
+                      "s3:DeleteObject"
+                    ],
+                    "Resource": ["arn:aws:s3:::data/*"]
+                  }
+                ]
+              }
+              EOF
+              mc admin policy create minio dlt-policy /tmp/dlt-policy.json 2>/dev/null || \
+                mc admin policy info minio dlt-policy > /dev/null
+
+              echo "Attaching policy to user..."
+              mc admin policy attach minio dlt-policy --user "${DLT_USER}"
+
+              echo "MinIO data bucket and dlt user setup complete!"

@@ -1,0 +1,32 @@
+---
+# Internal-only ingress for the Iceberg REST + management API (port 8181), for
+# clients outside the cluster (e.g. pyiceberg on a laptop over the VPN).
+# Served on the `internalsecure` entrypoint (not on the public LB);
+# polaris.internal.example.com resolves via the *.internal wildcard.
+# No Authentik forward-auth: Iceberg REST clients authenticate with Polaris'
+# own OAuth client-credentials flow and can't follow a browser login redirect.
+apiVersion: networking.k8s.io/v1
+kind: Ingress
+metadata:
+  name: polaris
+  namespace: polaris
+  annotations:
+    cert-manager.io/cluster-issuer: letsencrypt-prod
+    traefik.ingress.kubernetes.io/router.entrypoints: internalsecure
+spec:
+  ingressClassName: traefik
+  tls:
+    - secretName: polaris-tls
+      hosts:
+        - polaris.internal.example.com
+  rules:
+    - host: polaris.internal.example.com
+      http:
+        paths:
+          - path: /
+            pathType: Prefix
+            backend:
+              service:
+                name: polaris
+                port:
+                  number: 8181

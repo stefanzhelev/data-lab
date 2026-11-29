@@ -1,0 +1,247 @@
+---
+# Trader Workstation (full desktop) + IBC — the single IBKR session for stocks.
+#
+# REPLACES ib-gateway.yaml. Same maintainer/image family (gnzsnz), same IBC
+# auto-login and env contract, but this runs the FULL TWS desktop instead of the
+# headless Gateway, reachable over RDP. Three API clients share this one login:
+# producer-ibkr (clientId 11, market data), executor-ibkr (clientId 20, orders),
+# and the dagster borrow reader (clientId 21, FEE_RATE).
+#
+# WHY THE SWAP (2026-07-28): IBKR serves real-time market data to ONE IP per
+# account. A TWS session on the desk and the Gateway in-cluster are two IPs on one
+# entitlement, so the desk silently starved every in-cluster market-data request
+# ("Error 420 Trading TWS session is connected from a different IP address", and
+# "Error 10197 No market data during competing live session" on reqMktData). That
+# zeroed the short-locate probe (generic tick 236 IS market data), so FIRY/POLA/
+# EGG/CISS all journalled skipped/no_borrow with NULL availability while the desk
+# TWS showed 32.5K FIRY shares locatable — the lending pool was fine, the feed was
+# not. Running the desktop HERE removes the second session entirely rather than
+# working around it: view the GUI over RDP through Headscale (the subnet routers
+# advertise 10.10.0.0/16, which covers the service CIDR), so there is one login,
+# one IP, and no desk client to compete with.
+#
+# ⚠️ VERIFY ON FIRST DEPLOY:
+#   * API port — TWS binds the API to localhost 7497 (paper) / 7496 (live) and
+#     socat-exposes 7499 / 7498. This is NOT the Gateway's 4002→4004; the three
+#     consumers' IB_PORT are updated in lock-step (see the commit).
+#   * TWS_ACCEPT_INCOMING=accept — the desktop otherwise pops a modal asking to
+#     accept each incoming API connection, which no headless client can dismiss.
+#     Without it the API clients hang at connect with the pod looking healthy.
+#   * Runs as ROOT (PUID/PGID drop to 1000 inside): the linuxserver/rdesktop base
+#     needs an s6-overlay init. The redpanda ns carries no pod-security label, but
+#     the CLUSTER default enforces `baseline`, which PERMITS root — so this is
+#     admitted; do not add runAsNonRoot here without testing.
+#   * seccompProfile is deliberately UNSET, not Unconfined. Upstream recommends
+#     unconfined for the xrdp/X path, but `baseline` rejects an explicit
+#     Unconfined ("violates PodSecurity baseline:latest") and the ReplicaSet then
+#     fails to create ANY pod — a silent 0/1 Deployment with no pod to describe.
+#     Baseline allows unset/RuntimeDefault/Localhost, and unset keeps the runtime's
+#     own default rather than imposing a filter X is not proven against. Move to
+#     RuntimeDefault once the desktop is proven, not before.
+#   * Memory — TWS is much heavier than the Gateway (which ran 768Mi/2Gi). If it
+#     OOMs under a full watchlist, raise JAVA_HEAP_SIZE and the limit together.
+#   * RDP is ClusterIP-only ON PURPOSE. Reach it via Headscale, never an Ingress.
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: tws
+  namespace: redpanda
+  labels:
+    app.kubernetes.io/name: tws
+    app.kubernetes.io/part-of: stocks
+spec:
+  # Single replica: one IBKR session per credential. Recreate (not RollingUpdate)
+  # so two TWS instances never hold the same login at once — the overlap would
+  # reproduce exactly the session contention this deployment exists to remove.
+  replicas: 1
+  strategy:
+    type: Recreate
+  selector:
+    matchLabels:
+      app.kubernetes.io/name: tws
+  template:
+    metadata:
+      labels:
+        app.kubernetes.io/name: tws
+        app.kubernetes.io/part-of: stocks
+    spec:
+      securityContext:
+        # No runAsNonRoot/runAsUser: s6-overlay starts as root and drops to
+        # PUID/PGID itself. See the deploy note above.
+        # No seccompProfile either: the cluster-default `baseline` PodSecurity
+        # level rejects an explicit Unconfined, and unset is what baseline allows
+        # while still leaving the runtime default in place for xrdp/X.
+        fsGroup: 1000
+      containers:
+        - name: tws
+          # Pinned to IBKR's STABLE channel (10.30.x), not latest (10.37.x) — a
+          # trading session should not follow IBKR's fast train. The old Gateway
+          # floated on :stable; pin here so a TWS major cannot move the API port
+          # or settings layout under a running strategy.
+          image: ghcr.io/gnzsnz/tws-rdesktop:10.30.1w
+          imagePullPolicy: IfNotPresent
+          env:
+            # IBKR login (PAPER) — same producer-ibkr Secret and Vault keys the
+            # Gateway used; IBC reads TWS_USERID / TWS_PASSWORD.
+            - name: TWS_USERID
+              valueFrom: { secretKeyRef: { name: producer-ibkr, key: TWS_USERID } }
+            - name: TWS_PASSWORD
+              valueFrom: { secretKeyRef: { name: producer-ibkr, key: TWS_PASSWORD } }
+            # RDP desktop password — its OWN Secret (rdp-password.yaml) so a missing
+            # Vault key breaks only the GUI, never the producer/executor creds.
+            - name: PASSWD
+              valueFrom: { secretKeyRef: { name: tws-rdp, key: PASSWD } }
+            - name: PUID
+              value: "1000"
+            - name: PGID
+              value: "1000"
+            # Paper mode. READ_ONLY_API=no so executor-ibkr (clientId 20) can place
+            # orders; this is session-wide and does NOT force the producer to write —
+            # it stays read-only via its own connectAsync(readonly=True).
+            - name: TRADING_MODE
+              value: "paper"
+            - name: READ_ONLY_API
+              value: "no"
+            # Auto-accept API connections. The full desktop prompts per incoming
+            # client ("Accept incoming connection attempt?"); headless clients cannot
+            # answer it, so they would hang while the pod reports healthy. The Gateway
+            # had no equivalent — this is the one genuinely NEW requirement of TWS.
+            - name: TWS_ACCEPT_INCOMING
+              value: "accept"
+            # Seize the session on login instead of wedging at "Existing session
+            # detected". Now purely a stray-session guard: with the desk client gone
+            # there should be nothing left to take over.
+            - name: EXISTING_SESSION_DETECTED_ACTION
+              value: "primary"
+            - name: TWOFA_TIMEOUT_ACTION
+              value: "restart"
+            - name: BYPASS_WARNING
+              value: "yes"
+            # Daily restart (IBC re-logs-in); keep clear of the US session.
+            - name: AUTO_RESTART_TIME
+              value: "11:30 PM"
+            - name: TIME_ZONE
+              value: "America/New_York"
+            - name: TZ
+              value: "America/New_York"
+            # TWS needs a bigger heap than the Gateway. Raise WITH the memory limit
+            # below — a heap above the cgroup limit trades an OOM for a slower OOM.
+            - name: JAVA_HEAP_SIZE
+              value: "2048"
+            # Settings live under the linuxserver base's /config home, persisted by
+            # the PVC below. Fresh volume (not the Gateway's): TWS and Gateway do not
+            # share a settings layout, and seeding one from the other confuses IBC.
+            - name: TWS_SETTINGS_PATH
+              value: "/config/tws_settings"
+          ports:
+            # socat bridges localhost-bound TWS to these. Connect to 7499, not 7497.
+            - name: api-paper
+              containerPort: 7499
+            # - name: api-live      # uncomment when going live (TRADING_MODE=live)
+            #   containerPort: 7498
+            - name: rdp
+              containerPort: 3389
+          volumeMounts:
+            - name: tws-config
+              mountPath: /config
+            # Upstream recommends both for desktop performance.
+            - name: tmp
+              mountPath: /tmp
+            - name: dshm
+              mountPath: /dev/shm
+          # SPLIT PROBES — startup/liveness watch the DESKTOP, readiness watches the API.
+          #
+          # The Gateway enabled its API socket automatically; full TWS does NOT — the
+          # "Enable ActiveX and Socket Clients" checkbox is off on a fresh profile and
+          # can only be set in the GUI (it then persists via useRemoteSettings=true).
+          # Pointing startup AND liveness at 7497 therefore made the first boot
+          # unrecoverable: TWS logged in fine, nothing ever bound 7497, and the probe
+          # SIGTERM'd the desktop at 10 min — killing the very GUI needed to fix it.
+          #
+          # So: 3389 (xrdp) proves the desktop is alive and reachable, and is what
+          # gates restarts. 7497 stays the honest API check but only gates SERVICE
+          # ENDPOINTS — an API-less TWS is simply not routed to, and stays up so it
+          # can be repaired over RDP. socat -u to 7497 still beats tcpSocket:7499,
+          # which accepts whether or not TWS is logged in.
+          startupProbe:
+            tcpSocket:
+              port: 3389
+            periodSeconds: 10
+            # TWS + X + xrdp are slower to start than the Gateway; allow ~10 min.
+            failureThreshold: 60
+          readinessProbe:
+            exec:
+              command: ["socat", "-T2", "-u", "OPEN:/dev/null", "TCP:127.0.0.1:7497"]
+            periodSeconds: 15
+            failureThreshold: 3
+          livenessProbe:
+            tcpSocket:
+              port: 3389
+            periodSeconds: 30
+            # ~4 min dead before a restart. Deliberately generous: IBC's nightly
+            # AUTO_RESTART is a SOFT in-place restart; killing the pod would force a
+            # cold container restart (and, on live, another 2FA push). Only fire on a
+            # genuinely wedged desktop, not a normal nightly re-login blip.
+            failureThreshold: 8
+          resources:
+            requests:
+              cpu: 500m
+              memory: 2Gi
+            limits:
+              cpu: "2"
+              memory: 4Gi
+      volumes:
+        - name: tws-config
+          persistentVolumeClaim:
+            claimName: tws-config
+        - name: tmp
+          emptyDir: {}
+        - name: dshm
+          emptyDir:
+            medium: Memory
+            sizeLimit: 1Gi
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: tws
+  namespace: redpanda
+  labels:
+    app.kubernetes.io/name: tws
+    app.kubernetes.io/part-of: stocks
+spec:
+  selector:
+    app.kubernetes.io/name: tws
+  ports:
+    - name: api-paper
+      port: 7499
+      targetPort: 7499
+    # - name: api-live
+    #   port: 7498
+    #   targetPort: 7498
+    # ClusterIP only. The ClusterIP sits inside 10.10.0.0/16, which the Headscale
+    # subnet routers advertise, so the desktop is reachable from any tailnet member
+    # with an RDP client — no Ingress, nothing published. Do NOT expose this.
+    - name: rdp
+      port: 3389
+      targetPort: 3389
+---
+# Persists the TWS/IBC home (/config). Bigger than the Gateway's settings-only PVC:
+# the desktop keeps layouts, watchlists and logs here. local-path = node-local, so
+# it is lost on a node rebuild and TWS reseeds a fresh profile on first start.
+# Recreate strategy + single replica → RWO is safe (never two mounters at once).
+apiVersion: v1
+kind: PersistentVolumeClaim
+metadata:
+  name: tws-config
+  namespace: redpanda
+  labels:
+    app.kubernetes.io/name: tws
+    app.kubernetes.io/part-of: stocks
+spec:
+  accessModes:
+    - ReadWriteOnce
+  resources:
+    requests:
+      storage: 5Gi
+  storageClassName: local-path

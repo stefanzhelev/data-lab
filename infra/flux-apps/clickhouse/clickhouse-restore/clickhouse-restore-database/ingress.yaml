@@ -1,0 +1,31 @@
+---
+# Internal-only ingress for the clickhouse-restore standby's HTTP interface
+# (port 8123), mirroring the main clickhouse ingress: `internalsecure`
+# entrypoint (NOT on the public LB — reachable via NetBird VPN), TLS issued by
+# cert-manager (DNS-01, letsencrypt-prod). Auth is ClickHouse-native (the admin
+# password), same protection model as clickhouse.internal.
+apiVersion: networking.k8s.io/v1
+kind: Ingress
+metadata:
+  name: clickhouse-restore
+  namespace: clickhouse
+  annotations:
+    cert-manager.io/cluster-issuer: letsencrypt-prod
+    traefik.ingress.kubernetes.io/router.entrypoints: internalsecure
+spec:
+  ingressClassName: traefik
+  tls:
+    - secretName: clickhouse-restore-tls
+      hosts:
+        - clickhouse-restore.internal.example.com
+  rules:
+    - host: clickhouse-restore.internal.example.com
+      http:
+        paths:
+          - path: /
+            pathType: Prefix
+            backend:
+              service:
+                name: clickhouse-restore
+                port:
+                  number: 8123

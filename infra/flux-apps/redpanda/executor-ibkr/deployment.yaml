@@ -1,0 +1,146 @@
+---
+# pop_swing paper-trading executor — the WRITE-side twin of producer-ibkr. Connects
+# to the SAME in-namespace IB Gateway (ib-gateway.yaml) on clientId 20 with a write
+# connection (the Gateway runs READ_ONLY_API=no), reads qualified live signals from
+# ClickHouse through the session, shorts them (MOC), runs the synthetic client-side TP/SL
+# exit monitor next session with a 30-min-before-close early sweep, and appends every
+# fill to stocks__raw.executor_trade_events. App code + image are built in the stocks
+# repo (Forgejo CI redpanda-executor-ibkr-build.yml); this manifest only runs it.
+#
+# IMAGE / ROLL: the stocks CI roll step rewrites the `image:` tag here to the
+# immutable :<sha> it pushes (container selected by name `executor-ibkr` — keep in
+# sync). Starts on :latest; the first CI roll pins it.
+#
+# ⚠️ LIVE PAPER TRADING: EXECUTOR_DRY_RUN=0 — the executor PLACES real orders in the
+# LIVE account (MOC shorts filling at the close; synthetic-stop + 30-min early-sweep
+# covers next session). Set back to "1" for log-only. REQUIRE_REALTIME=1 makes the
+# monitor skip synthetic stops on any name reading delayed data (needs the shared
+# real-time subscription active + no competing IBKR session).
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: executor-ibkr
+  namespace: redpanda
+  labels:
+    app.kubernetes.io/name: executor-ibkr
+    app.kubernetes.io/part-of: stocks
+spec:
+  # Single replica: one account, one position book. A second replica would
+  # double-place orders (a trading account has no partitioning).
+  replicas: 1
+  strategy:
+    type: Recreate # never run two order clients against one account at once
+  selector:
+    matchLabels:
+      app.kubernetes.io/name: executor-ibkr
+  template:
+    metadata:
+      labels:
+        app.kubernetes.io/name: executor-ibkr
+        app.kubernetes.io/part-of: stocks
+    spec:
+      # Reuses the docker-registry pull Secret rendered into this ns by producer-massive-am.
+      imagePullSecrets:
+        - name: docker-registry
+      securityContext:
+        runAsNonRoot: true
+        runAsUser: 1000
+        runAsGroup: 1000
+        fsGroup: 1000
+        seccompProfile:
+          type: RuntimeDefault
+      containers:
+        # Name must match the stocks CI roll step's yq selector (select(.name ==
+        # "executor-ibkr")) or the tag roll no-ops.
+        - name: executor-ibkr
+          image: harbor.internal.example.com/dagster/stocks-executor-ibkr:30ef8138a29f9408360fe328235cf2f1ab5a74ce
+          imagePullPolicy: Always
+          command: ["python", "-m", "executor_ibkr", "run"]
+          # CLICKHOUSE_* + IB_HOST/IB_PORT come from the executor-ibkr Secret
+          # (external-secret.yaml).
+          envFrom:
+            - secretRef:
+                name: executor-ibkr
+          env:
+            # WRITE connection on a distinct clientId (producer uses 11).
+            - name: IB_CLIENT_ID
+              value: "20"
+            - name: IB_READONLY
+              value: "0"
+            # Real-time (1): the synthetic-stop exit needs live prices.
+            - name: IB_MARKET_DATA_TYPE
+              value: "1"
+            - name: REQUIRE_REALTIME
+              value: "1"
+            # --- signal source ---
+            # Read the MASSIVE full-universe watchlist (~16k symbols) rather than the
+            # narrow IBKR-scanner view (default stocks__mart.mrt_live_signals_ibkr). The
+            # IBKR scanner only streams a top-gainers subset, so full-universe pops (e.g.
+            # LUCY 2026-07-06) never qualify there and go untraded. Both views share the
+            # same schema (live_signals macro), so this is a drop-in source swap.
+            # ⚠️ With this source the monitor may hold names lacking an IBKR real-time
+            # subscription; REQUIRE_REALTIME=1 then SKIPS their synthetic stop (delayed
+            # data) and they exit only at the 15:30 ET sweep / next close.
+            - name: SIGNAL_VIEW
+              value: "stocks__mart.mrt_live_signals"
+            # --- strategy / risk ---
+            - name: STRATEGY_NAME
+              value: "pop_swing"
+            - name: TAKE_PROFIT
+              value: "0.09"
+            - name: STOP_LOSS
+              value: "0.08"
+            - name: SINGLE_WEIGHT
+              value: "0.5"
+            # MOC, not LOC. The backtest enters every qualifying pop AT the close, so
+            # a floored LOC that does not fill is a silent deviation — a trade the
+            # book expects and never gets, unfixable after the auction. A floor is
+            # also close to meaningless now that orders are placed hours early, since
+            # it derives from a price long stale by the time the auction runs.
+            # Trade-off accepted: MOC takes the closing print unconditionally, with no
+            # protection against a collapsing close.
+            - name: ENTRY_ORDER_TYPE
+              value: "MOC"
+            # --- timing ---
+            # Entry MOCs go in the moment a name clears the STABLE gates and are kept in step with
+            # the qualifying set until the 15:50 exchange cut-off, after which no
+            # MOC/LOC order can be entered, amended or cancelled. The 15:30 sweep
+            # frees margin mid-session, so entries IBKR refused on margin (Error 201,
+            # yesterday's shorts still open) are retried at 15:33.
+            - name: SWEEP_LEAD_MINUTES
+              value: "30"
+            - name: LOC_CUTOFF_MINUTES
+              value: "10"
+            - name: MARGIN_RETRY_AFTER_SWEEP_MINUTES
+              value: "3"
+            - name: SIGNAL_POLL_INTERVAL_S
+              value: "60"
+            - name: RECONCILE_LAG_MINUTES
+              value: "5"
+            - name: CANCEL_CONFIRM_TIMEOUT_S
+              value: "10"
+            # --- run mode: LIVE paper trading — PLACES real orders in the paper account ---
+            - name: EXECUTOR_DRY_RUN
+              value: "0"
+            - name: LOG_LEVEL
+              value: "INFO"
+            # pandas_market_calendars/pyluach may want a writable cache dir.
+            - name: HOME
+              value: "/tmp"
+          volumeMounts:
+            - {name: tmp, mountPath: /tmp}
+          resources:
+            requests:
+              cpu: 50m
+              memory: 256Mi
+            limits:
+              cpu: 500m
+              memory: 512Mi
+          securityContext:
+            allowPrivilegeEscalation: false
+            readOnlyRootFilesystem: true
+            capabilities:
+              drop:
+                - ALL
+      volumes:
+        - {name: tmp, emptyDir: {}}

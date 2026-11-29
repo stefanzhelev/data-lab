@@ -1,0 +1,79 @@
+---
+apiVersion: helm.toolkit.fluxcd.io/v2
+kind: HelmRelease
+metadata:
+  name: redpanda
+  namespace: flux-system
+spec:
+  interval: 30m
+  chart:
+    spec:
+      chart: redpanda
+      version: '26.1.5'
+      sourceRef:
+        kind: HelmRepository
+        name: redpanda
+        namespace: flux-system
+      interval: 12h
+  releaseName: redpanda
+  targetNamespace: redpanda
+  install:
+    remediation:
+      retries: 3
+  upgrade:
+    remediation:
+      retries: 3
+  # Single-broker, internal-only intraday buffer for the stocks project's massive.com
+  # 1-minute aggregate (AM) stream. The Redpanda chart defaults to a 3-node / TLS / SASL /
+  # external-access production posture; every value below walks it back to a lean,
+  # plaintext, ClusterIP-only single broker. ClickHouse (the only consumer) and the
+  # redpanda-topic tofu module both reach the broker at the internal Kafka listener
+  # `redpanda.redpanda.svc.cluster.local:9093`.
+  values:
+    statefulset:
+      # One broker is ample for ~130 msg/s avg. The buffer's data is reproducible from the
+      # massive REST / CSV-flatfile path, so a single broker is an accepted durability point.
+      replicas: 1
+      # Default anti-affinity is `hard` (one broker per node) which is meaningless with a
+      # single replica; `soft` avoids scheduling friction.
+      podAntiAffinity:
+        type: soft
+      initContainers:
+        # local-path provisions the dir as root; Redpanda runs as uid 101. Let the chart's
+        # init chown the data dir so the broker can write it (the StatefulSet already sets
+        # fsGroup 101 + fsGroupChangePolicy: OnRootMismatch).
+        setDataDirOwnership:
+          enabled: true
+    # No UI needed — the only client is ClickHouse's Kafka engine.
+    console:
+      enabled: false
+    # tune_aio_events spawns a privileged tuning container; unnecessary for this light
+    # workload and avoids requiring privileged pods.
+    tuning:
+      tune_aio_events: false
+    # Internal-trust posture (consistent with the cluster's plaintext internal Postgres
+    # URLs): no TLS, no SASL, no external listener. ClusterIP-only.
+    tls:
+      enabled: false
+    auth:
+      sasl:
+        enabled: false
+    external:
+      enabled: false
+    resources:
+      cpu:
+        cores: 1
+      memory:
+        container:
+          max: 2.5Gi
+    storage:
+      persistentVolume:
+        enabled: true
+        size: 20Gi
+        storageClass: local-path
+    config:
+      cluster:
+        # Single broker: internal topics (__consumer_offsets, schema registry, etc.) must be
+        # RF=1 or bootstrap fails. The stocks.minute.agg topic is also created RF=1 (by the
+        # redpanda-topic tofu module).
+        default_topic_replications: 1

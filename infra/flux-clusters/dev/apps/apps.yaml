@@ -1,0 +1,1534 @@
+---
+#############################
+######### Sync Wave 3 #######
+#############################
+# Database: CNPG operator + cluster + database provisioning
+# Split into three Kustomizations so the CRDs exist before the Cluster CR
+# is dry-run validated by Flux.
+---
+apiVersion: kustomize.toolkit.fluxcd.io/v1
+kind: Kustomization
+metadata:
+  name: cloudnative-pg-crds
+  namespace: flux-system
+spec:
+  interval: 10m
+  retryInterval: 1m
+  timeout: 15m
+  sourceRef:
+    kind: GitRepository
+    name: flux-system
+  path: ./infra/flux-clusters/dev/apps/cloudnative-pg/cloudnative-pg-crds
+  prune: true
+  wait: true
+---
+apiVersion: kustomize.toolkit.fluxcd.io/v1
+kind: Kustomization
+metadata:
+  name: cloudnative-pg-vault-secrets
+  namespace: flux-system
+spec:
+  interval: 10m
+  retryInterval: 1m
+  timeout: 15m
+  sourceRef:
+    kind: GitRepository
+    name: flux-system
+  path: ./infra/flux-clusters/dev/apps/cloudnative-pg/cloudnative-pg-vault-secrets
+  prune: true
+  wait: true
+---
+apiVersion: kustomize.toolkit.fluxcd.io/v1
+kind: Kustomization
+metadata:
+  name: cloudnative-pg-config
+  namespace: flux-system
+spec:
+  dependsOn:
+    - name: cloudnative-pg-crds
+    - name: cloudnative-pg-vault-secrets
+  interval: 10m
+  retryInterval: 1m
+  timeout: 15m
+  sourceRef:
+    kind: GitRepository
+    name: flux-system
+  path: ./infra/flux-clusters/dev/apps/cloudnative-pg/cloudnative-pg-config
+  prune: true
+  wait: true
+---
+# Blue/green PG18 + VectorChord target (cnpg18-rw.cnpg). dependsOn
+# cloudnative-pg-config so the source cluster + postgresql-credentials secret
+# exist before the monolith import runs. wait: false — the import seeds from
+# the live cluster and HA re-clone can exceed the health-check window; do not
+# block downstream reconciles on it (consumers stay on the PG17 cluster until a
+# deliberate cutover). NB: will not become Ready until the ImageVolume feature
+# gate (terraform) is applied and the operator is on >= 1.29.
+apiVersion: kustomize.toolkit.fluxcd.io/v1
+kind: Kustomization
+metadata:
+  name: cloudnative-pg18-config
+  namespace: flux-system
+spec:
+  dependsOn:
+    - name: cloudnative-pg-config
+  interval: 10m
+  retryInterval: 1m
+  timeout: 15m
+  sourceRef:
+    kind: GitRepository
+    name: flux-system
+  path: ./infra/flux-clusters/dev/apps/cloudnative-pg/cloudnative-pg18-config
+  prune: true
+  wait: false
+---
+#############################
+####### Sync Wave 4.5 #######
+#############################
+# Authentik app registrations (depend on Authentik being ready)
+---
+apiVersion: kustomize.toolkit.fluxcd.io/v1
+kind: Kustomization
+metadata:
+  name: authentik-app-clickhouse
+  namespace: flux-system
+spec:
+  interval: 10m
+  retryInterval: 1m
+  timeout: 10m
+  sourceRef:
+    kind: GitRepository
+    name: flux-system
+  path: ./infra/flux-clusters/dev/apps/clickhouse/clickhouse-authentik-app
+  prune: true
+  wait: true
+---
+apiVersion: kustomize.toolkit.fluxcd.io/v1
+kind: Kustomization
+metadata:
+  name: authentik-app-clickhouse-restore
+  namespace: flux-system
+spec:
+  interval: 10m
+  retryInterval: 1m
+  timeout: 10m
+  sourceRef:
+    kind: GitRepository
+    name: flux-system
+  path: ./infra/flux-clusters/dev/apps/clickhouse/clickhouse-restore/clickhouse-restore-authentik-app
+  prune: true
+  wait: true
+---
+apiVersion: kustomize.toolkit.fluxcd.io/v1
+kind: Kustomization
+metadata:
+  name: authentik-app-airflow
+  namespace: flux-system
+spec:
+  interval: 10m
+  retryInterval: 1m
+  timeout: 10m
+  sourceRef:
+    kind: GitRepository
+    name: flux-system
+  path: ./infra/flux-clusters/dev/apps/airflow/airflow-authentik-app
+  prune: true
+  wait: true
+---
+# Forward-auth for Dagster: proxy provider + dedicated proxy outpost. Unlike
+# the launch-only tiles, the `dagster` Kustomization dependsOn this so the
+# ak-outpost-dagster-proxy Service exists before the ingress middleware
+# references it. See flux-apps/dagster/dagster-authentik-app/README.md.
+apiVersion: kustomize.toolkit.fluxcd.io/v1
+kind: Kustomization
+metadata:
+  name: authentik-app-dagster
+  namespace: flux-system
+spec:
+  interval: 10m
+  retryInterval: 1m
+  timeout: 10m
+  sourceRef:
+    kind: GitRepository
+    name: flux-system
+  path: ./infra/flux-clusters/dev/apps/dagster/dagster-authentik-app
+  prune: true
+  wait: true
+---
+apiVersion: kustomize.toolkit.fluxcd.io/v1
+kind: Kustomization
+metadata:
+  name: authentik-app-lightdash
+  namespace: flux-system
+spec:
+  interval: 10m
+  retryInterval: 1m
+  timeout: 10m
+  sourceRef:
+    kind: GitRepository
+    name: flux-system
+  path: ./infra/flux-clusters/dev/apps/lightdash/lightdash-authentik-app
+  prune: true
+  wait: true
+---
+# Launch-only entry for Evidence.dev — the static BI site has no native auth,
+# so this is just a tile on the Authentik dashboard pointing at the ingress.
+apiVersion: kustomize.toolkit.fluxcd.io/v1
+kind: Kustomization
+metadata:
+  name: authentik-app-evidence
+  namespace: flux-system
+spec:
+  interval: 10m
+  retryInterval: 1m
+  timeout: 10m
+  sourceRef:
+    kind: GitRepository
+    name: flux-system
+  path: ./infra/flux-clusters/dev/apps/evidence/evidence-authentik-app
+  prune: true
+  wait: true
+---
+# Launch-only entry for dbt docs — the static HTML produced by the dbt_docs
+# Airflow DAG has no native auth, so this is just a tile on the Authentik
+# dashboard pointing at the ingress.
+apiVersion: kustomize.toolkit.fluxcd.io/v1
+kind: Kustomization
+metadata:
+  name: authentik-app-dbt-docs
+  namespace: flux-system
+spec:
+  interval: 10m
+  retryInterval: 1m
+  timeout: 10m
+  sourceRef:
+    kind: GitRepository
+    name: flux-system
+  path: ./infra/flux-clusters/dev/apps/dbt-docs/dbt-docs-authentik-app
+  prune: true
+  wait: true
+---
+# Launch-only entry for the Elementary EDR report — same shape as
+# authentik-app-dbt-docs above; HTML is rendered by the elementary_report
+# Airflow DAG.
+apiVersion: kustomize.toolkit.fluxcd.io/v1
+kind: Kustomization
+metadata:
+  name: authentik-app-elementary
+  namespace: flux-system
+spec:
+  interval: 10m
+  retryInterval: 1m
+  timeout: 10m
+  sourceRef:
+    kind: GitRepository
+    name: flux-system
+  path: ./infra/flux-clusters/dev/apps/elementary/elementary-authentik-app
+  prune: true
+  wait: true
+---
+#############################
+######### Sync Wave 5 #######
+#############################
+# Observability: ClickHouse operator, ClickStack, Grafana
+# CI compute: Forgejo Actions runner (depends on Forgejo being up)
+---
+apiVersion: kustomize.toolkit.fluxcd.io/v1
+kind: Kustomization
+metadata:
+  name: clickhouse
+  namespace: flux-system
+spec:
+  interval: 10m
+  retryInterval: 1m
+  timeout: 15m
+  sourceRef:
+    kind: GitRepository
+    name: flux-system
+  path: ./infra/flux-clusters/dev/apps/clickhouse
+  prune: true
+  wait: true
+---
+# Always-on ClickHouse standby for backup restore-validation
+# (clickhouse-restore.internal). Depends on the main clickhouse Kustomization
+# (shares the Altinity operator + namespace) and external-secrets-config (Vault
+# creds). The clickhouse-code Dagster job restores the finishing backup chain
+# here every Sunday and row-count-validates it against prod.
+apiVersion: kustomize.toolkit.fluxcd.io/v1
+kind: Kustomization
+metadata:
+  name: clickhouse-restore
+  namespace: flux-system
+spec:
+  dependsOn:
+    - name: clickhouse
+  interval: 10m
+  retryInterval: 1m
+  timeout: 15m
+  sourceRef:
+    kind: GitRepository
+    name: flux-system
+  path: ./infra/flux-clusters/dev/apps/clickhouse/clickhouse-restore
+  prune: true
+  wait: true
+---
+#############################
+######### Sync Wave 7 #######
+#############################
+# User-facing services: Nextcloud (files), Jellyfin, Immich, Vaultwarden, ...
+---
+apiVersion: kustomize.toolkit.fluxcd.io/v1
+kind: Kustomization
+metadata:
+  name: qdrant
+  namespace: flux-system
+spec:
+  # Self-hosted Qdrant vector database. One Kustomization aggregates:
+  # qdrant-vault-secrets (in-cluster tofu → random service api-key in
+  # secret/qdrant), qdrant-config (the StatefulSet + ClusterIP Service, pinned
+  # to node-role: stateful-single with a node-local local-path PVC — the volume
+  # is disposable, so the bootstrap CronJobs re-seed collections after a node
+  # rebuild) and qdrant-collections (the `trading` collection bootstrap).
+  # Not on the public LB: in-cluster at qdrant.qdrant.svc.cluster.local:6333,
+  # and over the VPN at qdrant.internal.example.com (the internalsecure
+  # entrypoint). Consumed by hermes via the hermes-vector-db Kustomization.
+  interval: 10m
+  retryInterval: 1m
+  timeout: 10m
+  sourceRef:
+    kind: GitRepository
+    name: flux-system
+  path: ./infra/flux-clusters/dev/apps/qdrant
+  prune: true
+  wait: true
+---
+apiVersion: kustomize.toolkit.fluxcd.io/v1
+kind: Kustomization
+metadata:
+  name: airflow
+  namespace: flux-system
+spec:
+  dependsOn:
+    - name: cloudnative-pg-config
+  interval: 10m
+  retryInterval: 1m
+  timeout: 15m
+  sourceRef:
+    kind: GitRepository
+    name: flux-system
+  path: ./infra/flux-clusters/dev/apps/airflow
+  prune: true
+  wait: true
+---
+# Dagster — code-running orchestrator alongside Airflow on the shared CNPG
+# cluster. Split into fine-grained Kustomizations (mirroring evidence) so the
+# bootstrap order is explicit rather than relying on retry-convergence:
+# vault-secrets seeds secret/dagster, database creates the CNPG role+db from it,
+# docker-registry mints the Harbor project + robots + Forgejo Action secrets,
+# external-secrets renders the K8s Secrets, and config deploys the chart last.
+# Internal-only at dagster.internal.example.com; Dagster OSS has no login,
+# so the UI is gated by Authentik forward-auth (authentik-app-dagster provides
+# the proxy outpost the Traefik middleware calls).
+#
+# NOTE: .forgejo/workflows/dagster-fortune-build.yml is triggered by git push, not by
+# Flux, so it can't be ordered after dagster-docker-registry here — its first
+# run fails Harbor login until that tofu seeds DAGSTER_HARBOR_*. Re-run it (or
+# workflow_dispatch) once the registry is provisioned. Same as evidence-build.
+apiVersion: kustomize.toolkit.fluxcd.io/v1
+kind: Kustomization
+metadata:
+  name: dagster-vault-secrets
+  namespace: flux-system
+spec:
+  interval: 10m
+  retryInterval: 1m
+  timeout: 10m
+  sourceRef:
+    kind: GitRepository
+    name: flux-system
+  path: ./infra/flux-clusters/dev/apps/dagster/dagster-vault-secrets
+  prune: true
+  wait: true
+---
+apiVersion: kustomize.toolkit.fluxcd.io/v1
+kind: Kustomization
+metadata:
+  name: dagster-docker-registry
+  namespace: flux-system
+spec:
+  interval: 10m
+  retryInterval: 1m
+  timeout: 10m
+  sourceRef:
+    kind: GitRepository
+    name: flux-system
+  path: ./infra/flux-clusters/dev/apps/dagster/dagster-docker-registry
+  prune: true
+  wait: true
+---
+apiVersion: kustomize.toolkit.fluxcd.io/v1
+kind: Kustomization
+metadata:
+  name: dagster-database
+  namespace: flux-system
+spec:
+  dependsOn:
+    - name: cloudnative-pg-config
+    - name: dagster-vault-secrets
+  interval: 10m
+  retryInterval: 1m
+  timeout: 10m
+  sourceRef:
+    kind: GitRepository
+    name: flux-system
+  path: ./infra/flux-clusters/dev/apps/dagster/dagster-database
+  prune: true
+  wait: true
+---
+# external-secrets needs both upstreams: dagster-postgresql is sourced from
+# secret/dagster (vault-secrets) and docker-registry from
+# secret/dagster-docker-registry (docker-registry tofu).
+apiVersion: kustomize.toolkit.fluxcd.io/v1
+kind: Kustomization
+metadata:
+  name: dagster-external-secrets
+  namespace: flux-system
+spec:
+  dependsOn:
+    - name: dagster-vault-secrets
+    - name: dagster-docker-registry
+  interval: 10m
+  retryInterval: 1m
+  timeout: 10m
+  sourceRef:
+    kind: GitRepository
+    name: flux-system
+  path: ./infra/flux-clusters/dev/apps/dagster/dagster-external-secrets
+  prune: true
+  wait: true
+---
+# config — HelmRelease + ingress + forward-auth middleware. Needs the rendered
+# Secrets (external-secrets), the CNPG database (database), and the proxy
+# outpost the ingress middleware points at (authentik-app-dagster).
+apiVersion: kustomize.toolkit.fluxcd.io/v1
+kind: Kustomization
+metadata:
+  name: dagster-config
+  namespace: flux-system
+spec:
+  dependsOn:
+    - name: dagster-external-secrets
+    - name: dagster-database
+    - name: authentik-app-dagster
+  interval: 10m
+  retryInterval: 1m
+  timeout: 15m
+  sourceRef:
+    kind: GitRepository
+    name: flux-system
+  path: ./infra/flux-clusters/dev/apps/dagster/dagster-config
+  prune: true
+  wait: true
+---
+# Lightdash — dbt-native BI on top of the shared CNPG cluster (lightdash DB
+# provisioned by the bundled lightdash-database tofu module). Internal-only
+# at lightdash.internal.example.com; SSO via authentik-app-lightdash
+# using Lightdash's generic OIDC connector. Community Edition has no
+# env-var-driven admin bootstrap (LD_SETUP_ADMIN_* is Enterprise-only); the
+# bundled lightdash-pat-creation Job handles it by registering the first
+# user (admin creds from secret/lightdash, set by the lightdash-vault-secrets
+# tofu module) against the empty Postgres DB, then minting a PAT and storing
+# it at secret/lightdash-pat for the project-bootstrap Job below.
+apiVersion: kustomize.toolkit.fluxcd.io/v1
+kind: Kustomization
+metadata:
+  name: lightdash
+  namespace: flux-system
+spec:
+  dependsOn:
+    - name: cloudnative-pg-config
+    - name: authentik-app-lightdash
+  interval: 10m
+  retryInterval: 1m
+  timeout: 20m
+  sourceRef:
+    kind: GitRepository
+    name: flux-system
+  path: ./infra/flux-clusters/dev/apps/lightdash
+  prune: true
+  wait: true
+---
+# Wires the `fortune` dbt project into the Lightdash UI: creates the project
+# via API with a ClickHouse warehouse connection (reusing the dbt user from
+# data-workflows-database), runs `dbt compile` against dbt/, and pushes the
+# manifest with `lightdash deploy`. Idempotent — re-runs after model changes
+# by deleting the Job and letting Flux re-apply.
+apiVersion: kustomize.toolkit.fluxcd.io/v1
+kind: Kustomization
+metadata:
+  name: lightdash-project-bootstrap
+  namespace: flux-system
+spec:
+  dependsOn:
+    - name: lightdash
+    - name: data-workflows-database
+  interval: 10m
+  retryInterval: 1m
+  timeout: 20m
+  sourceRef:
+    kind: GitRepository
+    name: flux-system
+  path: ./infra/flux-clusters/dev/apps/lightdash/lightdash-project-bootstrap
+  prune: true
+  wait: true
+---
+# Parallel bootstrap for the `fortune-dev` developer-sandbox Lightdash
+# project — same shape as lightdash-project-bootstrap above but pointed at
+# the `dev` dbt target (schema=dev, last-month-only window). CI workflows
+# never push to fortune-dev; ongoing sync is user-driven via
+# `lightdash deploy --project-dir dbt` with LIGHTDASH_PROJECT set from
+# secret/lightdash-project-dev.uuid (written by this Job).
+apiVersion: kustomize.toolkit.fluxcd.io/v1
+kind: Kustomization
+metadata:
+  name: lightdash-project-bootstrap-dev
+  namespace: flux-system
+spec:
+  dependsOn:
+    - name: lightdash
+    - name: data-workflows-database
+  interval: 10m
+  retryInterval: 1m
+  timeout: 20m
+  sourceRef:
+    kind: GitRepository
+    name: flux-system
+  path: ./infra/flux-clusters/dev/apps/lightdash/lightdash-project-bootstrap-dev
+  prune: true
+  wait: true
+---
+# Declarative Lightdash post-bootstrap config — groups, project role
+# assignments, agents — via the ubie-oss/lightdash provider. Looks up the
+# `fortune` project by name (created by lightdash-project-bootstrap), so it
+# depends on that Kustomization being Ready.
+apiVersion: kustomize.toolkit.fluxcd.io/v1
+kind: Kustomization
+metadata:
+  name: lightdash-connections
+  namespace: flux-system
+spec:
+  dependsOn:
+    - name: lightdash-project-bootstrap
+  interval: 10m
+  retryInterval: 1m
+  timeout: 10m
+  sourceRef:
+    kind: GitRepository
+    name: flux-system
+  path: ./infra/flux-clusters/dev/apps/lightdash/lightdash-connections
+  prune: true
+  wait: true
+---
+# Syncs Vault → Forgejo Actions secrets for the lightdash-deploy /
+# lightdash-preview workflows: LIGHTDASH_API_KEY (secret/lightdash-pat),
+# LIGHTDASH_PROJECT (secret/lightdash-project, written by the bootstrap
+# Job), and LIGHTDASH_CLICKHOUSE_USERNAME/_PASSWORD (secret/clickhouse —
+# the dbt user, same one the bootstrap and Airflow's dbt pods use).
+# Mirrors the evidence-database / evidence-docker-registry pattern.
+# dependsOn lightdash-project-bootstrap so secret/lightdash-project.uuid
+# exists before tofu reads it; clickhouse for the dbt-* keys; forgejo
+# for the API client.
+apiVersion: kustomize.toolkit.fluxcd.io/v1
+kind: Kustomization
+metadata:
+  name: lightdash-forgejo-secrets
+  namespace: flux-system
+spec:
+  dependsOn:
+    - name: lightdash-project-bootstrap
+    - name: clickhouse
+  interval: 10m
+  retryInterval: 1m
+  timeout: 10m
+  sourceRef:
+    kind: GitRepository
+    name: flux-system
+  path: ./infra/flux-clusters/dev/apps/lightdash/lightdash-forgejo-secrets
+  prune: true
+  wait: true
+---
+# data-workflows is split into three Flux Kustomizations so each sub-folder
+# can depend on its specific upstream (Harbor, ClickHouse, airflow-config).
+#
+# docker-registry — tofu-controller CR (harbor + vault + forgejo providers)
+# that creates the Harbor project (with a pull-only robot for image pulls and
+# a push robot used by the Forgejo Actions build workflow), writes pull creds
+# to secret/data-workflows-docker-registry for the docker-registry
+# ExternalSecret, and owns the Forgejo-side data-lab repo + its HARBOR_*
+# Actions secrets. `forgejo` dependency exists because the module both reads
+# admin creds out of secret/forgejo and talks to the Forgejo API.
+apiVersion: kustomize.toolkit.fluxcd.io/v1
+kind: Kustomization
+metadata:
+  name: data-workflows-docker-registry
+  namespace: flux-system
+spec:
+  interval: 10m
+  retryInterval: 1m
+  timeout: 10m
+  sourceRef:
+    kind: GitRepository
+    name: flux-system
+  path: ./infra/flux-clusters/dev/apps/data-workflows/data-workflows-docker-registry
+  prune: true
+  wait: true
+---
+# database — tofu-controller CR (clickhousedbops + vault providers) that owns
+# the dev__raw database, the dlt/dbt users (SHA256 of passwords from
+# secret/clickhouse), and the per-privilege GRANTs. Independent of
+# docker-registry; both can reconcile in parallel.
+apiVersion: kustomize.toolkit.fluxcd.io/v1
+kind: Kustomization
+metadata:
+  name: data-workflows-database
+  namespace: flux-system
+spec:
+  dependsOn:
+    - name: clickhouse
+  interval: 10m
+  retryInterval: 1m
+  timeout: 10m
+  sourceRef:
+    kind: GitRepository
+    name: flux-system
+  path: ./infra/flux-clusters/dev/apps/data-workflows/data-workflows-database
+  prune: true
+  wait: true
+---
+# external-secrets — renders dlt-secrets (secrets.toml), dbt-secrets
+# (profiles.yml), and docker-registry (dockerconfigjson) from Vault into the
+# data-workflows namespace. The namespace is created by airflow-config; the
+# docker-registry Vault path is written by data-workflows-docker-registry;
+# dlt/dbt passwords come from the clickhouse chain.
+apiVersion: kustomize.toolkit.fluxcd.io/v1
+kind: Kustomization
+metadata:
+  name: data-workflows-external-secrets
+  namespace: flux-system
+spec:
+  dependsOn:
+    - name: airflow
+    - name: clickhouse
+    - name: data-workflows-docker-registry
+  interval: 10m
+  retryInterval: 1m
+  timeout: 10m
+  sourceRef:
+    kind: GitRepository
+    name: flux-system
+  path: ./infra/flux-clusters/dev/apps/data-workflows/data-workflows-external-secrets
+  prune: true
+  wait: true
+---
+# Long-running clickhouse-backup server (HTTP API) in the clickhouse
+# namespace. Replaces the previous ephemeral-pod design where every DAG
+# run spawned a fresh altinity/clickhouse-backup CLI: that lost the
+# binary's local backup index between runs, so chain detection / retention
+# / `list local` couldn't work. This Deployment runs `clickhouse-backup
+# server` permanently in embedded mode against the s3_backup disk on the
+# ClickHouse server; Airflow DAGs become thin POSTs to the API.
+apiVersion: kustomize.toolkit.fluxcd.io/v1
+kind: Kustomization
+metadata:
+  name: clickhouse-backup
+  namespace: flux-system
+spec:
+  dependsOn:
+    - name: clickhouse
+  interval: 10m
+  retryInterval: 1m
+  timeout: 10m
+  sourceRef:
+    kind: GitRepository
+    name: flux-system
+  path: ./infra/flux-clusters/dev/apps/clickhouse/clickhouse-backup
+  prune: true
+  wait: true
+---
+# Evidence.dev — self-hosted SQL-driven BI site. The Forgejo Actions workflow
+# (.forgejo/workflows/evidence-build.yml) runs `evidence sources` + `evidence
+# build` against dev__mart on pushes to the dev branch and ships the
+# resulting static site as a Harbor image; the in-cluster pod is just nginx
+# serving that build. Internal-only ingress at evidence.internal.example.com.
+# Five-Kustomization split mirrors the dashboards layout (commit fbedad4^).
+#
+# vault-secrets — generates a random read-only ClickHouse password and writes
+# it (with the username) to secret/evidence. Owned by tofu-controller.
+apiVersion: kustomize.toolkit.fluxcd.io/v1
+kind: Kustomization
+metadata:
+  name: evidence-vault-secrets
+  namespace: flux-system
+spec:
+  interval: 10m
+  retryInterval: 1m
+  timeout: 10m
+  sourceRef:
+    kind: GitRepository
+    name: flux-system
+  path: ./infra/flux-clusters/dev/apps/evidence/evidence-vault-secrets
+  prune: true
+  wait: true
+---
+# docker-registry — Harbor `evidence` project + pull/push robots, plus the
+# EVIDENCE_HARBOR_* repo-scoped Forgejo Actions secrets used by
+# .forgejo/workflows/evidence-build.yml. Mirrors data-workflows-docker-registry.
+apiVersion: kustomize.toolkit.fluxcd.io/v1
+kind: Kustomization
+metadata:
+  name: evidence-docker-registry
+  namespace: flux-system
+spec:
+  interval: 10m
+  retryInterval: 1m
+  timeout: 10m
+  sourceRef:
+    kind: GitRepository
+    name: flux-system
+  path: ./infra/flux-clusters/dev/apps/evidence/evidence-docker-registry
+  prune: true
+  wait: true
+---
+# database — creates the read-only `evidence` user in ClickHouse with SELECT
+# on dev__mart, and surfaces the same credentials to Forgejo Actions as
+# EVIDENCE_CLICKHOUSE_USERNAME / EVIDENCE_CLICKHOUSE_PASSWORD so the build
+# workflow can inject them into `EVIDENCE_SOURCE__clickhouse__*` env vars.
+apiVersion: kustomize.toolkit.fluxcd.io/v1
+kind: Kustomization
+metadata:
+  name: evidence-database
+  namespace: flux-system
+spec:
+  dependsOn:
+    - name: clickhouse
+    - name: data-workflows-database
+    - name: evidence-vault-secrets
+  interval: 10m
+  retryInterval: 1m
+  timeout: 10m
+  sourceRef:
+    kind: GitRepository
+    name: flux-system
+  path: ./infra/flux-clusters/dev/apps/evidence/evidence-database
+  prune: true
+  wait: true
+---
+# external-secrets — namespace + dockerconfigjson imagePullSecret in the
+# evidence namespace. There is intentionally no clickhouse-credentials
+# ExternalSecret here: data is baked at build time, the runtime pod is
+# nginx-only and never opens a CH connection.
+apiVersion: kustomize.toolkit.fluxcd.io/v1
+kind: Kustomization
+metadata:
+  name: evidence-external-secrets
+  namespace: flux-system
+spec:
+  dependsOn:
+    - name: evidence-docker-registry
+  interval: 10m
+  retryInterval: 1m
+  timeout: 10m
+  sourceRef:
+    kind: GitRepository
+    name: flux-system
+  path: ./infra/flux-clusters/dev/apps/evidence/evidence-external-secrets
+  prune: true
+  wait: true
+---
+# config — Deployment (nginx serving /usr/share/nginx/html), Service, Ingress
+# (internalsecure entrypoint, NetBird-gated). Depends on external-secrets so
+# the pod boots with valid image-pull auth.
+apiVersion: kustomize.toolkit.fluxcd.io/v1
+kind: Kustomization
+metadata:
+  name: evidence-config
+  namespace: flux-system
+spec:
+  dependsOn:
+    - name: evidence-external-secrets
+    - name: authentik-app-evidence
+  interval: 10m
+  retryInterval: 1m
+  timeout: 10m
+  sourceRef:
+    kind: GitRepository
+    name: flux-system
+  path: ./infra/flux-clusters/dev/apps/evidence/evidence-config
+  prune: true
+  wait: true
+---
+# dbt docs — nginx pod serving the static HTML produced by the dbt_docs
+# Airflow DAG, mounted read-only from /export/dbt-docs on the in-cluster
+# NFS-Ganesha share. Internal-only ingress at dbt.internal.example.com.
+apiVersion: kustomize.toolkit.fluxcd.io/v1
+kind: Kustomization
+metadata:
+  name: dbt-docs-config
+  namespace: flux-system
+spec:
+  dependsOn:
+    - name: authentik-app-dbt-docs
+  interval: 10m
+  retryInterval: 1m
+  timeout: 10m
+  sourceRef:
+    kind: GitRepository
+    name: flux-system
+  path: ./infra/flux-clusters/dev/apps/dbt-docs/dbt-docs-config
+  prune: true
+  wait: true
+---
+# Elementary EDR — nginx pod serving the static observability HTML
+# produced by the elementary_report Airflow DAG, mounted read-only from
+# /export/elementary on the same NFS share. Internal-only ingress at
+# elementary.internal.example.com.
+apiVersion: kustomize.toolkit.fluxcd.io/v1
+kind: Kustomization
+metadata:
+  name: elementary-config
+  namespace: flux-system
+spec:
+  dependsOn:
+    - name: authentik-app-elementary
+  interval: 10m
+  retryInterval: 1m
+  timeout: 10m
+  sourceRef:
+    kind: GitRepository
+    name: flux-system
+  path: ./infra/flux-clusters/dev/apps/elementary/elementary-config
+  prune: true
+  wait: true
+---
+#############################
+######### Sync Wave 8 #######
+#############################
+# User provisioning: Authentik users. NetBird groups are synced automatically
+# from Authentik via its IDP manager.
+---
+# ============================================================================
+# Redpanda: intraday streaming buffer for the stocks project (massive.com AM
+# 1-minute aggregates). Single broker, plaintext/no-SASL, ClusterIP-only — the
+# only consumer is ClickHouse's Kafka engine (clickhouse-kafka-sink below). The
+# durable record remains the massive CSV flatfile (~T+1.5d); Redpanda just
+# covers the intraday window. See flux-apps/redpanda/.
+# ============================================================================
+apiVersion: kustomize.toolkit.fluxcd.io/v1
+kind: Kustomization
+metadata:
+  name: redpanda-broker
+  namespace: flux-system
+spec:
+  interval: 10m
+  retryInterval: 1m
+  timeout: 10m
+  sourceRef:
+    kind: GitRepository
+    name: flux-system
+  path: ./infra/flux-clusters/dev/apps/redpanda/redpanda-broker
+  prune: true
+  wait: true
+---
+# Topic provisioning via tofu-controller (Mongey/kafka provider) — NOT a Job.
+# The runner reaches the broker over ClusterIP and retries until it's up, the
+# same way stocks-database waits on ClickHouse.
+apiVersion: kustomize.toolkit.fluxcd.io/v1
+kind: Kustomization
+metadata:
+  name: redpanda-topic
+  namespace: flux-system
+spec:
+  dependsOn:
+    - name: redpanda-broker
+  interval: 10m
+  retryInterval: 1m
+  timeout: 10m
+  sourceRef:
+    kind: GitRepository
+    name: flux-system
+  path: ./infra/flux-clusters/dev/apps/redpanda/redpanda-topic
+  prune: true
+  wait: true
+---
+# massive.com AM -> Redpanda producer for the stocks project. Long-running
+# WebSocket client that publishes 1-minute aggregates to stocks.minute.agg. The
+# app image is built by the separate stocks repo; the stocks CI roll step
+# rewrites the image tag on the Deployment. Depends on redpanda-topic (topic +
+# broker + namespace exist) and external-secrets (renders the producer
+# credential Secret). See flux-apps/redpanda/producer-massive-am.
+apiVersion: kustomize.toolkit.fluxcd.io/v1
+kind: Kustomization
+metadata:
+  name: redpanda-producer-massive-am
+  namespace: flux-system
+spec:
+  dependsOn:
+    - name: redpanda-topic
+  interval: 10m
+  retryInterval: 1m
+  timeout: 10m
+  sourceRef:
+    kind: GitRepository
+    name: flux-system
+  path: ./infra/flux-clusters/dev/apps/redpanda/producer-massive-am
+  prune: true
+  wait: true
+---
+# IBKR (Interactive Brokers) -> Redpanda producer for the stocks project. Sibling
+# of redpanda-producer-massive-am: drives an IB Gateway TOP_PERC_GAIN scanner,
+# drops recently-popped names (isolation filter vs ClickHouse), and publishes the
+# survivors' minute bars to stocks.minute.ibkr. The app image is built by the
+# separate stocks repo; the CI roll step rewrites the Deployment image tag. Depends
+# on redpanda-topic (stocks.minute.ibkr + broker exist) and external-secrets
+# (renders the producer-ibkr credential Secret). See flux-apps/redpanda/producer-ibkr.
+apiVersion: kustomize.toolkit.fluxcd.io/v1
+kind: Kustomization
+metadata:
+  name: redpanda-producer-ibkr
+  namespace: flux-system
+spec:
+  dependsOn:
+    - name: redpanda-topic
+  interval: 10m
+  retryInterval: 1m
+  timeout: 10m
+  sourceRef:
+    kind: GitRepository
+    name: flux-system
+  path: ./infra/flux-clusters/dev/apps/redpanda/producer-ibkr
+  prune: true
+  wait: true
+---
+# pop_swing paper-trading executor — WRITE-side twin of redpanda-producer-ibkr.
+# Connects to the SAME shared IB Gateway (owned by producer-ibkr) on clientId 20,
+# reads qualified live signals from ClickHouse at the close, shorts them (LOC), runs
+# the synthetic-stop exit monitor, and appends fills to executor_trade_events. Starts
+# EXECUTOR_DRY_RUN=1 (no orders placed). Depends on redpanda-producer-ibkr (the
+# Gateway + its docker-registry Secret exist), clickhouse-executor-log (the trade-log
+# table exists), and external-secrets-config (renders the executor-ibkr Secret). The
+# app image is built by the stocks repo; the CI roll rewrites the Deployment tag.
+# See flux-apps/redpanda/executor-ibkr.
+apiVersion: kustomize.toolkit.fluxcd.io/v1
+kind: Kustomization
+metadata:
+  name: redpanda-executor-ibkr
+  namespace: flux-system
+spec:
+  dependsOn:
+    - name: redpanda-producer-ibkr
+    - name: clickhouse-executor-log
+  interval: 10m
+  retryInterval: 1m
+  timeout: 10m
+  sourceRef:
+    kind: GitRepository
+    name: flux-system
+  path: ./infra/flux-clusters/dev/apps/redpanda/executor-ibkr
+  prune: true
+  wait: true
+---
+# ClickHouse sink for the stocks.minute.agg topic: idempotent DDL Job creating
+# the Kafka-engine table + materialized view + ReplacingMergeTree in stocks__raw
+# (the one piece tofu can't express — clickhousedbops does only db/user/grant).
+# Depends on clickhouse (CHI up), stocks-database (stocks__raw db exists), and
+# redpanda-topic (topic exists). See flux-apps/clickhouse/clickhouse-kafka-sink.
+apiVersion: kustomize.toolkit.fluxcd.io/v1
+kind: Kustomization
+metadata:
+  name: clickhouse-kafka-sink
+  namespace: flux-system
+spec:
+  dependsOn:
+    - name: clickhouse
+    - name: redpanda-topic
+  interval: 10m
+  retryInterval: 1m
+  timeout: 10m
+  sourceRef:
+    kind: GitRepository
+    name: flux-system
+  path: ./infra/flux-clusters/dev/apps/clickhouse/clickhouse-kafka-sink
+  prune: true
+  wait: true
+---
+# ClickHouse sink for the stocks.minute.ibkr topic — parallel sibling of
+# clickhouse-kafka-sink: idempotent DDL Job creating the minute_agg_ibkr Kafka-engine
+# table + materialized view + ReplacingMergeTree in stocks__raw (own consumer group,
+# distinct from the massive chain). Depends on clickhouse (CHI up), stocks-database
+# (stocks__raw db exists), and redpanda-topic (stocks.minute.ibkr exists). See
+# flux-apps/clickhouse/clickhouse-kafka-sink-ibkr.
+apiVersion: kustomize.toolkit.fluxcd.io/v1
+kind: Kustomization
+metadata:
+  name: clickhouse-kafka-sink-ibkr
+  namespace: flux-system
+spec:
+  dependsOn:
+    - name: clickhouse
+    - name: redpanda-topic
+  interval: 10m
+  retryInterval: 1m
+  timeout: 10m
+  sourceRef:
+    kind: GitRepository
+    name: flux-system
+  path: ./infra/flux-clusters/dev/apps/clickhouse/clickhouse-kafka-sink-ibkr
+  prune: true
+  wait: true
+---
+# Bootstrap the pop_swing executor's append-only trade log — idempotent DDL Job
+# creating stocks__raw.executor_trade_events (ReplacingMergeTree, insert-only). The
+# executor-ibkr service writes it (as the `stocks` user) and dbt reads it as a
+# source. Standing raw DDL, not a dbt model (a dbt re-run would drop the trade
+# history). Depends only on clickhouse (CHI up) + stocks-database (stocks__raw
+# exists); no Kafka/topic dependency. See flux-apps/clickhouse/clickhouse-executor-log.
+apiVersion: kustomize.toolkit.fluxcd.io/v1
+kind: Kustomization
+metadata:
+  name: clickhouse-executor-log
+  namespace: flux-system
+spec:
+  dependsOn:
+    - name: clickhouse
+  interval: 10m
+  retryInterval: 1m
+  timeout: 10m
+  sourceRef:
+    kind: GitRepository
+    name: flux-system
+  path: ./infra/flux-clusters/dev/apps/clickhouse/clickhouse-executor-log
+  prune: true
+  wait: true
+---
+# clickhouse-borrow-rates — bootstrap Job creating stocks__raw.ibkr_borrow_rates
+# (ReplacingMergeTree(fetch_ts) ORDER BY (session_date, ticker), insert-only). The
+# stocks ibkr_borrow_rates Dagster asset writes it (as the `stocks` user, early
+# sensor + 15:45 ET schedule) and dbt reads it as a source, joined onto the live
+# signals by (ticker, date). Standing raw DDL, not a dbt model. Same deps as the
+# executor log. See flux-apps/clickhouse/clickhouse-borrow-rates.
+apiVersion: kustomize.toolkit.fluxcd.io/v1
+kind: Kustomization
+metadata:
+  name: clickhouse-borrow-rates
+  namespace: flux-system
+spec:
+  dependsOn:
+    - name: clickhouse
+  interval: 10m
+  retryInterval: 1m
+  timeout: 10m
+  sourceRef:
+    kind: GitRepository
+    name: flux-system
+  path: ./infra/flux-clusters/dev/apps/clickhouse/clickhouse-borrow-rates
+  prune: true
+  wait: true
+---
+# Public, stocks-scoped Lightdash instance at lightdash.stocks.example.com
+# (websecure entrypoint — no VPN), fronted by an Authentik forward-auth outpost
+# and Lightdash's own OIDC. Separate from the internal `lightdash` instance:
+# own CNPG DB (lightdash_stocks), own Authentik apps, own results bucket. Reads
+# the stocks dbt project's stocks__mart models from the shared ClickHouse.
+apiVersion: kustomize.toolkit.fluxcd.io/v1
+kind: Kustomization
+metadata:
+  name: lightdash-stocks
+  namespace: flux-system
+spec:
+  dependsOn:
+    - name: cloudnative-pg-config
+    - name: authentik-app-lightdash-stocks
+  interval: 10m
+  retryInterval: 1m
+  timeout: 20m
+  sourceRef:
+    kind: GitRepository
+    name: flux-system
+  path: ./infra/flux-clusters/dev/apps/lightdash-stocks
+  prune: true
+  wait: true
+---
+# Authentik OIDC app + forward-auth proxy provider/outpost for the public
+# stocks Lightdash. The proxy outpost (ak-outpost-lightdash-stocks-proxy) is
+# deployed by Authentik's integrated controller into the authentik namespace.
+apiVersion: kustomize.toolkit.fluxcd.io/v1
+kind: Kustomization
+metadata:
+  name: authentik-app-lightdash-stocks
+  namespace: flux-system
+spec:
+  interval: 10m
+  retryInterval: 1m
+  timeout: 10m
+  sourceRef:
+    kind: GitRepository
+    name: flux-system
+  path: ./infra/flux-clusters/dev/apps/lightdash-stocks/lightdash-stocks-authentik-app
+  prune: true
+  wait: true
+---
+# Seeds the `stocks` Lightdash project: creates it via API with a ClickHouse
+# warehouse connection (schema=stocks), clones example-org/stocks, runs
+# `dbt compile`, and pushes the manifest with `lightdash deploy --select
+# tag:lightdash`. Ongoing sync is .forgejo/workflows/lightdash-deploy.yml.
+apiVersion: kustomize.toolkit.fluxcd.io/v1
+kind: Kustomization
+metadata:
+  name: lightdash-stocks-project-bootstrap
+  namespace: flux-system
+spec:
+  dependsOn:
+    - name: lightdash-stocks
+    - name: clickhouse
+  interval: 10m
+  retryInterval: 1m
+  timeout: 20m
+  sourceRef:
+    kind: GitRepository
+    name: flux-system
+  path: ./infra/flux-clusters/dev/apps/lightdash-stocks/lightdash-stocks-project-bootstrap
+  prune: true
+  wait: true
+---
+# Declarative Lightdash post-bootstrap config (groups, roles) for the stocks
+# project via the ubie-oss/lightdash provider. Looks up the `stocks` project by
+# name, so it depends on the bootstrap Kustomization being Ready.
+apiVersion: kustomize.toolkit.fluxcd.io/v1
+kind: Kustomization
+metadata:
+  name: lightdash-stocks-connections
+  namespace: flux-system
+spec:
+  dependsOn:
+    - name: lightdash-stocks-project-bootstrap
+  interval: 10m
+  retryInterval: 1m
+  timeout: 10m
+  sourceRef:
+    kind: GitRepository
+    name: flux-system
+  path: ./infra/flux-clusters/dev/apps/lightdash-stocks/lightdash-stocks-connections
+  prune: true
+  wait: true
+---
+# Syncs Vault → Forgejo Actions secrets (LIGHTDASH_API_KEY, LIGHTDASH_PROJECT,
+# LIGHTDASH_CLICKHOUSE_USERNAME/_PASSWORD) for the stocks repo's
+# .forgejo/workflows/lightdash-deploy.yml. dependsOn the bootstrap so
+# secret/lightdash-stocks-project.uuid exists before tofu reads it.
+apiVersion: kustomize.toolkit.fluxcd.io/v1
+kind: Kustomization
+metadata:
+  name: lightdash-stocks-forgejo-secrets
+  namespace: flux-system
+spec:
+  dependsOn:
+    - name: lightdash-stocks-project-bootstrap
+    - name: clickhouse
+  interval: 10m
+  retryInterval: 1m
+  timeout: 10m
+  sourceRef:
+    kind: GitRepository
+    name: flux-system
+  path: ./infra/flux-clusters/dev/apps/lightdash-stocks/lightdash-stocks-forgejo-secrets
+  prune: true
+  wait: true
+---
+#############################
+######### futures ###########
+#############################
+# futures project — a third tenant on the shared platform (own repo
+# github.com/example-org/futures, mirrored to Forgejo). Structural clone of the
+# stocks tenancy: massive.com futures flat files land as parquet on Hetzner and
+# ClickHouse reads them as `futures__*` via dbt. This block provisions only the
+# platform tenancy (bucket, ClickHouse databases + user, runtime Secret, Harbor
+# robot); the futures-code code location itself is registered in the dagster
+# HelmRelease (flux-apps/dagster/dagster-config) and runs the image built by the
+# futures repo's CI.
+---
+# Authentik provider + dedicated proxy outpost for the Temporal Web UI, which has no
+# login of its own. Mirrors authentik-app-twenty.
+#
+# 🚨 `temporal` DELIBERATELY DOES NOT dependOn THIS. The UI route fails closed without
+# the outpost (traefik's forwardAuth 5xxs), whereas making the workflow engine wait on
+# Authentik would let an SSO problem stop every backtest — a much worse failure than
+# an unreachable console. The gRPC frontend route carries no middleware at all.
+apiVersion: kustomize.toolkit.fluxcd.io/v1
+kind: Kustomization
+metadata:
+  name: authentik-app-temporal
+  namespace: flux-system
+spec:
+  interval: 10m
+  retryInterval: 1m
+  timeout: 10m
+  sourceRef:
+    kind: GitRepository
+    name: flux-system
+  path: ./infra/flux-clusters/dev/apps/temporal/temporal-authentik-app
+  prune: true
+  wait: true
+---
+# temporal credentials — the Postgres password its server and schema jobs share.
+apiVersion: kustomize.toolkit.fluxcd.io/v1
+kind: Kustomization
+metadata:
+  name: temporal-vault-secrets
+  namespace: flux-system
+spec:
+  interval: 10m
+  retryInterval: 1m
+  timeout: 10m
+  sourceRef:
+    kind: GitRepository
+    name: flux-system
+  path: ./infra/flux-clusters/dev/apps/temporal/temporal-vault-secrets
+  prune: true
+  wait: true
+---
+# temporal databases — the `temporal` role and the two databases it owns on cnpg18.
+# Two, not one: the visibility store has its own schema and its own migration, and
+# sharing a database makes the two collide on identically-named tables.
+apiVersion: kustomize.toolkit.fluxcd.io/v1
+kind: Kustomization
+metadata:
+  name: temporal-database
+  namespace: flux-system
+spec:
+  dependsOn:
+    - name: cloudnative-pg18-config
+    - name: temporal-vault-secrets
+  interval: 10m
+  retryInterval: 1m
+  timeout: 10m
+  sourceRef:
+    kind: GitRepository
+    name: flux-system
+  path: ./infra/flux-clusters/dev/apps/temporal/temporal-database
+  prune: true
+  wait: true
+---
+# temporal — the workflow engine backtests run on. The chart's schema job migrates
+# both databases as a Helm hook before any server pod is ready, so this Kustomization
+# going Ready means the frontend is actually dialable at
+# temporal-frontend.temporal.svc.cluster.local:7233.
+apiVersion: kustomize.toolkit.fluxcd.io/v1
+kind: Kustomization
+metadata:
+  name: temporal
+  namespace: flux-system
+spec:
+  dependsOn:
+    - name: temporal-database
+  interval: 10m
+  retryInterval: 1m
+  # The install runs two schema migrations from empty; the HelmRelease's own timeout
+  # is 20m and this must not fire first.
+  timeout: 25m
+  sourceRef:
+    kind: GitRepository
+    name: flux-system
+  path: ./infra/flux-clusters/dev/apps/temporal/temporal-config
+  prune: true
+  wait: true
+---
+apiVersion: kustomize.toolkit.fluxcd.io/v1
+kind: Kustomization
+metadata:
+  name: polaris-database
+  namespace: flux-system
+spec:
+  dependsOn:
+    - name: cloudnative-pg18-config
+  interval: 10m
+  retryInterval: 1m
+  timeout: 10m
+  sourceRef:
+    kind: GitRepository
+    name: flux-system
+  path: ./infra/flux-clusters/dev/apps/polaris/polaris-database
+  prune: true
+  wait: true
+---
+# Polaris server (HelmRelease) + realm bootstrap Job + internal ingress at
+# polaris.internal.example.com. wait: true covers the Job, so this only
+# turns Ready once the POLARIS realm exists.
+apiVersion: kustomize.toolkit.fluxcd.io/v1
+kind: Kustomization
+metadata:
+  name: polaris-config
+  namespace: flux-system
+spec:
+  dependsOn:
+    - name: polaris-database
+  interval: 10m
+  retryInterval: 1m
+  timeout: 15m
+  sourceRef:
+    kind: GitRepository
+    name: flux-system
+  path: ./infra/flux-clusters/dev/apps/polaris/polaris-config
+  prune: true
+  wait: true
+---
+# The `datalake` catalog, created through the Polaris management API by tofu
+# (Mastercard/restapi) as the root principal.
+apiVersion: kustomize.toolkit.fluxcd.io/v1
+kind: Kustomization
+metadata:
+  name: polaris-catalog
+  namespace: flux-system
+spec:
+  dependsOn:
+    - name: polaris-config
+  interval: 10m
+  retryInterval: 1m
+  timeout: 10m
+  sourceRef:
+    kind: GitRepository
+    name: flux-system
+  path: ./infra/flux-clusters/dev/apps/polaris/polaris-catalog
+  prune: true
+  wait: true
+---
+# Harbor `polaris` project + pull/push robots for the Polaris Console image;
+# pull creds → secret/polaris-docker-registry, push creds → POLARIS_HARBOR_*
+# Actions secrets on the fortune Forgejo repo (polaris-console-build.yml).
+apiVersion: kustomize.toolkit.fluxcd.io/v1
+kind: Kustomization
+metadata:
+  name: polaris-docker-registry
+  namespace: flux-system
+spec:
+  interval: 10m
+  retryInterval: 1m
+  timeout: 10m
+  sourceRef:
+    kind: GitRepository
+    name: flux-system
+  path: ./infra/flux-clusters/dev/apps/polaris/polaris-docker-registry
+  prune: true
+  wait: true
+---
+# Polaris Console web UI at polaris-console.internal.example.com (VPN-only).
+# dependsOn polaris-config for the namespace + the CORS-enabled API it calls.
+apiVersion: kustomize.toolkit.fluxcd.io/v1
+kind: Kustomization
+metadata:
+  name: polaris-console
+  namespace: flux-system
+spec:
+  dependsOn:
+    - name: polaris-config
+    - name: polaris-docker-registry
+  interval: 10m
+  retryInterval: 1m
+  timeout: 10m
+  sourceRef:
+    kind: GitRepository
+    name: flux-system
+  path: ./infra/flux-clusters/dev/apps/polaris/polaris-console
+  prune: true
+  wait: true
+#############################
+######### ducklake ##########
+#############################
+# DuckLake — DuckDB lakehouse format. No server: the catalog is ducklake_*
+# tables in the `ducklake` schema of the `fortune_lake` db on cnpg18, data is
+# parquet in s3://example-ducklake/lake/ (Hetzner Object Storage, bucket
+# created manually). Served through QOD as tenant `fortune`, database `lake`. Clients ATTACH with the creds in secret/ducklake-db.
+# ducklake-database: ducklake-vault-secrets (in-cluster tofu → secret/ducklake-db)
+# and ducklake-database (role, db and schema on cnpg18).
+---
+apiVersion: kustomize.toolkit.fluxcd.io/v1
+kind: Kustomization
+metadata:
+  name: ducklake-database
+  namespace: flux-system
+spec:
+  dependsOn:
+    - name: cloudnative-pg18-config
+  interval: 10m
+  retryInterval: 1m
+  timeout: 10m
+  sourceRef:
+    kind: GitRepository
+    name: flux-system
+  path: ./infra/flux-clusters/dev/apps/ducklake/ducklake-database
+  prune: true
+  wait: true
+---
+# Catalog init + S3 round-trip smoke test (ducklake-init Job). wait: true
+# covers the Job, so this only turns Ready once the lake is usable.
+apiVersion: kustomize.toolkit.fluxcd.io/v1
+kind: Kustomization
+metadata:
+  name: ducklake-config
+  namespace: flux-system
+spec:
+  dependsOn:
+    - name: ducklake-database
+  interval: 10m
+  retryInterval: 1m
+  timeout: 15m
+  sourceRef:
+    kind: GitRepository
+    name: flux-system
+  path: ./infra/flux-clusters/dev/apps/ducklake/ducklake-config
+  prune: true
+  wait: true
+#############################
+########### qod #############
+#############################
+# Quack on Demand — SQL gateway (auth, RBAC, pooling) in front of DuckDB node
+# pods, serving the DuckLake as tenant `fortune` / database `lake`.
+# qod-database: qod-vault-secrets (secret/qod-db + secret/qod admin) and
+# qod-database (non-superuser CREATEDB role `qod`, db `qod`, schema `main`).
+---
+apiVersion: kustomize.toolkit.fluxcd.io/v1
+kind: Kustomization
+metadata:
+  name: qod-database
+  namespace: flux-system
+spec:
+  dependsOn:
+    - name: cloudnative-pg18-config
+  interval: 10m
+  retryInterval: 1m
+  timeout: 10m
+  sourceRef:
+    kind: GitRepository
+    name: flux-system
+  path: ./infra/flux-clusters/dev/apps/qod/qod-database
+  prune: true
+  wait: true
+---
+# Authentik OIDC provider/app for the QOD admin UI → secret/qod-oidc.
+apiVersion: kustomize.toolkit.fluxcd.io/v1
+kind: Kustomization
+metadata:
+  name: authentik-app-qod
+  namespace: flux-system
+spec:
+  interval: 10m
+  retryInterval: 1m
+  timeout: 10m
+  sourceRef:
+    kind: GitRepository
+    name: flux-system
+  path: ./infra/flux-clusters/dev/apps/qod/qod-authentik-app
+  prune: true
+  wait: true
+---
+# QOD manager HelmRelease + boot provisioning + ingresses at
+# qod.internal.example.com (UI/API) and qod-quack.internal.example.com
+# (DuckDB clients). dependsOn ducklake-config so the lake's catalog exists
+# before QOD attaches it.
+apiVersion: kustomize.toolkit.fluxcd.io/v1
+kind: Kustomization
+metadata:
+  name: qod-config
+  namespace: flux-system
+spec:
+  dependsOn:
+    - name: qod-database
+    - name: authentik-app-qod
+    - name: ducklake-config
+  interval: 10m
+  retryInterval: 1m
+  timeout: 15m
+  sourceRef:
+    kind: GitRepository
+    name: flux-system
+  path: ./infra/flux-clusters/dev/apps/qod/qod-config
+  prune: true
+  wait: true
+#############################
+######## marimohub ##########
+#############################
+# MarimoHub — multi-user marimo notebook hub. State in R2 s3://example-marimo
+# (no DB; creds from the central vault module), Authentik OIDC, kernels as Pods in marimohub-kernels.
+# marimohub-vault-secrets: session secret + KEK → secret/marimohub.
+---
+apiVersion: kustomize.toolkit.fluxcd.io/v1
+kind: Kustomization
+metadata:
+  name: marimohub-vault-secrets
+  namespace: flux-system
+spec:
+  interval: 10m
+  retryInterval: 1m
+  timeout: 10m
+  sourceRef:
+    kind: GitRepository
+    name: flux-system
+  path: ./infra/flux-clusters/dev/apps/marimohub/marimohub-vault-secrets
+  prune: true
+  wait: true
+---
+# Authentik OIDC provider/app + app-marimohub group → secret/marimohub-oidc.
+apiVersion: kustomize.toolkit.fluxcd.io/v1
+kind: Kustomization
+metadata:
+  name: authentik-app-marimohub
+  namespace: flux-system
+spec:
+  interval: 10m
+  retryInterval: 1m
+  timeout: 10m
+  sourceRef:
+    kind: GitRepository
+    name: flux-system
+  path: ./infra/flux-clusters/dev/apps/marimohub/marimohub-authentik-app
+  prune: true
+  wait: true
+---
+# Harbor `marimohub` project + pull/push robots → secret/marimohub-docker-registry
+# and MARIMOHUB_HARBOR_* Forgejo Actions secrets for marimohub-build.yml.
+apiVersion: kustomize.toolkit.fluxcd.io/v1
+kind: Kustomization
+metadata:
+  name: marimohub-docker-registry
+  namespace: flux-system
+spec:
+  interval: 10m
+  retryInterval: 1m
+  timeout: 10m
+  sourceRef:
+    kind: GitRepository
+    name: flux-system
+  path: ./infra/flux-clusters/dev/apps/marimohub/marimohub-docker-registry
+  prune: true
+  wait: true
+---
+# MarimoHub HelmRelease + kernel RBAC + grant-types Job; ingress at
+# marimohub.internal.example.com.
+apiVersion: kustomize.toolkit.fluxcd.io/v1
+kind: Kustomization
+metadata:
+  name: marimohub-config
+  namespace: flux-system
+spec:
+  dependsOn:
+    - name: marimohub-vault-secrets
+    - name: authentik-app-marimohub
+    - name: marimohub-docker-registry
+  interval: 10m
+  retryInterval: 1m
+  timeout: 15m
+  sourceRef:
+    kind: GitRepository
+    name: flux-system
+  path: ./infra/flux-clusters/dev/apps/marimohub/marimohub-config
+  prune: true
+  wait: true

@@ -1,0 +1,27 @@
+---
+apiVersion: infra.contrib.fluxcd.io/v1alpha2
+kind: Terraform
+metadata:
+  name: qod-database
+  namespace: flux-system
+spec:
+  approvePlan: auto
+  interval: 10m
+  retryInterval: 1m
+  path: ./infra/flux-apps/qod/qod-database/tofu
+  sourceRef:
+    kind: GitRepository
+    name: flux-system
+    namespace: flux-system
+  varsFrom:
+    - kind: Secret
+      name: qod-database-tf-vars
+  vars:
+    - name: pg_host
+      value: "cnpg18-rw.cnpg.svc.cluster.local"
+    - name: pg_port
+      value: "5432"
+    - name: db_name
+      value: "qod"
+    - name: db_user
+      value: "qod"

@@ -1,0 +1,269 @@
+---
+# Idempotent Job that bootstraps a Lightdash org admin + PAT.
+#
+# Why this is needed:
+#   - Lightdash community has no env-var-driven admin creation
+#     (LD_SETUP_ADMIN_* is Enterprise-only).
+#   - PATs can only be minted via /api/v1/user/me/personal-access-tokens by
+#     an authenticated user with org membership.
+#
+# Flow (each step idempotent so re-runs survive partial state):
+#   1. Bail if PAT already in Vault at secret/lightdash-stocks-pat.
+#   2. Wait for Lightdash API readiness.
+#   3. Try logging in with the Vault-managed admin creds. If it works, the
+#      admin already exists from a prior partial run — proceed to step 5.
+#      If login fails, attempt to register the admin via POST /api/v1/user
+#      and log in again. 403 on register means a different first user
+#      claimed the slot (e.g., an OIDC sign-in raced ahead) — bump
+#      pg-database in lightdash-stocks-vault-secrets to start fresh.
+#   4. POST /api/v1/login. The connect.sid cookie has Secure+HttpOnly+
+#      SameSite=Lax. SECURE_COOKIES=true makes Lightdash *only* send the
+#      cookie when the request looks like HTTPS, so every API call below
+#      sets X-Forwarded-Proto: https (TRUST_PROXY=true honors it). curl's
+#      cookie jar refuses to save Secure cookies received over plain HTTP,
+#      so we parse the Set-Cookie value out of the response headers manually
+#      and pass it as -H "Cookie: connect.sid=..." on subsequent calls.
+#   5. PUT /api/v1/org { name } if the user has no organization yet. The
+#      first-user-becomes-org-admin shortcut only fires for OIDC sign-ins;
+#      the email/password path leaves the user orphaned (no org), so this
+#      step is mandatory for fresh deploys. After the org exists, re-login
+#      so the session picks up the new role/orgUuid.
+#   6. PATCH /api/v1/user/me/complete to flip isSetupComplete (required by
+#      the PAT-mint endpoint).
+#   7. POST /api/v1/user/me/personal-access-tokens — PAT.
+#   8. Write PAT to Vault at secret/lightdash-stocks-pat for downstream automation
+#      (lightdash-stocks-project-bootstrap + lightdash-stocks-connections tofu).
+apiVersion: batch/v1
+kind: Job
+metadata:
+  name: lightdash-stocks-pat-creation
+  namespace: lightdash-stocks
+spec:
+  backoffLimit: 5
+  ttlSecondsAfterFinished: 600
+  template:
+    spec:
+      restartPolicy: OnFailure
+      containers:
+        - name: bootstrap
+          image: alpine:3.20
+          command: ["/bin/sh", "-c"]
+          args:
+            - |
+              set -eu
+              # coreutils gives us GNU `date -d "+365 days"`; busybox's
+              # built-in date only takes epoch (@<seconds>) which is awkward
+              # to compute portably in /bin/sh.
+              apk add --no-cache curl jq coreutils >/dev/null
+
+              VAULT_ADDR="http://vault.vault.svc.cluster.local:8200"
+              LIGHTDASH_URL="http://lightdash-stocks.lightdash-stocks.svc.cluster.local:8080"
+              VAULT_PATH="secret/data/lightdash-stocks-pat"
+              ORG_NAME="${LIGHTDASH_ORG_NAME:-example-org}"
+              # Lightdash trusts X-Forwarded-Proto when TRUST_PROXY=true; we
+              # send https so it sets the connect.sid Set-Cookie.
+              XFP_HEADER="X-Forwarded-Proto: https"
+
+              # 1. Idempotency
+              EXISTING=$(curl -sk -H "X-Vault-Token: ${VAULT_TOKEN}" \
+                "${VAULT_ADDR}/v1/${VAULT_PATH}" 2>/dev/null \
+                | jq -r '.data.data["api-token"] // empty')
+              if [ -n "${EXISTING}" ]; then
+                echo "PAT already exists in Vault at ${VAULT_PATH}, nothing to do."
+                exit 0
+              fi
+
+              # 2. Wait for Lightdash API to be ready and accepting requests.
+              echo "Waiting for Lightdash API at ${LIGHTDASH_URL}..."
+              ATTEMPT=0
+              MAX_ATTEMPTS=60
+              until [ "${ATTEMPT}" -ge "${MAX_ATTEMPTS}" ]; do
+                HEALTH=$(curl -sk -o /dev/null -w "%{http_code}" \
+                  "${LIGHTDASH_URL}/api/v1/health" || echo "000")
+                if [ "${HEALTH}" = "200" ]; then
+                  break
+                fi
+                ATTEMPT=$((ATTEMPT + 1))
+                echo "  attempt ${ATTEMPT}/${MAX_ATTEMPTS}: health HTTP ${HEALTH}, retrying in 5s..."
+                sleep 5
+              done
+              if [ "${HEALTH}" != "200" ]; then
+                echo "Lightdash API not ready after ${MAX_ATTEMPTS} attempts."
+                exit 1
+              fi
+              echo "Lightdash API healthy."
+
+              # login() — POST /api/v1/login, parse Set-Cookie connect.sid.
+              # Echoes the cookie value so callers capture via $(login).
+              login() {
+                local http sid
+                http=$(curl -sk -i -o /tmp/login.txt -w "%{http_code}" \
+                  -H "${XFP_HEADER}" \
+                  -X POST "${LIGHTDASH_URL}/api/v1/login" \
+                  -H "Content-Type: application/json" \
+                  -d "$(jq -nc --arg e "${ADMIN_EMAIL}" --arg p "${ADMIN_PASSWORD}" \
+                    '{email: $e, password: $p}')")
+                if [ "${http}" != "200" ]; then
+                  echo "Login failed (HTTP ${http})." >&2
+                  tail -n 5 /tmp/login.txt >&2
+                  return 1
+                fi
+                sid=$(grep -i '^Set-Cookie:' /tmp/login.txt \
+                  | sed -E 's/.*connect\.sid=([^;]+).*/\1/' | head -n1)
+                if [ -z "${sid}" ]; then
+                  echo "Login response had no connect.sid Set-Cookie." >&2
+                  echo "Check that Lightdash sees X-Forwarded-Proto: https" >&2
+                  echo "and TRUST_PROXY=true — without it, SECURE_COOKIES=true" >&2
+                  echo "suppresses the Set-Cookie header entirely." >&2
+                  return 1
+                fi
+                printf '%s' "${sid}"
+              }
+
+              # 3. Try login first; only register if creds don't work yet.
+              # This makes the Job idempotent across all partial states:
+              # admin not yet created (login fails, register, login again),
+              # admin created without org (login works, proceed to step 5),
+              # admin fully set up but PAT not in Vault (login works,
+              # subsequent idempotent calls re-mint the PAT).
+              echo "Attempting login as ${ADMIN_EMAIL}..."
+              SID=$(login 2>/dev/null || true)
+              if [ -z "${SID}" ]; then
+                echo "Login failed, registering admin..."
+                FIRST=$(echo "${ADMIN_NAME}" | awk '{print $1}')
+                LAST=$(echo "${ADMIN_NAME}" | awk '{ $1=""; sub(/^ /, ""); print }')
+                [ -z "${LAST}" ] && LAST="Admin"
+                REGISTER_BODY=$(jq -nc \
+                  --arg e "${ADMIN_EMAIL}" \
+                  --arg p "${ADMIN_PASSWORD}" \
+                  --arg f "${FIRST}" \
+                  --arg l "${LAST}" \
+                  '{email: $e, password: $p, firstName: $f, lastName: $l}')
+                REG_HTTP=$(curl -sk -o /tmp/register.json -w "%{http_code}" \
+                  -H "${XFP_HEADER}" \
+                  -X POST "${LIGHTDASH_URL}/api/v1/user" \
+                  -H "Content-Type: application/json" \
+                  -d "${REGISTER_BODY}")
+                if [ "${REG_HTTP}" != "200" ] && [ "${REG_HTTP}" != "201" ]; then
+                  echo "Registration failed (HTTP ${REG_HTTP}). Response:"
+                  cat /tmp/register.json
+                  echo ""
+                  echo "If 403, the DB likely has a different first user"
+                  echo "(e.g., an OIDC sign-in claimed the slot) — bump"
+                  echo "pg-database in lightdash-stocks-vault-secrets to start fresh."
+                  exit 1
+                fi
+                echo "Admin registered, logging in..."
+                SID=$(login)
+              fi
+              echo "Got session cookie."
+
+              # 5. Ensure org. /api/v1/user returns the user record with
+              # organizationUuid; if null, create the org and re-login.
+              ORG_UUID=$(curl -sk -H "${XFP_HEADER}" \
+                -H "Cookie: connect.sid=${SID}" \
+                "${LIGHTDASH_URL}/api/v1/user" \
+                | jq -r '.results.organizationUuid // empty')
+              if [ -z "${ORG_UUID}" ]; then
+                echo "User has no organization, creating '${ORG_NAME}'..."
+                ORG_HTTP=$(curl -sk -o /tmp/org.json -w "%{http_code}" \
+                  -H "${XFP_HEADER}" \
+                  -H "Cookie: connect.sid=${SID}" \
+                  -X PUT "${LIGHTDASH_URL}/api/v1/org" \
+                  -H "Content-Type: application/json" \
+                  -d "$(jq -nc --arg n "${ORG_NAME}" '{name: $n}')")
+                if [ "${ORG_HTTP}" != "200" ] && [ "${ORG_HTTP}" != "201" ]; then
+                  echo "Org creation failed (HTTP ${ORG_HTTP}). Response:"
+                  cat /tmp/org.json
+                  exit 1
+                fi
+                # Re-login so the session reflects the new orgUuid + admin role.
+                echo "Re-logging in to refresh session..."
+                SID=$(login)
+              else
+                echo "User already in org ${ORG_UUID}, skipping create."
+              fi
+
+              # 6. Mark setup complete (idempotent — safe to call when already
+              # complete; Lightdash just updates updatedAt).
+              echo "Completing user setup..."
+              COMPLETE_BODY=$(jq -nc --arg n "${ORG_NAME}" \
+                '{organizationName: $n, jobTitle: "Admin",
+                  isMarketingOptedIn: false, isTrackingAnonymized: true,
+                  enableEmails: false}')
+              COMPLETE_HTTP=$(curl -sk -o /tmp/complete.json -w "%{http_code}" \
+                -H "${XFP_HEADER}" \
+                -H "Cookie: connect.sid=${SID}" \
+                -X PATCH "${LIGHTDASH_URL}/api/v1/user/me/complete" \
+                -H "Content-Type: application/json" \
+                -d "${COMPLETE_BODY}")
+              if [ "${COMPLETE_HTTP}" != "200" ]; then
+                echo "Setup-complete failed (HTTP ${COMPLETE_HTTP}). Response:"
+                cat /tmp/complete.json
+                exit 1
+              fi
+
+              # 7. Mint PAT (1-year expiry).
+              EXPIRES_AT=$(date -u -d "+365 days" +"%Y-%m-%dT%H:%M:%SZ")
+              echo "Minting PAT (expires ${EXPIRES_AT})..."
+              PAT_HTTP=$(curl -sk -o /tmp/pat.json -w "%{http_code}" \
+                -H "${XFP_HEADER}" \
+                -H "Cookie: connect.sid=${SID}" \
+                -X POST "${LIGHTDASH_URL}/api/v1/user/me/personal-access-tokens" \
+                -H "Content-Type: application/json" \
+                -d "$(jq -nc --arg desc "automation-bootstrap" --arg exp "${EXPIRES_AT}" \
+                  '{description: $desc, expiresAt: $exp, autoGenerated: false}')")
+              if [ "${PAT_HTTP}" != "200" ] && [ "${PAT_HTTP}" != "201" ]; then
+                echo "Failed to mint PAT (HTTP ${PAT_HTTP}). Response:"
+                cat /tmp/pat.json
+                exit 1
+              fi
+              PAT=$(jq -r '.results.token // .token // empty' /tmp/pat.json)
+              if [ -z "${PAT}" ]; then
+                echo "PAT response missing token field:"
+                cat /tmp/pat.json
+                exit 1
+              fi
+              echo "PAT minted."
+
+              # 8. Store PAT in Vault.
+              echo "Writing PAT to Vault at ${VAULT_PATH}..."
+              WRITE_RESPONSE=$(curl -sk -X POST \
+                -H "X-Vault-Token: ${VAULT_TOKEN}" \
+                -H "Content-Type: application/json" \
+                "${VAULT_ADDR}/v1/${VAULT_PATH}" \
+                -d "$(jq -nc --arg t "${PAT}" '{data: {"api-token": $t}}')")
+              echo "${WRITE_RESPONSE}" | jq -e '.data.version' >/dev/null || {
+                echo "Failed to write PAT to Vault. Response:"
+                echo "${WRITE_RESPONSE}"
+                exit 1
+              }
+              echo "Bootstrap complete. PAT stored at secret/lightdash-stocks-pat."
+          env:
+            - name: VAULT_TOKEN
+              valueFrom:
+                secretKeyRef:
+                  name: lightdash-stocks-pat-creation-vault-token
+                  key: vault-token
+            - name: ADMIN_EMAIL
+              valueFrom:
+                secretKeyRef:
+                  name: lightdash-stocks-pat-creation-admin
+                  key: admin-email
+            - name: ADMIN_NAME
+              valueFrom:
+                secretKeyRef:
+                  name: lightdash-stocks-pat-creation-admin
+                  key: admin-name
+            - name: ADMIN_PASSWORD
+              valueFrom:
+                secretKeyRef:
+                  name: lightdash-stocks-pat-creation-admin
+                  key: admin-password
+          resources:
+            requests:
+              cpu: 50m
+              memory: 64Mi
+            limits:
+              cpu: 200m
+              memory: 128Mi

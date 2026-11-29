@@ -1,0 +1,90 @@
+---
+apiVersion: batch/v1
+kind: Job
+metadata:
+  name: minio-nessie-bucket-init
+  namespace: minio
+spec:
+  ttlSecondsAfterFinished: 300
+  backoffLimit: 1000
+  template:
+    spec:
+      restartPolicy: OnFailure
+      containers:
+        - name: init
+          image: minio/mc:latest
+          env:
+            - name: MINIO_ROOT_USER
+              valueFrom:
+                secretKeyRef:
+                  name: minio-credentials
+                  key: root-user
+            - name: MINIO_ROOT_PASSWORD
+              valueFrom:
+                secretKeyRef:
+                  name: minio-credentials
+                  key: root-password
+            - name: NESSIE_ACCESS_KEY
+              valueFrom:
+                secretKeyRef:
+                  name: minio-nessie-credentials
+                  key: access-key
+            - name: NESSIE_SECRET_KEY
+              valueFrom:
+                secretKeyRef:
+                  name: minio-nessie-credentials
+                  key: secret-key
+          command:
+            - /bin/sh
+            - -c
+            - |
+              echo "Waiting for MinIO to be ready..."
+              until mc alias set minio http://minio.minio.svc.cluster.local:9003 "${MINIO_ROOT_USER}" "${MINIO_ROOT_PASSWORD}" > /dev/null 2>&1; do
+                echo "MinIO not ready. Retrying in 5 seconds..."
+                sleep 5
+              done
+              echo "MinIO is ready!"
+
+              echo "Creating nessie bucket if it doesn't exist..."
+              mc mb minio/nessie --ignore-existing
+
+              echo "Creating nessie user..."
+              # Remove user if exists (to update password), then create
+              mc admin user remove minio "${NESSIE_ACCESS_KEY}" 2>/dev/null || true
+              mc admin user add minio "${NESSIE_ACCESS_KEY}" "${NESSIE_SECRET_KEY}"
+
+              echo "Creating nessie-policy..."
+              cat > /tmp/nessie-policy.json << 'EOF'
+              {
+                "Version": "2012-10-17",
+                "Statement": [
+                  {
+                    "Effect": "Allow",
+                    "Action": [
+                      "s3:GetBucketLocation",
+                      "s3:ListBucket",
+                      "s3:ListBucketMultipartUploads"
+                    ],
+                    "Resource": ["arn:aws:s3:::nessie"]
+                  },
+                  {
+                    "Effect": "Allow",
+                    "Action": [
+                      "s3:GetObject",
+                      "s3:PutObject",
+                      "s3:DeleteObject",
+                      "s3:AbortMultipartUpload",
+                      "s3:ListMultipartUploadParts"
+                    ],
+                    "Resource": ["arn:aws:s3:::nessie/*"]
+                  }
+                ]
+              }
+              EOF
+              mc admin policy create minio nessie-policy /tmp/nessie-policy.json 2>/dev/null || \
+                mc admin policy info minio nessie-policy > /dev/null
+
+              echo "Attaching policy to user..."
+              mc admin policy attach minio nessie-policy --user "${NESSIE_ACCESS_KEY}"
+
+              echo "MinIO nessie bucket and user setup complete!"

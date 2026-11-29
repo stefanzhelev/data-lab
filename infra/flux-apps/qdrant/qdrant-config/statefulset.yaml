@@ -1,0 +1,119 @@
+---
+# Headless Service backing the StatefulSet (stable pod DNS). Clients dial the
+# regular ClusterIP `qdrant` Service (service.yaml); this one exists purely to
+# satisfy StatefulSet scheduling, same pattern as the hermes headless Service.
+apiVersion: v1
+kind: Service
+metadata:
+  name: qdrant-headless
+  namespace: qdrant
+  labels:
+    app: qdrant
+spec:
+  clusterIP: None
+  selector:
+    app: qdrant
+  ports:
+    - name: http
+      port: 6333
+    - name: grpc
+      port: 6334
+---
+# Single-replica self-hosted Qdrant vector database. Internal-only: reached over
+# in-cluster DNS at qdrant.qdrant.svc.cluster.local:6333 (REST) / :6334 (gRPC),
+# and — REST only, over the VPN — at qdrant.internal.example.com
+# (ingress.yaml). Guarded by the api-key from secret/qdrant. Pinned to the cx53
+# (node-role: stateful-single — the most powerful stateless node, where
+# ClickHouse and the hermes agent also live). Vector data persists on a
+# per-pod hcloud-volumes PVC at /qdrant/storage; RWO + 1 replica, so no
+# Multi-Attach risk.
+#
+# Uses the `-unprivileged` image variant, which runs as UID 1000 (not root), so
+# the pod can enforce runAsNonRoot; fsGroup makes the hcloud-volumes PVC group-
+# writable for that user.
+apiVersion: apps/v1
+kind: StatefulSet
+metadata:
+  name: qdrant
+  namespace: qdrant
+  labels:
+    app: qdrant
+spec:
+  replicas: 1
+  serviceName: qdrant-headless
+  selector:
+    matchLabels:
+      app: qdrant
+  template:
+    metadata:
+      labels:
+        app: qdrant
+    spec:
+      nodeSelector:
+        node-role: stateful-single
+      securityContext:
+        runAsNonRoot: true
+        runAsUser: 1000
+        runAsGroup: 1000
+        fsGroup: 1000
+        seccompProfile:
+          type: RuntimeDefault
+      containers:
+        - name: qdrant
+          image: qdrant/qdrant:v1.18.1-unprivileged
+          securityContext:
+            allowPrivilegeEscalation: false
+            capabilities:
+              drop: ["ALL"]
+          env:
+            # Enable API-key auth on the server. Sourced from secret/qdrant via
+            # the ExternalSecret in this directory. The double-underscore form
+            # is Qdrant's env override for service.api_key.
+            - name: QDRANT__SERVICE__API_KEY
+              valueFrom:
+                secretKeyRef:
+                  name: qdrant
+                  key: api-key
+          ports:
+            - name: http
+              containerPort: 6333
+            - name: grpc
+              containerPort: 6334
+          # /livez and /readyz are unauthenticated health endpoints (Qdrant
+          # 1.8+), so they don't need the api-key header.
+          livenessProbe:
+            httpGet:
+              path: /livez
+              port: http
+            initialDelaySeconds: 10
+            periodSeconds: 15
+          readinessProbe:
+            httpGet:
+              path: /readyz
+              port: http
+            initialDelaySeconds: 5
+            periodSeconds: 10
+          resources:
+            requests:
+              cpu: "1"
+              memory: 2Gi
+            limits:
+              cpu: "1"
+              memory: 2Gi
+          volumeMounts:
+            - name: storage
+              mountPath: /qdrant/storage
+  volumeClaimTemplates:
+    - metadata:
+        name: storage
+      spec:
+        accessModes:
+          - ReadWriteOnce
+        # Node-local: qdrant here is a passthrough/bootstrap collection (hermes'
+        # real memory backend is Honcho), so its data is disposable — the
+        # qdrant-bootstrap CronJob re-seeds the collection. Off Hetzner block
+        # storage. Node-pinned + lost on node rebuild (re-seeded on recreate).
+        storageClassName: local-path
+        resources:
+          requests:
+            storage: 10Gi

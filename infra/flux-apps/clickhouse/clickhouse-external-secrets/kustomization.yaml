@@ -1,0 +1,9 @@
+---
+apiVersion: kustomize.config.k8s.io/v1beta1
+kind: Kustomization
+resources:
+  - external-secret.yaml
+  - external-secret-backup-s3.yaml
+  - external-secret-clickhouse-backup.yaml
+  - external-secret-stocks-s3.yaml
+  - external-secret-futures-s3.yaml

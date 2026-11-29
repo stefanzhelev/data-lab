@@ -1,0 +1,97 @@
+---
+# Bootstrap the pop_swing executor's append-only trade log — stocks__raw.executor_trade_events.
+#
+# The executor-ibkr service INSERTs one row per order lifecycle event (entry/exit ×
+# submitted/filled/…) and NEVER updates; event_id is deterministic so retries re-insert
+# the same row and the ReplacingMergeTree collapses the duplicate on merge. The dbt
+# layer only READS this as a source (clc_executor_trades → mrt_executor_trades), so —
+# like the minute_agg Kafka chain — this stateful, append-only table must be standing
+# raw DDL, NOT a dbt model (a dbt re-run would DROP/recreate it and lose the trade
+# history). Hence a minimal idempotent CREATE ... IF NOT EXISTS Job.
+#
+# Runs as the ClickHouse `admin` user; the object lands in stocks__raw where the
+# `stocks` user already holds SELECT+INSERT on stocks__raw.* (verified), so the
+# executor (CLICKHOUSE_USER=stocks) can write and the dbt models can read with no
+# extra grant. Reference copy of the DDL lives in the stocks repo at
+# redpanda/executor_ibkr/ddl/executor_trade_events.sql — keep the two in sync.
+apiVersion: batch/v1
+kind: Job
+metadata:
+  name: clickhouse-executor-log-bootstrap
+  namespace: clickhouse
+spec:
+  backoffLimit: 5
+  ttlSecondsAfterFinished: 600
+  template:
+    spec:
+      restartPolicy: OnFailure
+      containers:
+        - name: ddl
+          image: clickhouse/clickhouse-server:24.8
+          env:
+            - name: CH_USER
+              valueFrom:
+                secretKeyRef:
+                  name: clickhouse-credentials
+                  key: admin-username
+            - name: CH_PASSWORD
+              valueFrom:
+                secretKeyRef:
+                  name: clickhouse-credentials
+                  key: admin-password
+          command: ["/bin/bash", "-c"]
+          args:
+            - |
+              set -euo pipefail
+              clickhouse-client \
+                --host clickhouse-clickhouse.clickhouse.svc.cluster.local \
+                --port 9000 \
+                --user "${CH_USER}" \
+                --password "${CH_PASSWORD}" \
+                --multiquery <<'SQL'
+              -- One row per order lifecycle event. Insert-only; deterministic event_id
+              -- (strategy|ticker|trade_start_date|leg|event_type) → retry-idempotent via
+              -- ReplacingMergeTree(inserted_at). Fee rate is NOT exposed by the TWS API
+              -- market-data path, so there is no fee column — only the tick-236 locate
+              -- availability (shortable_code / shortable_shares) captured at entry.
+              CREATE TABLE IF NOT EXISTS stocks__raw.executor_trade_events
+              (
+                  event_id         String,
+                  event_ts         DateTime64(3, 'UTC'),
+                  strategy_name    LowCardinality(String),
+                  ticker           String,
+                  trade_start_date Date,
+                  leg              LowCardinality(String),
+                  event_type       LowCardinality(String),
+                  side             LowCardinality(String),
+                  order_type       LowCardinality(String),
+                  order_ref        String,
+                  ib_order_id      Int64,
+                  ib_perm_id       Int64,
+                  quantity         Int32,
+                  fill_qty         Nullable(Int32),
+                  fill_price       Nullable(Float64),
+                  exit_reason      LowCardinality(Nullable(String)),
+                  reason           LowCardinality(Nullable(String)),
+                  reason_note      Nullable(String),
+                  shortable_code   Nullable(Float64),
+                  shortable_shares Nullable(Float64),
+                  account          LowCardinality(String),
+                  inserted_at      DateTime DEFAULT now()
+              )
+              ENGINE = ReplacingMergeTree(inserted_at)
+              ORDER BY (event_id);
+
+              -- Migrations. The CREATE above is a no-op once the table exists, so any
+              -- column added later has to land through an explicit, idempotent ALTER —
+              -- otherwise a fresh cluster and a live one drift apart silently.
+              --
+              -- reason / reason_note: why a qualified signal did NOT become a position
+              -- (de_qualified, no_borrow, margin_floor, size_below_one_share,
+              -- no_entry_price, missed_cutoff, broker_rejected, loc_unfilled,
+              -- cancel_unconfirmed) plus the free-text detail. Feeds the "Reason not
+              -- opened" column on the Account Orders dashboard.
+              ALTER TABLE stocks__raw.executor_trade_events
+                  ADD COLUMN IF NOT EXISTS reason      LowCardinality(Nullable(String)) AFTER exit_reason,
+                  ADD COLUMN IF NOT EXISTS reason_note Nullable(String)                 AFTER reason;
+              SQL

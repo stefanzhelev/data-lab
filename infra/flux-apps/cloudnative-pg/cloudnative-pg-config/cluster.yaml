@@ -1,0 +1,63 @@
+---
+apiVersion: postgresql.cnpg.io/v1
+kind: Cluster
+metadata:
+  name: postgresql
+  namespace: cnpg
+spec:
+  instances: 3
+
+  imageName: ghcr.io/cloudnative-pg/postgresql:17
+
+  enableSuperuserAccess: true
+
+  # Superuser credentials managed by Vault via External Secrets
+  bootstrap:
+    initdb:
+      database: postgres
+      owner: postgres
+      secret:
+        name: postgresql-credentials
+
+  # HA: spread replicas across worker-ha nodes
+  affinity:
+    topologyKey: kubernetes.io/hostname
+    nodeSelector:
+      node-role: stateful-ha
+
+  storage:
+    size: 50Gi
+    # Node-local storage (off hcloud-volumes-encrypted). CNPG applies this only
+    # to newly-created instance PVCs, so existing instances keep their Hetzner
+    # volumes until re-provisioned one at a time (delete PVC+pod -> operator
+    # rebuilds the instance on local-path via pg_basebackup from the primary).
+    # local-path is node-pinned + lost on node rebuild, but CNPG's streaming
+    # replication across the 3 instances provides the redundancy. NB: no barman
+    # backup is configured, so never drop below 2 healthy instances mid-roll.
+    storageClass: local-path
+
+  resources:
+    requests:
+      memory: "512Mi"
+      cpu: "250m"
+    limits:
+      memory: "2Gi"
+      cpu: "2000m"
+
+  postgresql:
+    parameters:
+      max_connections: "200"
+      shared_buffers: "256MB"
+      effective_cache_size: "1GB"
+      maintenance_work_mem: "64MB"
+      checkpoint_completion_target: "0.9"
+      wal_buffers: "16MB"
+      default_statistics_target: "100"
+      random_page_cost: "1.1"
+      effective_io_concurrency: "200"
+      work_mem: "1310kB"
+      min_wal_size: "1GB"
+      max_wal_size: "4GB"
+
+  monitoring:
+    enablePodMonitor: false

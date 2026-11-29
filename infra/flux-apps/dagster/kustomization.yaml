@@ -1,0 +1,13 @@
+---
+# Local-organization Kustomization (NOT a Flux CR). Orders the subfolders the
+# way they must reconcile: vault-secrets seeds secret/dagster, database creates
+# the CNPG role+db from it, docker-registry mints the Harbor project + robots,
+# external-secrets renders the K8s Secrets, and config deploys the chart last.
+apiVersion: kustomize.config.k8s.io/v1beta1
+kind: Kustomization
+resources:
+  - dagster-vault-secrets
+  - dagster-database
+  - dagster-docker-registry
+  - dagster-external-secrets
+  - dagster-config

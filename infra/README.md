@@ -33,3 +33,25 @@ tofu init -backend-config=backend.hcl && tofu plan && tofu apply
 
 The state contains the minted tokens and is encrypted with that passphrase. Create it once with
 `security add-generic-password -a "$USER" -s tofu-data-lab -w "$(openssl rand -base64 32)"`; without it the state can't be read.
+
+## Flux (showcase, not applied from here)
+
+`flux-apps/` and `flux-clusters/dev/` are a copy of the data platform part of a self-hosted GitOps cluster
+(Talos on Hetzner, reconciled by Flux). They are here to read, not to apply: no cluster reconciles from this repo.
+The `path:` values are relative to the data-lab root (`./infra/flux-clusters/dev/...`, `./infra/flux-apps/...`), and
+names, accounts and buckets are generic placeholders (`example-org`, `example.com`, `example-<bucket>`).
+
+| Folder | What it shows |
+|---|---|
+| `flux-apps/<app>/` | the base for each app: HelmRelease or manifests, plus OpenTofu modules run by tofu-controller (`*-database`, `*-vault-secrets`, `*-authentik-app`, `*-docker-registry`) |
+| `flux-clusters/dev/apps/` | the cluster overlays, and `apps.yaml`: the Flux Kustomizations in sync waves, with `dependsOn` ordering |
+
+Apps: orchestration (airflow, dagster, data-workflows, temporal), transform and quality (dbt-docs, elementary, qod),
+BI and notebooks (evidence, lightdash, lightdash-stocks, marimohub), storage and lakehouse (clickhouse with backup and
+restore, cloudnative-pg, ducklake, polaris, dremio, nessie, minio, postgresql), streaming (redpanda), vectors (qdrant).
+
+Not copied: the platform apps these depend on (authentik, vault, external-secrets, traefik, harbor, forgejo,
+tofu-controller, grafana), so `dependsOn` entries naming them were removed from `apps.yaml`. The cluster's Terraform and
+`flux-clusters/common/` were not copied either, so `cluster-create.sh` and `cluster-destroy.sh` are for reading only.
+No secrets are in the copy: every credential is read from Vault through External Secrets at runtime, and
+`.gitignore` keeps generated state, kubeconfig and tfvars out.

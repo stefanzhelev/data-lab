@@ -1,0 +1,17 @@
+---
+apiVersion: infra.contrib.fluxcd.io/v1alpha2
+kind: Terraform
+metadata:
+  name: redpanda-topic
+  namespace: flux-system
+spec:
+  approvePlan: auto
+  interval: 10m
+  retryInterval: 1m
+  path: ./infra/flux-apps/redpanda/redpanda-topic/tofu
+  sourceRef:
+    kind: GitRepository
+    name: flux-system
+    namespace: flux-system
+  # No varsFrom: the broker is plaintext/no-SASL, so the kafka provider needs no
+  # credentials — only the in-cluster bootstrap address baked into main.tf.

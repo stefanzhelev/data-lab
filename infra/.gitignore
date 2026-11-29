@@ -1,0 +1,23 @@
+# Mirrors the secret-bearing patterns from the source repo (neo-fortune), so
+# nothing generated next to the copied Flux/OpenTofu code can be committed.
+
+# OpenTofu, at any depth (the root .gitignore only covers infra/ itself)
+**/.terraform/
+**/.terraform.lock.hcl
+**/terraform.tfstate
+**/terraform.tfstate.*
+**/terraform.tfvars
+**/*.auto.tfvars
+!/.terraform.lock.hcl
+!/terraform.tfvars.example
+
+# Talos / Kubernetes credentials and Vault unseal keys
+**/kubeconfig
+**/talosconfig
+**/.vault-init.json
+
+# WireGuard configs (each holds a private key)
+**/*.conf
+
+# Agent notes kept local in the source repo
+**/CLAUDE.md

@@ -1,0 +1,84 @@
+---
+# Bootstrap the IBKR borrow-fee table — stocks__raw.ibkr_borrow_rates.
+#
+# The stocks ibkr_borrow_rates Dagster asset INSERTs one row per (ticker, session)
+# capture: an EARLY snapshot (fired by a sensor as soon as an isolated pop is
+# registered) and a FINAL snapshot (the 15:30 ET schedule, before the executor's
+# 15:50 LOC freeze). ReplacingMergeTree
+# (fetch_ts) ORDER BY (session_date, ticker) collapses the two to the LATEST fetch
+# per (ticker, date) on merge, so a `FINAL` read gives the closest-to-close fee —
+# the one the overnight short actually pays. dbt only READS this (clc_borrow_rates
+# → joined onto clc_live_signals), so like executor_trade_events / minute_agg it
+# must be standing raw DDL, NOT a dbt model (a dbt re-run would DROP the history).
+#
+# Runs as ClickHouse `admin`; lands in stocks__raw where the `stocks` user already
+# holds SELECT+INSERT, so the asset (DBT_CLICKHOUSE_USER=stocks) writes and the dbt
+# models read with no extra grant. Reference DDL copy lives in the stocks repo at
+# dagster_project/borrow/ddl/ibkr_borrow_rates.sql — keep the two in sync.
+apiVersion: batch/v1
+kind: Job
+metadata:
+  name: clickhouse-borrow-rates-bootstrap
+  namespace: clickhouse
+spec:
+  backoffLimit: 5
+  ttlSecondsAfterFinished: 600
+  template:
+    spec:
+      restartPolicy: OnFailure
+      containers:
+        - name: ddl
+          image: clickhouse/clickhouse-server:24.8
+          env:
+            - name: CH_USER
+              valueFrom:
+                secretKeyRef:
+                  name: clickhouse-credentials
+                  key: admin-username
+            - name: CH_PASSWORD
+              valueFrom:
+                secretKeyRef:
+                  name: clickhouse-credentials
+                  key: admin-password
+          command: ["/bin/bash", "-c"]
+          args:
+            - |
+              set -euo pipefail
+              clickhouse-client \
+                --host clickhouse-clickhouse.clickhouse.svc.cluster.local \
+                --port 9000 \
+                --user "${CH_USER}" \
+                --password "${CH_PASSWORD}" \
+                --multiquery <<'SQL'
+              -- Per-(ticker, session) borrow snapshot. Insert-only; multiple captures
+              -- per day (early sensor + close schedule) with increasing fetch_ts →
+              -- ReplacingMergeTree(fetch_ts) keeps the latest (close-time) row per
+              -- (session_date, ticker). fee_rate/rebate_rate are annualized percents;
+              -- shortable_shares is the indicative locatable count; source = tws|ftp.
+              -- initial_margin_per_share = IBKR initial-margin requirement per share to
+              -- SHORT the name (what-if / dry-run order); sizing derives the max weight
+              -- as ~ last_price / initial_margin_per_share. Nullable (tws-only; null
+              -- until the order-preset TIF block is lifted, and always null for ftp).
+              CREATE TABLE IF NOT EXISTS stocks__raw.ibkr_borrow_rates
+              (
+                  session_date             Date,
+                  ticker                   String,
+                  fee_rate                 Nullable(Float64),
+                  rebate_rate              Nullable(Float64),
+                  shortable_shares         Nullable(Int64),
+                  shortable_text           Nullable(String),
+                  last_price               Nullable(Float64),
+                  initial_margin_per_share Nullable(Float64),
+                  conid                    Nullable(Int64),
+                  source                   LowCardinality(String),
+                  fetch_ts                 DateTime64(6, 'UTC')
+              )
+              ENGINE = ReplacingMergeTree(fetch_ts)
+              ORDER BY (session_date, ticker);
+
+              -- Idempotent add for the already-bootstrapped table (CREATE IF NOT
+              -- EXISTS above won't alter an existing table).
+              ALTER TABLE stocks__raw.ibkr_borrow_rates
+                  ADD COLUMN IF NOT EXISTS initial_margin_per_share Nullable(Float64)
+                  AFTER last_price;
+              SQL

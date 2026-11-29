@@ -1,0 +1,81 @@
+---
+apiVersion: helm.toolkit.fluxcd.io/v2
+kind: HelmRelease
+metadata:
+  name: dremio
+  namespace: flux-system
+spec:
+  interval: 30m
+  chart:
+    spec:
+      chart: charts/dremio_v2
+      sourceRef:
+        kind: GitRepository
+        name: dremio-cloud-tools
+        namespace: flux-system
+      interval: 12h
+  releaseName: dremio
+  targetNamespace: dremio
+  timeout: 15m  # Dremio is a heavy Java app that needs time to start
+  install:
+    remediation:
+      retries: 3
+  upgrade:
+    remediation:
+      retries: 3
+  valuesFrom:
+    - kind: Secret
+      name: dremio-s3-credentials
+      valuesKey: access-key
+      targetPath: distStorage.aws.credentials.accessKey
+    - kind: Secret
+      name: dremio-s3-credentials
+      valuesKey: secret-key
+      targetPath: distStorage.aws.credentials.secret
+  values:
+    # Use OSS image
+    image: dremio/dremio-oss
+    imageTag: "25.1.1"
+
+    # Service configuration
+    service:
+      type: ClusterIP
+
+    # Distributed storage configuration - S3
+    distStorage:
+      type: "aws"
+      aws:
+        bucketName: "dremio"
+        path: "/"
+        authentication: "accessKeySecret"
+
+    # Coordinator configuration (base - will be overridden for local)
+    coordinator:
+      cpu: 4
+      memory: 8192
+      count: 0
+      volumeSize: "50Gi"
+      web:
+        port: 9047
+      client:
+        port: 31010
+      flight:
+        port: 32010
+
+    # Executor configuration (base - will be overridden for local)
+    executor:
+      cpu: 4
+      memory: 8192
+      count: 1
+      volumeSize: "50Gi"
+      cloudCache:
+        enabled: true
+
+    # ZooKeeper configuration with modern image
+    zookeeper:
+      image: zookeeper
+      imageTag: "3.8.4"
+      cpu: 0.5
+      memory: 1024
+      count: 1
+      volumeSize: "10Gi"

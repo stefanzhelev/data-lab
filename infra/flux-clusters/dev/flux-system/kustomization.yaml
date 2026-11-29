@@ -1,0 +1,18 @@
+---
+apiVersion: kustomize.config.k8s.io/v1beta1
+kind: Kustomization
+resources:
+  - gotk-components.yaml
+  - gotk-sync.yaml
+patches:
+  # Default --concurrent=4 is too low for ~100 wait:true Kustomizations with
+  # 10-15m health-check timeouts: after every merge a few slow ones occupy all
+  # workers and the dependency chain (cnpg → authentik/harbor → apps) queues
+  # for 20-30 min. Kept as a patch so `flux bootstrap` upgrades don't drop it.
+  - patch: |
+      - op: add
+        path: /spec/template/spec/containers/0/args/-
+        value: --concurrent=10
+    target:
+      kind: Deployment
+      name: kustomize-controller

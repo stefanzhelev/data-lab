@@ -1,0 +1,74 @@
+---
+apiVersion: batch/v1
+kind: Job
+metadata:
+  name: postgresql-nessie-db-init
+  namespace: postgresql
+spec:
+  ttlSecondsAfterFinished: 300
+  backoffLimit: 1000
+  template:
+    spec:
+      restartPolicy: OnFailure
+      containers:
+        - name: init
+          image: postgres:16-alpine
+          env:
+            - name: PGPASSWORD
+              valueFrom:
+                secretKeyRef:
+                  name: postgresql-superuser-secret
+                  key: password
+          command:
+            - /bin/sh
+            - -c
+            - |
+              echo "Waiting for PostgreSQL to be ready..."
+              until pg_isready -h postgresql-rw.postgresql.svc -p 5432 -U postgres; do
+                echo "PostgreSQL not ready. Retrying in 5 seconds..."
+                sleep 5
+              done
+
+              echo "Getting nessie credentials..."
+              NESSIE_USER=$(cat /secrets/nessie-username)
+              NESSIE_PASSWORD=$(cat /secrets/nessie-password)
+
+              echo "Creating nessie user if it doesn't exist..."
+              psql -h postgresql-rw.postgresql.svc -p 5432 -U postgres -d postgres <<EOF
+              DO \$\$
+              BEGIN
+                IF NOT EXISTS (SELECT FROM pg_catalog.pg_roles WHERE rolname = '${NESSIE_USER}') THEN
+                  CREATE ROLE ${NESSIE_USER} WITH LOGIN PASSWORD '${NESSIE_PASSWORD}';
+                ELSE
+                  ALTER ROLE ${NESSIE_USER} WITH PASSWORD '${NESSIE_PASSWORD}';
+                END IF;
+              END
+              \$\$;
+              EOF
+
+              echo "Creating nessie database if it doesn't exist..."
+              psql -h postgresql-rw.postgresql.svc -p 5432 -U postgres -d postgres <<EOF
+              SELECT 'CREATE DATABASE nessie OWNER ${NESSIE_USER}'
+              WHERE NOT EXISTS (SELECT FROM pg_database WHERE datname = 'nessie')\gexec
+              GRANT ALL PRIVILEGES ON DATABASE nessie TO ${NESSIE_USER};
+              EOF
+
+              echo "Verifying nessie database is accessible..."
+              until PGPASSWORD=$NESSIE_PASSWORD psql -h postgresql-rw.postgresql.svc -p 5432 -U $NESSIE_USER -d nessie -c "SELECT 1;" > /dev/null 2>&1; do
+                echo "Nessie database not accessible yet. Retrying in 5 seconds..."
+                sleep 5
+              done
+              echo "Nessie database is ready!"
+          volumeMounts:
+            - name: nessie-credentials
+              mountPath: /secrets
+              readOnly: true
+      volumes:
+        - name: nessie-credentials
+          secret:
+            secretName: postgresql-nessie-secret
+            items:
+              - key: username
+                path: nessie-username
+              - key: password
+                path: nessie-password

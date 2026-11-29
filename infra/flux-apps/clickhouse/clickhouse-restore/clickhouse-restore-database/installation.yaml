@@ -1,0 +1,128 @@
+---
+# Always-on ClickHouse standby that the clickhouse-code weekly job restores the
+# finishing backup chain into (full + its latest increment) and row-count-
+# validates against live prod every Sunday — the only step that actually
+# exercises the increment restore path. Reachable at
+# clickhouse-restore.internal.example.com for manual inspection.
+#
+# Managed by the same Altinity operator as the main instance (no new operator).
+# Named `restore`, so the operator's serviceTemplate generateName yields the
+# Service `clickhouse-restore` → host clickhouse-restore.clickhouse.svc.
+#
+# Storage is local-path (node-local disk), NOT a Hetzner block volume: the data
+# is fully expendable — it's re-restored from S3 weekly — so paying for durable
+# block storage would be wasteful, and this advances the off-Hetzner goal.
+apiVersion: clickhouse.altinity.com/v1
+kind: ClickHouseInstallation
+metadata:
+  name: restore
+  namespace: clickhouse
+spec:
+  defaults:
+    templates:
+      dataVolumeClaimTemplate: data-vct
+      podTemplate: clickhouse-pod
+      serviceTemplate: chi-service
+  configuration:
+    files:
+      # Same s3_plain s3_backup disk as the main instance — backups written by
+      # prod are read straight from the shared Hetzner OS bucket for RESTORE.
+      # Endpoint/region/credentials come from the clickhouse-restore-backup-s3
+      # Secret (envFrom on the podTemplate below), rendered by
+      # clickhouse-restore-external-secrets/external-secret-backup-s3.yaml.
+      config.d/backup.xml: |
+        <clickhouse>
+          <storage_configuration>
+            <disks>
+              <s3_backup>
+                <type>s3_plain</type>
+                <endpoint from_env="S3_BACKUP_ENDPOINT"></endpoint>
+                <access_key_id from_env="S3_BACKUP_ACCESS_KEY_ID"></access_key_id>
+                <secret_access_key from_env="S3_BACKUP_SECRET_ACCESS_KEY"></secret_access_key>
+                <region from_env="S3_BACKUP_REGION"></region>
+              </s3_backup>
+            </disks>
+          </storage_configuration>
+          <backups>
+            <allowed_disk>s3_backup</allowed_disk>
+          </backups>
+        </clickhouse>
+    profiles:
+      # Required so RESTORE can recreate JSON-column tables (e.g.
+      # prod__raw.bet365__lineups) — matches the main instance.
+      default/allow_experimental_json_type: "1"
+    users:
+      # Reuses the same admin credential as prod (rendered into
+      # clickhouse-restore-credentials), so the clickhouse-code backup jobs
+      # authenticate to both hosts with one secret.
+      admin/k8s_secret_password: clickhouse/clickhouse-restore-credentials/admin-password
+      admin/networks/ip:
+        - "0.0.0.0/0"
+      admin/profile: default
+      admin/quota: default
+      admin/access_management: "1"
+    clusters:
+      - name: "default"
+        layout:
+          shardsCount: 1
+          replicasCount: 1
+  templates:
+    volumeClaimTemplates:
+      - name: data-vct
+        spec:
+          # local-path (node-local), not the Hetzner CSI default — expendable
+          # weekly-restored data.
+          storageClassName: local-path
+          accessModes:
+            - ReadWriteOnce
+          resources:
+            requests:
+              storage: 100Gi
+    podTemplates:
+      - name: clickhouse-pod
+        spec:
+          # Co-located with the main instance on the 32 GiB cx53 box
+          # (node-role stateful-single). NOTE: this puts a second ClickHouse on
+          # that node — watch memory/disk headroom, especially once the main
+          # instance also moves to local-path (then both datasets sit on the
+          # node's local disk).
+          nodeSelector:
+            node-role: stateful-single
+          securityContext:
+            runAsNonRoot: true
+            runAsUser: 101
+            runAsGroup: 101
+            fsGroup: 101
+            # Skip the recursive chown on restart when the volume root already
+            # has the right owner (see the main instance for the ~9-min stall
+            # this avoids on large volumes).
+            fsGroupChangePolicy: OnRootMismatch
+            seccompProfile:
+              type: RuntimeDefault
+          containers:
+            - name: clickhouse
+              image: clickhouse/clickhouse-server:24.8
+              securityContext:
+                allowPrivilegeEscalation: false
+                capabilities:
+                  drop:
+                    - ALL
+              envFrom:
+                - secretRef:
+                    name: clickhouse-restore-backup-s3
+              resources:
+                requests:
+                  cpu: 250m
+                  memory: 1Gi
+                limits:
+                  memory: 8Gi
+    serviceTemplates:
+      - name: chi-service
+        generateName: "clickhouse-{chi}"
+        spec:
+          type: ClusterIP
+          ports:
+            - name: http
+              port: 8123
+            - name: tcp
+              port: 9000

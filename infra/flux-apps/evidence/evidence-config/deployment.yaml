@@ -1,0 +1,91 @@
+---
+# Single-replica nginx serving the static evidence.dev build. Data is baked
+# into the image at build time by .forgejo/workflows/evidence-build.yml
+# (`evidence sources` + `evidence build` against dev__mart, then COPY build/
+# into nginx). The pod itself never opens a ClickHouse connection — to
+# refresh the dashboards, push a commit to the dev branch under
+# evidence/ and the workflow rebuilds + tags a new image.
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: evidence
+  namespace: evidence
+  labels:
+    app.kubernetes.io/name: evidence
+spec:
+  replicas: 1
+  strategy:
+    type: RollingUpdate
+    rollingUpdate:
+      maxSurge: 1
+      maxUnavailable: 0
+  selector:
+    matchLabels:
+      app.kubernetes.io/name: evidence
+  template:
+    metadata:
+      labels:
+        app.kubernetes.io/name: evidence
+    spec:
+      # See flux-clusters/dev/cluster.yaml for the pool name vs. role
+      # inversion. stateful-single = the cx43 (16 GiB) host. Mirrors the
+      # placement the dashboards app used.
+      nodeSelector:
+        node-role: stateless-single
+      imagePullSecrets:
+        - name: docker-registry
+      securityContext:
+        runAsNonRoot: true
+        runAsUser: 101          # nginx user in nginxinc/nginx-unprivileged
+        runAsGroup: 101
+        fsGroup: 101
+        seccompProfile:
+          type: RuntimeDefault
+      containers:
+        - name: evidence
+          image: harbor.internal.example.com/evidence/evidence:latest
+          imagePullPolicy: Always
+          ports:
+            - containerPort: 8080
+              name: http
+          resources:
+            requests:
+              cpu: 50m
+              memory: 64Mi
+            limits:
+              cpu: 500m
+              memory: 256Mi
+          readinessProbe:
+            httpGet:
+              path: /
+              port: http
+            initialDelaySeconds: 3
+            periodSeconds: 10
+          livenessProbe:
+            httpGet:
+              path: /
+              port: http
+            initialDelaySeconds: 10
+            periodSeconds: 30
+          securityContext:
+            allowPrivilegeEscalation: false
+            readOnlyRootFilesystem: true
+            capabilities:
+              drop:
+                - ALL
+          # nginx-unprivileged needs writable temp dirs even with a
+          # read-only rootfs.
+          volumeMounts:
+            - name: tmp
+              mountPath: /tmp
+            - name: nginx-cache
+              mountPath: /var/cache/nginx
+            - name: nginx-run
+              mountPath: /var/run
+      volumes:
+        - name: tmp
+          emptyDir: {}
+        - name: nginx-cache
+          emptyDir: {}
+        - name: nginx-run
+          emptyDir: {}

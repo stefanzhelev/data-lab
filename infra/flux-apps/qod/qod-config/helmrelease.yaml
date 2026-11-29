@@ -1,0 +1,137 @@
+---
+# Quack on Demand (QOD) — SQL gateway for DuckDB/DuckLake: auth, RBAC, pooling
+# and routing in front of DuckDB node pods. The chart deploys only the manager;
+# the manager itself creates/deletes the Quack node pods (one set per pool) in
+# the `qod` namespace through the K8s API (chart-made Role, never ClusterRole).
+#
+# - Control plane: `qod` db / `main` schema on cnpg18 (qod-database).
+# - Default storage for QOD-created databases: s3://example-qod/ (bucket
+#   created manually). The `fortune` / `lake` database serving the existing
+#   DuckLake is provisioned at boot from qod-provision (see that file).
+# - Admin UI SSO: Authentik OIDC (qod-authentik-app). Rights come from
+#   qodstate_user rows, so the SSO user is seeded as a superuser here.
+# - Break-glass: `admin` with secret/qod admin-password.
+#
+# Pin the node image's DuckDB to the rest of the lake's clients (2.0.0 for
+# 0.13.1): QOD migrates an older DuckLake catalog one-way on attach.
+apiVersion: helm.toolkit.fluxcd.io/v2
+kind: HelmRelease
+metadata:
+  name: qod
+  namespace: flux-system
+spec:
+  interval: 30m
+  chart:
+    spec:
+      chart: quack-on-demand
+      version: '0.13.1'
+      sourceRef:
+        kind: HelmRepository
+        name: qod
+        namespace: flux-system
+      interval: 12h
+  releaseName: qod
+  targetNamespace: qod
+  install:
+    remediation:
+      retries: 3
+  upgrade:
+    cleanupOnFail: true
+    remediation:
+      retries: 3
+  # Reloader restarts the manager when the boot-provisioning spec changes (the
+  # hook only runs at boot). The chart offers no Deployment annotations.
+  postRenderers:
+    - kustomize:
+        patches:
+          - target:
+              kind: Deployment
+              name: quack-on-demand
+            patch: |
+              - op: add
+                path: /metadata/annotations
+                value:
+                  secret.reloader.stakater.com/reload: qod-provision
+  values:
+    # NOT `qod`: Kubernetes injects service-link env vars named after each
+    # Service (<NAME>_PORT, ...), and a Service `qod-quack` yields
+    # QOD_QUACK_PORT=tcp://..., which QOD reads as its own quack-native.port
+    # and crashes on. Any `qod*` Service name collides with QOD's QOD_* config.
+    fullnameOverride: quack-on-demand
+
+    postgres:
+      host: cnpg18-rw.cnpg.svc.cluster.local
+      port: 5432
+      user: qod
+      dbName: qod
+      schema: main
+      existingSecret: qod-postgres
+      existingSecretKey: pgPassword
+
+    # Default data path for databases QOD creates itself; new ones land at
+    # siblings of it (s3://example-qod/<tenant>_<db>). A bucket root is
+    # refused as a default, hence the `default` folder.
+    storage:
+      dataPath: s3://example-qod/default
+
+    # Hetzner Object Storage (fsn1). Same endpoint as secret/hcloud-object-storage.
+    s3:
+      endpoint: https://fsn1.your-objectstorage.com
+      region: fsn1
+      urlStyle: path
+      useSsl: true
+      accessKey: ""
+      secretKey: ""
+      existingSecret: qod-s3
+      existingSecretAccessKeyKey: s3AccessKey
+      existingSecretSecretKeyKey: s3SecretKey
+
+    # Seeded as superusers on first boot only, all with the same password.
+    # platform-admin = the Authentik username SSO logins bind to.
+    admin:
+      username: "admin,platform-admin"
+      existingSecret: qod-admin
+      existingSecretKey: adminPassword
+
+    auth:
+      management:
+        identitySource: oidc
+        publicBaseUrl: https://qod.internal.example.com
+        oidc:
+          issuerUrl: https://auth.example.com/application/o/qod/
+          clientId: qod
+          scopes: "openid email profile"
+          existingSecret: qod-oidc
+          existingSecretKey: mgmtOidcClientSecret
+
+    # Native Quack front door (DuckDB clients). Plain HTTP in-cluster; Traefik
+    # terminates TLS at qod-quack.internal.example.com (ingress.yaml).
+    quack:
+      enabled: true
+      tls:
+        enabled: false
+
+    resources:
+      requests:
+        cpu: 250m
+        memory: 1Gi
+      limits:
+        memory: 3Gi
+
+    # Boot provisioning spec, mounted as a file inside a writable dir: the
+    # hook writes its outcome file beside the spec.
+    env:
+      QOD_SERVE_PROVISION: /var/lib/qod-provision/spec.json
+    extraVolumes:
+      - name: provision-dir
+        emptyDir: {}
+      - name: provision-spec
+        secret:
+          secretName: qod-provision
+    extraVolumeMounts:
+      - name: provision-dir
+        mountPath: /var/lib/qod-provision
+      - name: provision-spec
+        mountPath: /var/lib/qod-provision/spec.json
+        subPath: spec.json
+        readOnly: true

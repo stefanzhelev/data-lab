@@ -1,0 +1,100 @@
+---
+apiVersion: postgresql.cnpg.io/v1
+kind: Cluster
+metadata:
+  name: postgresql
+  namespace: postgresql
+  labels:
+    environment: development
+spec:
+  instances: 1
+
+  imageName: ghcr.io/cloudnative-pg/postgresql:18
+
+  enableSuperuserAccess: true
+
+  # Superuser credentials managed by Vault via External Secrets
+  # Password auto-syncs via cnpg.io/reload label on the secret
+  superuserSecret:
+    name: postgresql-superuser-secret
+
+  # Managed roles - passwords auto-sync from referenced secrets
+  managed:
+    roles:
+      - name: airflow
+        ensure: present
+        login: true
+        createdb: false
+        createrole: false
+        inherit: true
+        passwordSecret:
+          name: postgresql-airflow-secret
+      - name: data-workflows-svc
+        ensure: present
+        login: true
+        createdb: false
+        createrole: false
+        inherit: true
+        passwordSecret:
+          name: postgresql-data-workflows-svc-secret
+
+  bootstrap:
+    initdb:
+      database: postgres
+      owner: postgres
+      secret:
+        name: postgresql-superuser-secret
+      postInitSQL:
+        - CREATE SCHEMA IF NOT EXISTS raw;
+        - CREATE SCHEMA IF NOT EXISTS raw2;
+        - CREATE SCHEMA IF NOT EXISTS raw3;
+        - CREATE SCHEMA IF NOT EXISTS sources;
+      # Users are created by managed.roles section above - do NOT create them here
+      # as it causes conflicts and fails the entire bootstrap SQL block
+      postInitApplicationSQL:
+        - CREATE DATABASE airflow;
+        - GRANT ALL PRIVILEGES ON DATABASE airflow TO airflow;
+        - GRANT CREATE ON SCHEMA public TO airflow;
+        - GRANT ALL PRIVILEGES ON SCHEMA raw TO "data-workflows-svc";
+        - GRANT ALL PRIVILEGES ON SCHEMA raw2 TO "data-workflows-svc";
+        - GRANT ALL PRIVILEGES ON SCHEMA raw3 TO "data-workflows-svc";
+        - GRANT ALL PRIVILEGES ON SCHEMA sources TO "data-workflows-svc";
+        - GRANT ALL PRIVILEGES ON ALL TABLES IN SCHEMA raw TO "data-workflows-svc";
+        - GRANT ALL PRIVILEGES ON ALL TABLES IN SCHEMA raw2 TO "data-workflows-svc";
+        - GRANT ALL PRIVILEGES ON ALL TABLES IN SCHEMA raw3 TO "data-workflows-svc";
+        - GRANT ALL PRIVILEGES ON ALL TABLES IN SCHEMA sources TO "data-workflows-svc";
+        - ALTER DEFAULT PRIVILEGES IN SCHEMA raw GRANT ALL PRIVILEGES ON TABLES TO "data-workflows-svc";
+        - ALTER DEFAULT PRIVILEGES IN SCHEMA raw2 GRANT ALL PRIVILEGES ON TABLES TO "data-workflows-svc";
+        - ALTER DEFAULT PRIVILEGES IN SCHEMA raw3 GRANT ALL PRIVILEGES ON TABLES TO "data-workflows-svc";
+        - ALTER DEFAULT PRIVILEGES IN SCHEMA sources GRANT ALL PRIVILEGES ON TABLES TO "data-workflows-svc";
+
+  storage:
+    size: 20Gi
+    storageClass: standard
+
+  resources:
+    requests:
+      memory: "256Mi"
+      cpu: "250m"
+    limits:
+      memory: "1Gi"
+      cpu: "1000m"
+
+  postgresql:
+    parameters:
+      max_connections: "200"
+      shared_buffers: "256MB"
+      effective_cache_size: "1GB"
+      maintenance_work_mem: "64MB"
+      checkpoint_completion_target: "0.9"
+      wal_buffers: "16MB"
+      default_statistics_target: "100"
+      random_page_cost: "1.1"
+      effective_io_concurrency: "200"
+      work_mem: "1310kB"
+      min_wal_size: "1GB"
+      max_wal_size: "4GB"
+
+  # Monitoring configuration
+  monitoring:
+    enablePodMonitor: false

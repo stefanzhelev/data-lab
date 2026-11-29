@@ -1,0 +1,40 @@
+---
+# Public ingress for the stocks Lightdash UI. Served on the `websecure`
+# entrypoint (exposed on the public Hetzner LB — NO VPN required), unlike the
+# internal `lightdash` instance which lives on internalsecure. TLS issued by
+# cert-manager via DNS-01 (letsencrypt-prod).
+#
+# Access control is Lightdash's own auth: the Authentik OIDC "Sign in with
+# OpenID Connect" button (AUTH_OIDC_* in helmrelease.yaml) plus the local
+# bootstrap-admin email/password login — exactly like the internal `lightdash`
+# instance. There is no forward-auth outpost in front (it broke the local-admin
+# login and the OIDC callback handshake); the app's login page is reachable
+# publicly but every action still requires authentication.
+#
+# Service name = chart releaseName (`lightdash`) in targetNamespace
+# (`lightdash-stocks`); the API listens on 8080.
+apiVersion: networking.k8s.io/v1
+kind: Ingress
+metadata:
+  name: lightdash-stocks
+  namespace: lightdash-stocks
+  annotations:
+    cert-manager.io/cluster-issuer: letsencrypt-prod
+    traefik.ingress.kubernetes.io/router.entrypoints: websecure
+spec:
+  ingressClassName: traefik
+  tls:
+    - secretName: lightdash-stocks-tls
+      hosts:
+        - lightdash.stocks.example.com
+  rules:
+    - host: lightdash.stocks.example.com
+      http:
+        paths:
+          - path: /
+            pathType: Prefix
+            backend:
+              service:
+                name: lightdash-stocks
+                port:
+                  number: 8080

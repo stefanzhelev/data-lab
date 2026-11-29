@@ -1,0 +1,116 @@
+---
+# Blue/green target for the PG17 -> PG18 + VectorChord migration.
+#
+# This is a NEW, parallel cluster (distinct service name cnpg18-rw.cnpg) built
+# beside the live PG17 cluster (postgresql-rw.cnpg), which is left completely
+# untouched. Data is seeded once via CNPG's offline monolith IMPORT
+# (managed pg_dump/pg_restore) from the live cluster, bringing all databases
+# and roles (with their password hashes, so consumer DSNs stay valid). The
+# live cluster remains the instant rollback until consumers are cut over and
+# the new cluster has soaked.
+#
+# PREREQUISITES (must be true before this reconciles, or init will hang):
+#   1. ImageVolume feature gate ON (terraform/hcloud/main.tf) — the vchord
+#      image volume below will not mount otherwise.
+#   2. CNPG operator >= 1.29 (chart 0.28.x) — spec.postgresql.extensions.
+apiVersion: postgresql.cnpg.io/v1
+kind: Cluster
+metadata:
+  name: cnpg18
+  namespace: cnpg
+  labels:
+    environment: production
+    migration: pg17-to-pg18-blue-green
+spec:
+  instances: 3
+
+  # -system flavor (not the minimal default): VectorChord's vchord-scratch
+  # image volume targets the standard Debian layout the extension paths below
+  # reference (/usr/lib/postgresql/18/lib, /usr/share/postgresql/18).
+  imageName: ghcr.io/cloudnative-pg/postgresql:18-system-bookworm
+
+  enableSuperuserAccess: true
+  # Share the same superuser secret as the source so the `postgres` password is
+  # identical on both clusters (monolith import skips the postgres role).
+  superuserSecret:
+    name: postgresql-credentials
+
+  # One-shot offline logical import from the live PG17 cluster. type: monolith
+  # imports ALL databases and ALL roles (excluding postgres/streaming_replica/
+  # cnpg_pooler_pgbouncer; SUPERUSER is stripped from imported roles — none of
+  # the app roles are superusers, so this is fine). For a clean final cutover,
+  # source writes should be frozen and this cluster re-created so the snapshot
+  # is current (see the migration runbook).
+  bootstrap:
+    initdb:
+      import:
+        type: monolith
+        databases:
+          - "*"
+        roles:
+          - "*"
+        source:
+          externalCluster: cnpg17-source
+
+  externalClusters:
+    - name: cnpg17-source
+      connectionParameters:
+        host: postgresql-rw.cnpg.svc.cluster.local
+        user: postgres
+        dbname: postgres
+        sslmode: require
+      password:
+        name: postgresql-credentials
+        key: password
+
+  # HA: spread replicas across the stateful-ha worker pool (same as source).
+  affinity:
+    topologyKey: kubernetes.io/hostname
+    nodeSelector:
+      node-role: stateful-ha
+
+  storage:
+    # Right-sized to 20Gi (actual utilisation), down from the source's 50Gi.
+    size: 20Gi
+    # Node-local; HA redundancy comes from CNPG streaming replication across the
+    # 3 instances. No barman backup configured (matches source) — never drop
+    # below 2 healthy instances mid-roll; logical dumps are the safety net.
+    storageClass: local-path
+
+  resources:
+    requests:
+      memory: "512Mi"
+      cpu: "250m"
+    limits:
+      memory: "2Gi"
+      cpu: "2000m"
+
+  postgresql:
+    # Load vchord at startup (required before CREATE EXTENSION vchord).
+    shared_preload_libraries:
+      - vchord
+    # Declarative image-volume extension (CNPG >= 1.29 + ImageVolume gate).
+    extensions:
+      - name: vchord
+        image:
+          reference: ghcr.io/tensorchord/vchord-scratch:pg18-v1.1.1
+        dynamic_library_path:
+          - /usr/lib/postgresql/18/lib/
+        extension_control_path:
+          - /usr/share/postgresql/18/
+    parameters:
+      max_connections: "200"
+      shared_buffers: "256MB"
+      effective_cache_size: "1GB"
+      maintenance_work_mem: "64MB"
+      checkpoint_completion_target: "0.9"
+      wal_buffers: "16MB"
+      default_statistics_target: "100"
+      random_page_cost: "1.1"
+      effective_io_concurrency: "200"
+      work_mem: "1310kB"
+      min_wal_size: "1GB"
+      max_wal_size: "4GB"
+
+  monitoring:
+    enablePodMonitor: false

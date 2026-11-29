@@ -1,0 +1,26 @@
+apiVersion: infra.contrib.fluxcd.io/v1alpha2
+kind: Terraform
+metadata:
+  name: dremio-terraform
+  namespace: flux-system
+spec:
+  approvePlan: auto
+  interval: 10m
+  retryInterval: 1m
+  path: ./infra/flux-apps/dremio/dremio-terraform/tofu
+  sourceRef:
+    kind: GitRepository
+    name: flux-system
+    namespace: flux-system
+  varsFrom:
+    - kind: Secret
+      name: dremio-terraform-credentials
+  vars:
+    - name: dremio_url
+      value: "http://dremio-client:9047"
+    - name: nessie_endpoint
+      value: "http://nessie:19120/api/v2"
+    - name: s3_source_endpoint
+      value: "https://s3.steelhome.internal:10447"
+    - name: s3_source_bucket
+      value: "epicmt-dev-nautilus-datalakehouse"

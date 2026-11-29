@@ -1,0 +1,56 @@
+---
+apiVersion: batch/v1
+kind: Job
+metadata:
+  name: postgresql-airflow-db-init
+  namespace: postgresql
+spec:
+  ttlSecondsAfterFinished: 300
+  backoffLimit: 1000
+  template:
+    spec:
+      restartPolicy: OnFailure
+      containers:
+        - name: init
+          image: postgres:16-alpine
+          env:
+            - name: PGPASSWORD
+              valueFrom:
+                secretKeyRef:
+                  name: postgresql-superuser-secret
+                  key: password
+          command:
+            - /bin/sh
+            - -c
+            - |
+              echo "Waiting for PostgreSQL to be ready..."
+              until pg_isready -h postgresql-rw.postgresql.svc -p 5432 -U postgres; do
+                echo "PostgreSQL not ready. Retrying in 5 seconds..."
+                sleep 5
+              done
+
+              echo "Creating airflow database if it doesn't exist..."
+              psql -h postgresql-rw.postgresql.svc -p 5432 -U postgres -d postgres <<EOF
+              SELECT 'CREATE DATABASE airflow OWNER airflow'
+              WHERE NOT EXISTS (SELECT FROM pg_database WHERE datname = 'airflow')\gexec
+              GRANT ALL PRIVILEGES ON DATABASE airflow TO airflow;
+              EOF
+
+              echo "Verifying airflow database is accessible..."
+              PGPASSWORD_AIRFLOW=$(cat /secrets/airflow-password)
+              until PGPASSWORD=$PGPASSWORD_AIRFLOW psql -h postgresql-rw.postgresql.svc -p 5432 -U airflow -d airflow -c "SELECT 1;" > /dev/null 2>&1; do
+                echo "Airflow database not accessible yet. Retrying in 5 seconds..."
+                sleep 5
+              done
+              echo "Airflow database is ready!"
+          volumeMounts:
+            - name: airflow-password
+              mountPath: /secrets
+              readOnly: true
+      volumes:
+        - name: airflow-password
+          secret:
+            secretName: postgresql-airflow-secret
+            items:
+              - key: password
+                path: airflow-password

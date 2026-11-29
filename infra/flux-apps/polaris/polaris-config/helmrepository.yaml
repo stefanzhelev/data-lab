@@ -1,0 +1,10 @@
+---
+# Apache Polaris (graduated, so no longer under /incubator/).
+apiVersion: source.toolkit.fluxcd.io/v1
+kind: HelmRepository
+metadata:
+  name: polaris
+  namespace: flux-system
+spec:
+  interval: 1h
+  url: https://downloads.apache.org/polaris/helm-chart

@@ -1,0 +1,81 @@
+---
+apiVersion: batch/v1
+kind: Job
+metadata:
+  name: postgresql-privileges-init
+  namespace: postgresql
+spec:
+  ttlSecondsAfterFinished: 300
+  backoffLimit: 1000
+  template:
+    spec:
+      restartPolicy: OnFailure
+      containers:
+        - name: init
+          image: postgres:18-alpine
+          env:
+            - name: PGPASSWORD
+              valueFrom:
+                secretKeyRef:
+                  name: postgresql-superuser-secret
+                  key: password
+          command:
+            - /bin/sh
+            - -c
+            - |
+              echo "Waiting for PostgreSQL to be ready..."
+              until pg_isready -h postgresql-rw.postgresql.svc -p 5432 -U postgres; do
+                echo "PostgreSQL not ready. Retrying in 5 seconds..."
+                sleep 5
+              done
+
+              echo "Applying schema privileges for data-workflows-svc..."
+              psql -h postgresql-rw.postgresql.svc -p 5432 -U postgres -d postgres <<EOF
+              -- Schema privileges
+              GRANT ALL PRIVILEGES ON SCHEMA raw TO "data-workflows-svc";
+              GRANT ALL PRIVILEGES ON SCHEMA raw2 TO "data-workflows-svc";
+              GRANT ALL PRIVILEGES ON SCHEMA raw3 TO "data-workflows-svc";
+              GRANT ALL PRIVILEGES ON SCHEMA sources TO "data-workflows-svc";
+
+              -- Table privileges (existing tables)
+              GRANT ALL PRIVILEGES ON ALL TABLES IN SCHEMA raw TO "data-workflows-svc";
+              GRANT ALL PRIVILEGES ON ALL TABLES IN SCHEMA raw2 TO "data-workflows-svc";
+              GRANT ALL PRIVILEGES ON ALL TABLES IN SCHEMA raw3 TO "data-workflows-svc";
+              GRANT ALL PRIVILEGES ON ALL TABLES IN SCHEMA sources TO "data-workflows-svc";
+
+              -- Sequence privileges (existing sequences)
+              GRANT ALL PRIVILEGES ON ALL SEQUENCES IN SCHEMA raw TO "data-workflows-svc";
+              GRANT ALL PRIVILEGES ON ALL SEQUENCES IN SCHEMA raw2 TO "data-workflows-svc";
+              GRANT ALL PRIVILEGES ON ALL SEQUENCES IN SCHEMA raw3 TO "data-workflows-svc";
+              GRANT ALL PRIVILEGES ON ALL SEQUENCES IN SCHEMA sources TO "data-workflows-svc";
+
+              -- Default privileges for future tables
+              ALTER DEFAULT PRIVILEGES IN SCHEMA raw GRANT ALL PRIVILEGES ON TABLES TO "data-workflows-svc";
+              ALTER DEFAULT PRIVILEGES IN SCHEMA raw2 GRANT ALL PRIVILEGES ON TABLES TO "data-workflows-svc";
+              ALTER DEFAULT PRIVILEGES IN SCHEMA raw3 GRANT ALL PRIVILEGES ON TABLES TO "data-workflows-svc";
+              ALTER DEFAULT PRIVILEGES IN SCHEMA sources GRANT ALL PRIVILEGES ON TABLES TO "data-workflows-svc";
+
+              -- Default privileges for future sequences
+              ALTER DEFAULT PRIVILEGES IN SCHEMA raw GRANT ALL PRIVILEGES ON SEQUENCES TO "data-workflows-svc";
+              ALTER DEFAULT PRIVILEGES IN SCHEMA raw2 GRANT ALL PRIVILEGES ON SEQUENCES TO "data-workflows-svc";
+              ALTER DEFAULT PRIVILEGES IN SCHEMA raw3 GRANT ALL PRIVILEGES ON SEQUENCES TO "data-workflows-svc";
+              ALTER DEFAULT PRIVILEGES IN SCHEMA sources GRANT ALL PRIVILEGES ON SEQUENCES TO "data-workflows-svc";
+              EOF
+
+              echo "Verifying data-workflows-svc can access raw schema..."
+              until PGPASSWORD=$(cat /secrets/data-workflows-svc-password) psql -h postgresql-rw.postgresql.svc -p 5432 -U data-workflows-svc -d postgres -c "SELECT 1 FROM information_schema.schemata WHERE schema_name = 'raw';" > /dev/null 2>&1; do
+                echo "Schema access not ready yet. Retrying in 5 seconds..."
+                sleep 5
+              done
+              echo "Privileges applied successfully!"
+          volumeMounts:
+            - name: data-workflows-svc-password
+              mountPath: /secrets
+              readOnly: true
+      volumes:
+        - name: data-workflows-svc-password
+          secret:
+            secretName: postgresql-data-workflows-svc-secret
+            items:
+              - key: password
+                path: data-workflows-svc-password

@@ -1,0 +1,26 @@
+---
+apiVersion: infra.contrib.fluxcd.io/v1alpha2
+kind: Terraform
+metadata:
+  name: temporal-database
+  namespace: flux-system
+spec:
+  approvePlan: auto
+  interval: 10m
+  retryInterval: 1m
+  path: ./infra/flux-apps/temporal/temporal-database/tofu
+  sourceRef:
+    kind: GitRepository
+    name: flux-system
+    namespace: flux-system
+  varsFrom:
+    - kind: Secret
+      name: temporal-database-tf-vars
+  vars:
+    # 🚨 cnpg18, the same cluster the trading app uses. Temporal is chatty — one row
+    # per workflow event — but it is its own databases with its own role, so the
+    # blast radius is a noisy neighbour, not shared data.
+    - name: pg_host
+      value: "cnpg18-rw.cnpg.svc.cluster.local"
+    - name: pg_port
+      value: "5432"
