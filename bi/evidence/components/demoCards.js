@@ -17,7 +17,7 @@ const subjects = [
 	'League standings', 'Council spending', 'Basket prices', 'Rent vs income', 'School results',
 	'Crop yields', 'Wind capacity', 'Late payments', 'Rail ridership', 'Drought index'
 ];
-const thumbs = ['/practice/customer-orders', '/energy/electricity-transition', '/example'];
+const thumbs = ['/energy/electricity-transition', '/energy/eurostat'];
 
 export const demoCards = Array.from({ length: 27 }, (_, n) => {
 	const topic = topics[(n * 5) % topics.length];

@@ -14,13 +14,6 @@ import { addBasePath } from '@evidence-dev/sdk/utils/svelte';
 
 export const cards = [
 	{
-		title: 'Customer orders',
-		href: '/practice/customer-orders',
-		topic: 'Practice',
-		stack: ['evidence', 'duckdb'],
-		description: 'Cleaning, quarantining and reconciling a deliberately messy orders feed.'
-	},
-	{
 		title: 'Electricity transition',
 		href: '/energy/electricity-transition',
 		topic: 'Energy',
@@ -28,10 +21,11 @@ export const cards = [
 		description: 'Who is moving off fossil electricity? OWID energy data in six charts.'
 	},
 	{
-		title: 'Example',
-		href: '/example',
+		title: 'EU energy report',
+		href: '/energy/eurostat',
+		topic: 'Energy',
 		stack: ['evidence', 'duckdb'],
-		description: 'Sliders that re-run a query in your browser.'
+		description: 'The EU energy system in fourteen sections, from supply and imports to prices, on Eurostat data.'
 	}
 ];
 

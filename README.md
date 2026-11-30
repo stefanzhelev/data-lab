@@ -9,7 +9,7 @@ gallery with [barnacles](https://github.com/stefanzhelev/barnacles) at `/marimo/
 |---|---|
 | `bi/` | One folder per BI tool, so the same data can be built and compared in each |
 | `bi/marimo/` | The barnacles gallery: `marimo.yaml` and `notebooks/` (sub-folders `practice/` and `energy/` become gallery sections; as if created with `cd bi && barnacles init marimo`) |
-| `bi/evidence/` | [Evidence](https://github.com/evidence-dev/evidence) (open-source, v40) versions of the three marimo dashboards (same files, same SQL), dark by default, published at the root, [`/`](https://lab.stefanzhelev.com/). The index page is a card gallery (`components/GalleryCard.svelte`). Each page is a folder, `pages/<topic>/<page>/`, holding `index.md` and its card images `thumbnail.png` and `thumbnail-dark.png` (made with `bi/thumbnails.py` and committed; pages without them get the defaults in `static/`, which have the same names so they can be copied into a new page's folder) |
+| `bi/evidence/` | [Evidence](https://github.com/evidence-dev/evidence) (open-source, v40) pages: the Electricity transition dashboard (same files and SQL as its marimo version) and the EU energy report on Eurostat data, dark by default, published at the root, [`/`](https://lab.stefanzhelev.com/). The index page is a card gallery (`components/GalleryCard.svelte`). Each page is a folder, `pages/<topic>/<page>/`, holding `index.md` and its card images `thumbnail.png` and `thumbnail-dark.png` (made with `bi/thumbnails.py` and committed; pages without them get the defaults in `static/`, which have the same names so they can be copied into a new page's folder) |
 | `bi/jupyter/` | Jupyter notebooks (not in the gallery): the orders pipeline in pandas (`practice_pandas`) and DuckDB (`practice_duckdb`), a timed `pipeline` exercise with its tests in `test_pipeline.py`, and `test_unittest`, a scratch test of `unittest` |
 | `bi/observable/` | [Observable Framework](https://observablehq.com/framework/) (v1.13) versions of the same three dashboards (same files, same SQL), dark, published at [`/observable/`](https://lab.stefanzhelev.com/observable/); see [`bi/observable/README.md`](bi/observable/README.md) |
 | `bi/thumbnails.py` | Screenshots pages of the Evidence build (by hand, into each page's folder) or the Observable build (in CI) for the index-page cards |
@@ -17,8 +17,8 @@ gallery with [barnacles](https://github.com/stefanzhelev/barnacles) at `/marimo/
 | `data/output/` | Small files the notebooks produce |
 | `infra/` | OpenTofu for Cloudflare and GitHub (see [`infra/README.md`](infra/README.md)) |
 
-Each notebook also has an Evidence page, `/<folder>/<slug>/` built from
-`bi/evidence/pages/<folder>/<slug>/index.md`, and an Observable Framework version under `/observable/`,
+The Electricity transition notebook also has an Evidence page, `/energy/electricity-transition/`, and each
+notebook has an Observable Framework version under `/observable/`,
 built from `bi/observable/src/<folder>/<slug>.md` (folders mirror `bi/marimo/notebooks/`).
 
 | Notebook | What it shows | Mode |
@@ -65,7 +65,7 @@ What ends up where on lab.stefanzhelev.com:
 | Path | From |
 |---|---|
 | `/` | the Evidence site (`bi/evidence`, no `basePath`): the card gallery |
-| `/[<folder>/]<slug>/` | one Evidence page per dashboard (`bi/evidence/pages/<folder>/<slug>/index.md`) |
+| `/<topic>/<page>/` | the Evidence pages (`bi/evidence/pages/<topic>/<page>/index.md`) |
 | `/marimo/` | the barnacles gallery (`bi/marimo/marimo.yaml`) |
 | `/marimo/notebooks/[<folder>/]<slug>/` | each notebook in `bi/marimo/notebooks/`, e.g. `/marimo/notebooks/practice/customer-orders/` |
 | `/observable/` | the Observable Framework site (`bi/observable`, `base: /observable/`): an index page |

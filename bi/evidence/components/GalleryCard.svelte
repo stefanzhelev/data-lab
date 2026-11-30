@@ -3,12 +3,12 @@
 	The image is the page's own thumbnail.png / thumbnail-dark.png from its folder under pages/, or the
 	defaults in static/ (see thumbnail() in cards.js).
 
-	Two kinds of labels: `topic` is a text pill ("Energy", "Practice"); `stack` lists the tools the
+	Two kinds of labels: `topic` is a text pill (e.g. "Energy"); `stack` lists the tools the
 	page is built with, shown as small icons on the same line (names are the keys of STACK below).
 
 	Used by Gallery.svelte; on its own:
-	<GalleryCard title="Customer orders" href="/practice/customer-orders"
-		topic="Practice" stack={['evidence', 'duckdb']} description="…" />
+	<GalleryCard title="Electricity transition" href="/energy/electricity-transition"
+		topic="Energy" stack={['evidence', 'duckdb']} description="…" />
 -->
 <script context="module">
 	const ASSETS = 'https://assets.stefanzhelev.com/logos';
@@ -39,10 +39,10 @@
 	import { thumbnail } from './cards.js';
 
 	export let title;
-	export let href; // page path inside the Evidence site, e.g. /practice/customer-orders
+	export let href; // page path inside the Evidence site, e.g. /energy/electricity-transition
 	export let thumbOf = href; // the page whose thumbnail to show (the demo cards borrow real ones)
 	export let description = '';
-	export let topic = undefined; // text label, e.g. "Practice"
+	export let topic = undefined; // text label, e.g. "Energy"
 	/** @type {string[]} */
 	export let stack = []; // keys of STACK, e.g. ['evidence', 'duckdb']
 
