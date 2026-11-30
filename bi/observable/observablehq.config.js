@@ -14,7 +14,7 @@ const logo = `<svg xmlns="http://www.w3.org/2000/svg" width="112" height="24" vi
 
 export default {
   root: "src",
-  base: "/observable/", // served next to the barnacles gallery and /evidence/
+  base: "/observable/", // served under the Evidence site (the root), next to /marimo/
   title: "Data Lab · Observable",
   theme: "dark",
   header: `<a href="/" style="display:inline-flex;align-items:center">${logo}</a>`,

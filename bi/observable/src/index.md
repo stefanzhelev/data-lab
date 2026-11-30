@@ -5,10 +5,10 @@ toc: false
 
 # Data Lab · Observable
 
-The [marimo gallery](https://lab.stefanzhelev.com/) rebuilt in
+The [marimo gallery](https://lab.stefanzhelev.com/marimo/) rebuilt in
 [Observable Framework](https://observablehq.com/framework/): the same files from `data/input/` and
-the same SQL, so each dashboard can be compared with its [marimo](https://lab.stefanzhelev.com/) and
-[Evidence](https://lab.stefanzhelev.com/evidence/) versions.
+the same SQL, so each dashboard can be compared with its [marimo](https://lab.stefanzhelev.com/marimo/) and
+[Evidence](https://lab.stefanzhelev.com/) versions.
 
 ```js
 // One card per page; `thumb` is the screenshot name written by bi/thumbnails.py in CI
@@ -18,17 +18,17 @@ const cards = [
   {
     title: "Customer orders", href: "./practice/customer-orders", thumb: "practice-customer-orders", folder: "Practice",
     description: "Cleaning, quarantining and reconciling a deliberately messy orders feed.",
-    marimo: `${LAB}/notebooks/practice/customer-orders/`, evidence: `${LAB}/evidence/practice/customer-orders/`
+    marimo: `${LAB}/marimo/notebooks/practice/customer-orders/`, evidence: `${LAB}/practice/customer-orders/`
   },
   {
     title: "Electricity transition", href: "./energy/energy", thumb: "energy-energy", folder: "Energy",
     description: "Who is moving off fossil electricity? OWID energy data in six charts.",
-    marimo: `${LAB}/notebooks/energy/energy/`, evidence: `${LAB}/evidence/energy/energy/`
+    marimo: `${LAB}/marimo/notebooks/energy/energy/`, evidence: `${LAB}/energy/electricity-transition/`
   },
   {
     title: "Example", href: "./example", thumb: "example",
     description: "Sliders that re-run a query in your browser.",
-    marimo: `${LAB}/notebooks/example/`, evidence: `${LAB}/evidence/example/`
+    marimo: `${LAB}/marimo/notebooks/example/`, evidence: `${LAB}/example/`
   }
 ];
 

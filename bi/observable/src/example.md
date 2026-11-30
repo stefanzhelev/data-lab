@@ -6,7 +6,7 @@ title: Example
 
 The Observable Framework version of the barnacles starter notebook. Moving a slider re-runs the
 query in your browser (DuckDB-WASM), like the
-[marimo version](https://lab.stefanzhelev.com/notebooks/example/) re-runs its Python cell.
+[marimo version](https://lab.stefanzhelev.com/marimo/notebooks/example/) re-runs its Python cell.
 
 ```js
 const points = view(Inputs.range([1, 20], {step: 1, value: 8, label: "Points"}));
