@@ -1,6 +1,6 @@
 """Screenshot pages of a built BI site for the gallery cards on its index page.
 
-Evidence: run by hand after `npm run build`, then commit the images. Each page is a folder,
+Evidence: run by hand after `npm run build`, then commit the images (CI takes no screenshots). Each page is a folder,
 pages/<route>/index.md, and its images are written next to it (thumbnail.png for the light theme,
 thumbnail-dark.png); pages without them show the defaults in static/.
 
@@ -8,12 +8,9 @@ thumbnail-dark.png); pages without them show the defaults in static/.
     uv run bi/thumbnails.py evidence                                # every page
     uv run bi/thumbnails.py evidence energy/electricity-transition  # one or more pages
 
-Observable: run in CI after the build (.github/workflows/ci.yml), writing dist/thumbnails/<name>-dark.png,
-where <name> is the page path with "/" replaced by "-" (practice/customer-orders -> practice-customer-orders).
-
-Serves the build under its base path (Evidence at the root, Observable at /observable/), loads
+Serves the build under its base path (Evidence at the root), loads
 each page, hides the site's header and sidebar, and screenshots the top of the page at 16:9. Uses the Chromium that
-`barnacles install-browser` installs (or `uv run playwright install chromium`).
+`uv run playwright install chromium` installs (or `barnacles install-browser`).
 """
 
 from __future__ import annotations
@@ -59,17 +56,6 @@ SITES = {
         themes=("dark", "light"),
         trailing_slash=True,
         next_to_page=True,
-    ),
-    "observable": Site(
-        project=BI / "observable",
-        build="dist",
-        base="observable",
-        pages="src",
-        content="#observablehq-main",
-        hide="#observablehq-header, #observablehq-sidebar, #observablehq-sidebar-toggle, #observablehq-toc",
-        themes=("",),  # theme: "dark" in observablehq.config.js
-        trailing_slash=False,
-        next_to_page=False,
     ),
 }
 
