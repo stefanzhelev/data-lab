@@ -3,8 +3,14 @@ title: Example
 sidebar_position: 3
 ---
 
+<script>
+	import PageMeta from '$lib/PageMeta.svelte';
+</script>
+
+<PageMeta/>
+
 The Evidence version of the barnacles starter notebook. Moving a slider re-runs the query in your
-browser (DuckDB-WASM), like the [marimo version](https://lab.stefanzhelev.com/notebooks/example/)
+browser (DuckDB-WASM), like the [marimo version](https://lab.stefanzhelev.com/marimo/notebooks/example/)
 re-runs its Python cell.
 
 <Slider name=points title="Points" min=1 max=20 defaultValue=8/>

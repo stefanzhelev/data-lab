@@ -3,11 +3,17 @@ title: Customer orders
 sidebar_position: 1
 ---
 
+<script>
+	import PageMeta from '$lib/PageMeta.svelte';
+</script>
+
+<PageMeta/>
+
 **From raw CSV to trusted revenue.** Two small CSV drops (`data/input/customers.csv`, `data/input/orders.csv`) with about 15 planted
 defects: padded IDs, `£1,200.00` amounts, impossible dates, conflicting duplicates, unknown
 customers. The SQL below cleans what it can, **quarantines what it can't, with a reason**, and
 reconciles every input row. Same file and same SQL as the
-[marimo version](https://lab.stefanzhelev.com/notebooks/practice/customer-orders/).
+[marimo version](https://lab.stefanzhelev.com/marimo/notebooks/practice/customer-orders/).
 
 ```sql stg_customers
 SELECT *,

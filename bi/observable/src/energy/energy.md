@@ -9,8 +9,8 @@ sql:
 **Who is moving off fossil electricity?** Electricity generation by source for every country since
 1985, from [Our World in Data](https://github.com/owid/energy-data) (CC BY 4.0). The same file
 (`data/input/owid_energy.csv`) and the same SQL drive the
-[marimo](https://lab.stefanzhelev.com/notebooks/energy/energy/) and
-[Evidence](https://lab.stefanzhelev.com/evidence/energy/energy/) versions.
+[marimo](https://lab.stefanzhelev.com/marimo/notebooks/energy/energy/) and
+[Evidence](https://lab.stefanzhelev.com/energy/electricity-transition/) versions.
 
 ```sql id=latest
 -- The latest year most countries have reported (the newest year is usually incomplete).

@@ -1,12 +1,18 @@
 ---
 title: Electricity transition
-sidebar_position: 2
 ---
+
+<script>
+	import PageMeta from '$lib/PageMeta.svelte';
+	import AspectRatio from '$lib/AspectRatio.svelte';
+</script>
+
+<PageMeta/>
 
 **Who is moving off fossil electricity?** Electricity generation by source for every country since 1985, from
 [Our World in Data](https://github.com/owid/energy-data) (CC BY 4.0). The same file
 (`data/input/owid_energy.csv`) and the same SQL drive the
-[marimo version](https://lab.stefanzhelev.com/notebooks/energy/energy/) of this page, so the two can be compared chart by chart.
+[marimo version](https://lab.stefanzhelev.com/marimo/notebooks/energy/energy/) of this page, so the two can be compared chart by chart.
 
 ```sql latest
 -- The latest year most countries have reported (the newest year is usually incomplete).
@@ -54,7 +60,9 @@ WHERE year <= (SELECT latest_year FROM ${latest})
 ORDER BY year, source
 ```
 
-<LineChart data={by_source} x=year y=twh series=source xFmt='0' yFmt='#,##0' yAxisTitle="TWh"/>
+<AspectRatio let:height>
+<LineChart data={by_source} x=year y=twh series=source xFmt='0' yFmt='#,##0' yAxisTitle="TWh" chartAreaHeight={height}/>
+</AspectRatio>
 
 ## 2 · How one country's mix changed
 
@@ -83,7 +91,9 @@ WHERE year <= (SELECT latest_year FROM ${latest})
 ORDER BY year, source
 ```
 
-<AreaChart data={mix} x=year y=share series=source type=stacked xFmt='0' yFmt='0.0' yMax=100 yAxisTitle="Share of generation (%)" title={inputs.country.value}/>
+<AspectRatio let:height>
+<AreaChart data={mix} x=year y=share series=source type=stacked xFmt='0' yFmt='0.0' yMax=100 yAxisTitle="Share of generation (%)" title={inputs.country.value} chartAreaHeight={height}/>
+</AspectRatio>
 
 ## 3 · Wind and solar leaders
 
@@ -117,10 +127,12 @@ WHERE year = g.gdp_year AND country <> 'World'
 ORDER BY population DESC
 ```
 
+<AspectRatio let:height>
 <BubbleChart data={wealth} x=gdp_per_capita y=energy_per_capita size=population series=region tooltipTitle=country
     xType=value xFmt='#,##0' yFmt='#,##0' sizeFmt='#,##0'
     xAxisTitle="GDP per person ($)" yAxisTitle="Energy per person (kWh)"
-    echartsOptions={{ xAxis: { type: 'log' }, yAxis: { type: 'log' } }}/>
+    echartsOptions={{ xAxis: { type: 'log' }, yAxis: { type: 'log' } }} chartAreaHeight={height}/>
+</AspectRatio>
 
 ## 5 · Who decarbonised, and when
 

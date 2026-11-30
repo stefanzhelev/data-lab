@@ -1,0 +1,7 @@
+# Cloudflare Pages redirects for lab.stefanzhelev.com (https://developers.cloudflare.com/pages/configuration/redirects/).
+# Evidence is the site's root; it was at /evidence/ and the marimo gallery at the root until 2026-11-30,
+# so old links keep working. It lives in Evidence's static/ because Evidence's build is the top of the
+# deployed site (.github/workflows/ci.yml).
+/evidence      /                    301
+/evidence/*    /:splat              301
+/notebooks/*   /marimo/notebooks/:splat 301

@@ -1,5 +1,5 @@
-deployment:
-  basePath: /evidence
+# Served at the root of lab.stefanzhelev.com (no deployment.basePath); marimo is at /marimo/
+# and Observable at /observable/ (.github/workflows/ci.yml).
 
 appearance:
   default: dark   # light, dark or system

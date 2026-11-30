@@ -29,3 +29,6 @@ data/sql/README.md
 bi/evidence/node_modules/
 bi/evidence/.evidence/
 bi/evidence/build/
+
+# CI assembles the deployed site here (.github/workflows/ci.yml)
+_site/

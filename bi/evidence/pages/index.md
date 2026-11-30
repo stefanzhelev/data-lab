@@ -1,41 +1,21 @@
 ---
 title: Data Lab · Evidence
+hide_title: true  # still the browser tab title; the page opens with the filters
+hide_toc: true    # no "On this page" column, so the gallery gets the full width
 ---
 
 <script>
 	import Gallery from '$lib/Gallery.svelte';
+	import { cards } from '$lib/cards.js';
+	import { demoCards } from '$lib/demoCards.js';
 
-	const LAB = 'https://lab.stefanzhelev.com/notebooks';
-	// One card per page; `thumb` is the screenshot name written by thumbnails.py.
-	const cards = [
-		{
-			title: 'Customer orders',
-			href: '/practice/customer-orders',
-			thumb: 'practice-customer-orders',
-			folder: 'Practice',
-			description: 'Cleaning, quarantining and reconciling a deliberately messy orders feed.',
-			marimo: `${LAB}/practice/customer-orders/`
-		},
-		{
-			title: 'Electricity transition',
-			href: '/energy/energy',
-			thumb: 'energy-energy',
-			folder: 'Energy',
-			description: 'Who is moving off fossil electricity? OWID energy data in six charts.',
-			marimo: `${LAB}/energy/energy/`
-		},
-		{
-			title: 'Example',
-			href: '/example',
-			thumb: 'example',
-			description: 'Sliders that re-run a query in your browser.',
-			marimo: `${LAB}/example/`
-		}
-	];
+	// The cards are in components/cards.js. ?demo adds placeholder cards (components/demoCards.js)
+	// for trying the filters with a full catalog. Read in the browser: the prerendered page has
+	// no query string. (Evidence pages import onMount already.)
+	let items = cards;
+	onMount(() => {
+		if (new URLSearchParams(location.search).has('demo')) items = [...cards, ...demoCards];
+	});
 </script>
 
-The [marimo gallery](https://lab.stefanzhelev.com/) rebuilt in [Evidence](https://github.com/evidence-dev/evidence):
-the same files from `data/input/` and the same SQL, so each dashboard can be compared with its
-marimo version.
-
-<Gallery items={cards}/>
+<Gallery {items}/>
