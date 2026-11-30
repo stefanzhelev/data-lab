@@ -1,21 +1,31 @@
 name: CI
 
 # Lint, check the marimo notebooks, run the Jupyter notebooks (bi/jupyter), build the Evidence site,
-# the barnacles gallery and the Observable site into one site (_site/: Evidence at the root, marimo at
-# /marimo/, Observable at /observable/), and on main deploy it to Cloudflare Pages
-# (lab.stefanzhelev.com, see infra/cloudflare.tf).
+# the barnacles gallery and the Observable site in parallel jobs, and on main put them together into
+# one site (Evidence at the root, marimo at /marimo/, Observable at /observable/) and deploy it to
+# Cloudflare Pages (lab.stefanzhelev.com, see infra/cloudflare.tf).
 
 on:
   pull_request:
+    paths-ignore: [infra/**, dagster/**]
   push:
     branches: [main]
+    paths-ignore: [infra/**, dagster/**]
+  # Daily refresh of the Evidence sources (Eurostat, OWID), which other runs take from the cache.
+  schedule:
+    - cron: "17 4 * * *"
   workflow_dispatch:
 
 permissions:
   contents: read
 
+# A new push to a PR cancels its running build; runs on main always finish.
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
 jobs:
-  build:
+  check:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v6
@@ -35,6 +45,15 @@ jobs:
           for nb in practice_pandas practice_duckdb test_unittest; do
             uv run --group jupyter jupyter execute "bi/jupyter/$nb.ipynb"
           done
+
+  marimo:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          persist-credentials: false
+      - uses: astral-sh/setup-uv@v6
+      - run: uv sync --locked
       - uses: actions/cache@v4
         with:
           path: ~/.cache/ms-playwright
@@ -43,47 +62,85 @@ jobs:
         run: uv run barnacles install-browser --with-deps
       - name: Build the barnacles gallery
         run: uv run barnacles build bi/marimo
+      # Barnacles uses relative links only, so its gallery works from /marimo/.
+      - uses: actions/upload-artifact@v5
+        with:
+          name: marimo
+          path: bi/marimo/dist/
 
-      # Evidence (the site's root, no basePath) and Observable Framework (base /observable/ in its
-      # config). Evidence's card images are committed next to its pages (pages/<page>/thumbnail.png);
-      # Observable's come from bi/thumbnails.py, with the Chromium installed above for barnacles.
+  # Evidence is the site's root (no basePath). Its card images are committed next to its pages
+  # (pages/<page>/thumbnail.png), so this job needs no browser.
+  evidence:
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: bi/evidence
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          persist-credentials: false
       - uses: actions/setup-node@v5
         with:
           node-version: 24
           cache: npm
-          cache-dependency-path: |
-            bi/evidence/package-lock.json
-            bi/observable/package-lock.json
-      - name: Build the Evidence site
-        working-directory: bi/evidence
-        run: npm ci --no-audit --no-fund && npm run sources && npm run build
+          cache-dependency-path: bi/evidence/package-lock.json
+      - run: npm ci --no-audit --no-fund
+      # The source queries (33 Eurostat API calls, ~5 min) are cached between runs: the query results
+      # and the hashes of the queries that made them (.evidence/meta). `--changed` re-runs only queries
+      # whose SQL changed since the cached run. The daily schedule and manual runs fetch everything,
+      # so the data is never more than a day old. Each run saves its own cache; the newest is restored.
+      - uses: actions/cache@v4
+        with:
+          path: |
+            bi/evidence/.evidence/template/static/data
+            bi/evidence/.evidence/meta
+          key: evidence-sources-${{ github.run_id }}
+          restore-keys: evidence-sources-
+      - name: Run the source queries
+        run: npm run sources -- ${{ (github.event_name == 'schedule' || github.event_name == 'workflow_dispatch') && '' || '--changed' }}
+      - run: npm run build
+      # The build brings 404.html (without one Cloudflare Pages answers missing files with
+      # index.html, which Evidence would read as query results) and _redirects (old /evidence/
+      # and /notebooks/ links).
+      - uses: actions/upload-artifact@v5
+        with:
+          name: evidence
+          path: bi/evidence/build/
 
-      # Data loaders (src/data/*.parquet.py) run with the repo's uv environment.
+  # Observable Framework (base /observable/ in its config). Its data loaders (src/data/*.parquet.py)
+  # run with the repo's uv environment, and its card images come from bi/thumbnails.py.
+  observable:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          persist-credentials: false
+      - uses: astral-sh/setup-uv@v6
+      - run: uv sync --locked
+      - uses: actions/setup-node@v5
+        with:
+          node-version: 24
+          cache: npm
+          cache-dependency-path: bi/observable/package-lock.json
       - name: Build the Observable Framework site
         working-directory: bi/observable
         run: npm ci --no-audit --no-fund && npm run build
+      - uses: actions/cache@v4
+        with:
+          path: ~/.cache/ms-playwright
+          key: ms-playwright-${{ runner.os }}-${{ hashFiles('uv.lock') }}
+      - name: Install Chromium for card thumbnails
+        run: uv run barnacles install-browser --with-deps
       - name: Screenshot the Observable pages
         run: uv run bi/thumbnails.py observable
-
-      # Evidence's build is the top of the site; it brings 404.html (without one Cloudflare Pages
-      # answers missing files with index.html, which Evidence would read as query results) and
-      # _redirects (old /evidence/ and /notebooks/ links). Barnacles uses relative links only, so
-      # its gallery works from /marimo/.
-      - name: Assemble the site
-        run: |
-          mkdir _site
-          cp -R bi/evidence/build/. _site/
-          cp -R bi/marimo/dist _site/marimo
-          cp -R bi/observable/dist _site/observable
-
       - uses: actions/upload-artifact@v5
         with:
-          name: site
-          path: _site/
+          name: observable
+          path: bi/observable/dist/
 
   deploy:
     if: github.event_name != 'pull_request' && github.ref == 'refs/heads/main'
-    needs: build
+    needs: [check, marimo, evidence, observable]
     runs-on: ubuntu-latest
     concurrency:
       group: deploy-pages
@@ -91,8 +148,16 @@ jobs:
     steps:
       - uses: actions/download-artifact@v6
         with:
-          name: site
+          name: evidence
           path: dist
+      - uses: actions/download-artifact@v6
+        with:
+          name: marimo
+          path: dist/marimo
+      - uses: actions/download-artifact@v6
+        with:
+          name: observable
+          path: dist/observable
       # Pages rejects files over 25 MiB. Evidence and Observable Framework each bundle two DuckDB-WASM
       # builds (~35-40 MB each), so those go to the R2 bucket behind data.stefanzhelev.com (its CORS
       # policy allows lab.stefanzhelev.com, see infra/cloudflare.tf) under the same path they have
@@ -107,13 +172,18 @@ jobs:
           AWS_REQUEST_CHECKSUM_CALCULATION: when_required
           AWS_RESPONSE_CHECKSUM_VALIDATION: when_required
           ENDPOINT: https://${{ secrets.CLOUDFLARE_ACCOUNT_ID }}.r2.cloudflarestorage.com
+          BUCKET: ${{ secrets.R2_BUCKET }}
           DEST: s3://${{ secrets.R2_BUCKET }}/lab-assets
           PUBLIC: https://data.stefanzhelev.com/lab-assets
         run: |
           find dist -type f -name '*.wasm' -size +26214400c | sort | while read -r f; do
             rel="${f#dist/}"
-            aws s3 cp "$f" "$DEST/$rel" --endpoint-url "$ENDPOINT" \
-              --content-type application/wasm --cache-control "public, max-age=31536000, immutable"
+            if aws s3api head-object --bucket "$BUCKET" --key "lab-assets/$rel" --endpoint-url "$ENDPOINT" >/dev/null 2>&1; then
+              echo "lab-assets/$rel is already in R2"
+            else
+              aws s3 cp "$f" "$DEST/$rel" --endpoint-url "$ENDPOINT" \
+                --content-type application/wasm --cache-control "public, max-age=31536000, immutable"
+            fi
             python3 - "$rel" "$PUBLIC/$rel" <<'PY'
           import pathlib, re, sys
           rel, url = sys.argv[1], sys.argv[2]
