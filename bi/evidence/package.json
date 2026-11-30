@@ -5,7 +5,9 @@
   "type": "module",
   "scripts": {
     "sources": "evidence sources",
+    "postsources": "node scripts/data.mjs save",
     "dev": "evidence dev",
+    "prebuild": "node scripts/data.mjs restore",
     "build": "evidence build",
     "preview": "evidence preview"
   },

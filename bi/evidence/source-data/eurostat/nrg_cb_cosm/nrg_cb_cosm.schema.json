@@ -1,0 +1,1 @@
+[{"name":"indic_nrg","evidenceType":"string","typeFidelity":"precise"},{"name":"geo","evidenceType":"string","typeFidelity":"precise"},{"name":"month","evidenceType":"date","typeFidelity":"precise"},{"name":"value","evidenceType":"number","typeFidelity":"precise"},{"name":"flag","evidenceType":"string","typeFidelity":"precise"}]

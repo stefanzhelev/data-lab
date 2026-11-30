@@ -1,6 +1,6 @@
 -- Every dataset in Eurostat's energy database (the "Energy" folder of the database tree), with the
 -- section of the EU energy report (pages/energy/eurostat) that covers its folder. Read from the
--- Eurostat table of contents when the sources run, so new datasets show up after the next build.
+-- Eurostat table of contents when the sources run, so new datasets show up after the next refresh.
 WITH toc AS (
     SELECT row_number() OVER () AS line, *
     FROM read_csv('https://ec.europa.eu/eurostat/api/dissemination/catalogue/toc/txt?lang=en',

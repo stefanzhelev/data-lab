@@ -1,0 +1,1 @@
+[{"name":"nrg_bal","evidenceType":"string","typeFidelity":"precise"},{"name":"geo","evidenceType":"string","typeFidelity":"precise"},{"name":"year","evidenceType":"number","typeFidelity":"precise"},{"name":"value","evidenceType":"number","typeFidelity":"precise"},{"name":"flag","evidenceType":"string","typeFidelity":"precise"}]

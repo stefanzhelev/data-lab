@@ -40,7 +40,7 @@ uv run barnacles serve bi/marimo      # build and serve the gallery at http://12
 uv run barnacles edit bi/marimo       # open the notebooks in the marimo editor
 uv run barnacles build bi/marimo      # build into bi/marimo/dist/
 
-cd bi/evidence && npm ci && npm run sources && npm run dev   # the Evidence site (http://localhost:3000/)
+cd bi/evidence && npm ci && npm run sources && npm run dev   # the Evidence site (http://localhost:3000/); commit source-data/ to deploy new data
 cd bi/observable && npm ci && npm run dev                    # the Observable site (http://127.0.0.1:3000/observable/)
 
 uv run --group jupyter jupyter lab    # the notebooks in bi/jupyter/
@@ -56,7 +56,7 @@ Barnacles exports notebooks in this environment, so a package a notebook imports
 
 | Workflow | Runs on | Does |
 |---|---|---|
-| [`ci.yml`](.github/workflows/ci.yml) | every pull request and push to `main` (except changes only under `infra/` or `dagster/`), and daily at 04:17 UTC | ruff; `marimo check` on `bi/marimo/notebooks`; runs the Jupyter notebooks in `bi/jupyter` (their tests must pass); builds the barnacles gallery from `bi/marimo` (without notebook screenshots), the Evidence site from `bi/evidence` and the Observable Framework site from `bi/observable` in parallel jobs, with no browser installed (Evidence's card images are committed, made by hand with `bi/thumbnails.py evidence`). Evidence's source query results are cached: pull requests and pushes re-run only queries whose SQL changed, and the daily and manual runs fetch everything again |
+| [`ci.yml`](.github/workflows/ci.yml) | every pull request and push to `main` (except changes only under `infra/` or `dagster/`) | ruff; `marimo check` on `bi/marimo/notebooks`; runs the Jupyter notebooks in `bi/jupyter` (their tests must pass); builds the barnacles gallery from `bi/marimo` (without notebook screenshots), the Evidence site from `bi/evidence` and the Observable Framework site from `bi/observable` in parallel jobs, with no browser installed (Evidence's card images are committed, made by hand with `bi/thumbnails.py evidence`). Evidence builds from the query results committed in `bi/evidence/source-data/`, so CI never calls the source APIs |
 | | push to `main` only | deploys the result to Cloudflare Pages (`stefanzhelev-datalab`) at [lab.stefanzhelev.com](https://lab.stefanzhelev.com) |
 | [`infra.yml`](.github/workflows/infra.yml) | changes under `infra/` | `tofu fmt` and `tofu validate` only; `tofu apply` runs locally (see [`infra/README.md`](infra/README.md)) |
 

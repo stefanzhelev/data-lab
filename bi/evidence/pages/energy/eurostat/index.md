@@ -12,7 +12,7 @@ title: EU energy report
 The EU's energy system in fourteen sections, from where energy comes from to what it costs, built on
 [Eurostat's energy database](https://ec.europa.eu/eurostat/web/energy/database). Figures are for the EU-27
 unless a chart says otherwise; the latest year differs between datasets. The data is read from the Eurostat API
-each time the site is built, and every section ends with the full list of Eurostat datasets in its group.
+when the sources are refreshed, and every section ends with the full list of Eurostat datasets in its group.
 
 ## Balances
 

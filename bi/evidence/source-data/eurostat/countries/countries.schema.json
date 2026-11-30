@@ -1,0 +1,1 @@
+[{"name":"geo","evidenceType":"string","typeFidelity":"precise"},{"name":"country","evidenceType":"string","typeFidelity":"precise"},{"name":"member","evidenceType":"boolean","typeFidelity":"precise"}]
