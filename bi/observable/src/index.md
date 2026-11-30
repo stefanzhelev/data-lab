@@ -11,33 +11,29 @@ the same SQL, so each dashboard can be compared with its [marimo](https://lab.st
 [Evidence](https://lab.stefanzhelev.com/) versions.
 
 ```js
-// One card per page; `thumb` is the screenshot name written by bi/thumbnails.py in CI
-// (thumbnails/<thumb>-dark.png). Without it (e.g. `npm run dev`) the card shows a letter.
+// One card per page. Cards have no screenshot: the image area shows the folder's (or title's) first letter.
 const LAB = "https://lab.stefanzhelev.com";
 const cards = [
   {
-    title: "Customer orders", href: "./practice/customer-orders", thumb: "practice-customer-orders", folder: "Practice",
+    title: "Customer orders", href: "./practice/customer-orders", folder: "Practice",
     description: "Cleaning, quarantining and reconciling a deliberately messy orders feed.",
     marimo: `${LAB}/marimo/notebooks/practice/customer-orders/`, evidence: `${LAB}/practice/customer-orders/`
   },
   {
-    title: "Electricity transition", href: "./energy/energy", thumb: "energy-energy", folder: "Energy",
+    title: "Electricity transition", href: "./energy/energy", folder: "Energy",
     description: "Who is moving off fossil electricity? OWID energy data in six charts.",
     marimo: `${LAB}/marimo/notebooks/energy/energy/`, evidence: `${LAB}/energy/electricity-transition/`
   },
   {
-    title: "Example", href: "./example", thumb: "example",
+    title: "Example", href: "./example",
     description: "Sliders that re-run a query in your browser.",
     marimo: `${LAB}/marimo/notebooks/example/`, evidence: `${LAB}/example/`
   }
 ];
 
-function card({title, href, thumb, folder, description, marimo, evidence}) {
-  const image = html`<img src="./thumbnails/${thumb}-dark.png" alt="" loading="lazy">`;
-  const fallback = html`<div class="thumb-fallback">${(folder ?? title)[0]}</div>`;
-  image.onerror = () => image.replaceWith(fallback);
+function card({title, href, folder, description, marimo, evidence}) {
   return html`<div class="card gallery-card">
-    <a class="thumb" href=${href} aria-label=${title}>${image}</a>
+    <a class="thumb" href=${href} aria-label=${title}><div class="thumb-fallback">${(folder ?? title)[0]}</div></a>
     <div class="body">
       <a class="title" href=${href}>${title}</a>
       <p>${description}</p>
@@ -56,7 +52,6 @@ display(html`<div class="grid grid-cols-3">${cards.map(card)}</div>`);
 .gallery-card { padding: 0; overflow: hidden; display: flex; flex-direction: column; }
 .gallery-card:hover { border-color: var(--theme-foreground-focus); }
 .gallery-card .thumb { display: block; aspect-ratio: 16 / 9; overflow: hidden; border-bottom: solid 1px var(--theme-foreground-faintest); background: var(--theme-background); }
-.gallery-card .thumb img { width: 100%; height: 100%; object-fit: cover; object-position: top; display: block; }
 .gallery-card .thumb-fallback { height: 100%; display: flex; align-items: center; justify-content: center; font-size: 2.5rem; font-weight: 600; color: var(--theme-foreground-muted); }
 .gallery-card .body { padding: 1rem; display: flex; flex-direction: column; gap: 0.5rem; flex: 1; }
 .gallery-card .title { font-weight: 600; font-size: 1.05rem; color: var(--theme-foreground); text-decoration: none; }
