@@ -11,9 +11,6 @@ on:
   push:
     branches: [main]
     paths-ignore: [infra/**, dagster/**]
-  # Daily refresh of the Evidence sources (Eurostat, OWID), which other runs take from the cache.
-  schedule:
-    - cron: "17 4 * * *"
   workflow_dispatch:
 
 permissions:
@@ -80,19 +77,9 @@ jobs:
           cache: npm
           cache-dependency-path: bi/evidence/package-lock.json
       - run: npm ci --no-audit --no-fund
-      # The source queries (33 Eurostat API calls, ~5 min) are cached between runs: the query results
-      # and the hashes of the queries that made them (.evidence/meta). `--changed` re-runs only queries
-      # whose SQL changed since the cached run. The daily schedule and manual runs fetch everything,
-      # so the data is never more than a day old. Each run saves its own cache; the newest is restored.
-      - uses: actions/cache@v4
-        with:
-          path: |
-            bi/evidence/.evidence/template/static/data
-            bi/evidence/.evidence/meta
-          key: evidence-sources-${{ github.run_id }}
-          restore-keys: evidence-sources-
-      - name: Run the source queries
-        run: npm run sources -- ${{ (github.event_name == 'schedule' || github.event_name == 'workflow_dispatch') && '' || '--changed' }}
+      # No `npm run sources`: the query results are committed in bi/evidence/source-data/ (saved by
+      # `npm run sources` locally), and npm's prebuild hook copies them to where the build reads them.
+      # So CI never calls Eurostat or OWID, and deploys exactly the data you saw locally.
       - run: npm run build
       # The build brings 404.html (without one Cloudflare Pages answers missing files with
       # index.html, which Evidence would read as query results) and _redirects (old /evidence/
