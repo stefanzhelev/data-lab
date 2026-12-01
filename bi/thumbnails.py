@@ -1,6 +1,8 @@
 """Screenshot pages of a built BI site for the gallery cards on its index page.
 
-Evidence: run by hand after `npm run build`, then commit the images (CI takes no screenshots). Each page is a folder,
+Evidence and the SvelteKit app (`svelte`, src/routes/<route>/+page.svelte, same rules, but the image is the
+page's first chart): run by hand after
+`npm run build`, then commit the images (CI takes no screenshots). Each Evidence page is a folder,
 pages/<route>/index.md, and its images are written next to it (thumbnail.png for the light theme,
 thumbnail-dark.png); pages without them show the defaults in static/.
 
@@ -38,11 +40,12 @@ class Site:
     build: str  # build output folder, relative to project
     base: str  # base path the build is served under ("" = the root)
     pages: str  # folder of the markdown pages, relative to project
-    content: str  # CSS selector of the page content
+    content: str  # CSS selector of what to screenshot (the first match): the page content, or a chart
     hide: str  # CSS selectors to hide (header, sidebar, table of contents)
     themes: tuple[str, ...]  # html[data-theme] values to screenshot; "" = the site's only theme
     trailing_slash: bool  # page URLs end in "/" (Evidence) or not (Observable: page.html)
     next_to_page: bool  # write pages/<route>/thumbnail[-dark].png (Evidence) or <build>/thumbnails/
+    page_glob: str = "*.md"  # the page files under `pages`; index.md and +page.svelte are their folder's page
 
 
 SITES = {
@@ -56,6 +59,18 @@ SITES = {
         themes=("dark", "light"),
         trailing_slash=True,
         next_to_page=True,
+    ),
+    "svelte": Site(
+        project=BI / "svelte",
+        build="build",
+        base="",
+        pages="src/routes",
+        content=".panel:has(.chart)",  # the page's first chart
+        hide="header, .export-buttons",
+        themes=("dark", "light"),
+        trailing_slash=True,
+        next_to_page=True,
+        page_glob="+page.svelte",
     ),
 }
 
@@ -74,15 +89,16 @@ class QuietHandler(http.server.SimpleHTTPRequestHandler):
 
 
 def routes(site: Site) -> list[str]:
-    """Every page except the site's index, e.g. 'practice/customer-orders'
-    (from pages/practice/customer-orders/index.md or src/practice/customer-orders.md)."""
+    """Every page except the site's index, e.g. 'practice/customer-orders' (from
+    pages/practice/customer-orders/index.md, src/practice/customer-orders.md or
+    src/routes/practice/customer-orders/+page.svelte)."""
     root = site.project / site.pages
     found = set()
-    for p in root.rglob("*.md"):
+    for p in root.rglob(site.page_glob):
         rel = p.relative_to(root)
         if rel.parts[0].startswith((".", "_", "data")):
             continue
-        route = (rel.parent if p.name == "index.md" else rel.with_suffix("")).as_posix()
+        route = (rel.parent if p.name in ("index.md", "+page.svelte") else rel.with_suffix("")).as_posix()
         if route != ".":
             found.add(route)
     return sorted(found)
@@ -135,7 +151,12 @@ def main(name: str, only: list[str]) -> None:
                         raise SystemExit(f"{route}: the page shows an error, not saving its thumbnail")
                     page.add_style_tag(content=f"{site.hide} {{ display: none !important; }}")
                     page.wait_for_timeout(300)
-                    box = page.locator(site.content).first.bounding_box()
+                    # The clip is in viewport coordinates: bring the target (e.g. a chart further down
+                    # the page) to the top first, so all of it is on screen.
+                    target = page.locator(site.content).first
+                    target.evaluate("e => e.scrollIntoView({block: 'start'})")
+                    page.wait_for_timeout(800)  # charts draw when they get a size
+                    box = target.bounding_box()
                     pad = 16  # a small margin around the content, like the barnacles thumbnails
                     width = box["width"] + 2 * pad
                     x, y = max(box["x"] - pad, 0), max(box["y"] - pad, 0)
