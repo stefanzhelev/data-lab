@@ -15,7 +15,7 @@
 
 	export let fileTree;
 
-	const base = addBasePath('/').replace(/\/$/, ''); // "" (the site is at the root)
+	const base = addBasePath('/').replace(/\/$/, ''); // "/evidence" (evidence.config.yaml)
 	const label = (part) => decodeURIComponent(part).replace(/[-_]/g, ' ').replace(/^./, (c) => c.toUpperCase());
 
 	$: crumbs = (() => {

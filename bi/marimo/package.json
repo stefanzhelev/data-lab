@@ -1,0 +1,12 @@
+{
+  "name": "data-lab-marimo",
+  "version": "0.0.0",
+  "private": true,
+  "description": "npm shortcuts for the marimo gallery, a Python project: no node dependencies, nothing to install",
+  "scripts": {
+    "dev": "cd ../.. && uv run marimo edit bi/marimo/notebooks",
+    "build": "cd ../.. && uv run barnacles build bi/marimo --no-thumbnails",
+    "deploy": "cd ../.. && uv run --env-file .env bi/deploy.py marimo --build",
+    "deploy:dry-run": "cd ../.. && uv run bi/deploy.py marimo --build --dry-run"
+  }
+}

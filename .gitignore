@@ -32,3 +32,6 @@ bi/evidence/build/
 
 # CI assembles the deployed site here (.github/workflows/ci.yml)
 _site/
+
+# The combined site laid out by bi/deploy.py
+/dist/

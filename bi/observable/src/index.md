@@ -7,8 +7,8 @@ toc: false
 
 The [marimo gallery](https://lab.stefanzhelev.com/marimo/) rebuilt in
 [Observable Framework](https://observablehq.com/framework/): the same files from `data/input/` and
-the same SQL, so each dashboard can be compared with its [marimo](https://lab.stefanzhelev.com/marimo/) and
-[Evidence](https://lab.stefanzhelev.com/) versions.
+the same SQL, so each dashboard can be compared with its [marimo](https://lab.stefanzhelev.com/marimo/) version
+(and the electricity transition with its [Evidence](https://lab.stefanzhelev.com/evidence/) one).
 
 ```js
 // One card per page. Cards have no screenshot: the image area shows the folder's (or title's) first letter.
@@ -17,17 +17,17 @@ const cards = [
   {
     title: "Customer orders", href: "./practice/customer-orders", folder: "Practice",
     description: "Cleaning, quarantining and reconciling a deliberately messy orders feed.",
-    marimo: `${LAB}/marimo/notebooks/practice/customer-orders/`, evidence: `${LAB}/practice/customer-orders/`
+    marimo: `${LAB}/marimo/notebooks/practice/customer-orders/`
   },
   {
-    title: "Electricity transition", href: "./energy/energy", folder: "Energy",
+    title: "Electricity transition", href: "./energy/electricity-transition", folder: "Energy",
     description: "Who is moving off fossil electricity? OWID energy data in six charts.",
-    marimo: `${LAB}/marimo/notebooks/energy/energy/`, evidence: `${LAB}/energy/electricity-transition/`
+    marimo: `${LAB}/marimo/notebooks/energy/electricity-transition/`, evidence: `${LAB}/evidence/energy/electricity-transition/`
   },
   {
     title: "Example", href: "./example",
     description: "Sliders that re-run a query in your browser.",
-    marimo: `${LAB}/marimo/notebooks/example/`, evidence: `${LAB}/example/`
+    marimo: `${LAB}/marimo/notebooks/example/`
   }
 ];
 
@@ -39,7 +39,7 @@ function card({title, href, folder, description, marimo, evidence}) {
       <p>${description}</p>
       <div class="meta">
         ${folder ? html`<span class="badge">${folder}</span>` : ""}
-        <span class="links"><a href=${marimo}>marimo</a> · <a href=${evidence}>Evidence</a></span>
+        <span class="links"><a href=${marimo}>marimo</a>${evidence ? html` · <a href=${evidence}>Evidence</a>` : ""}</span>
       </div>
     </div>
   </div>`;

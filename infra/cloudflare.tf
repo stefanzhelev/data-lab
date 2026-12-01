@@ -76,6 +76,18 @@ resource "cloudflare_pages_project" "lab" {
   production_branch = "main"
 }
 
+# One Pages project per BI tool under its folder of lab.stefanzhelev.com, each deployed on its own
+# (bi/deploy.py <tool>, .github/workflows/<tool>.yml). The site's root project (above, the static HTML
+# dashboards) forwards /<tool>/* to them (bi/static-html/functions/_middleware.js), so only the root
+# project has the custom domain. pages.dev names are global: check `tofu output tool_pages_dev`
+# against the hosts in that middleware after the first apply.
+resource "cloudflare_pages_project" "tool" {
+  for_each          = toset(["evidence", "marimo", "observable"])
+  account_id        = var.account_id
+  name              = "${var.pages_project}-${each.key}"
+  production_branch = "main"
+}
+
 resource "cloudflare_pages_domain" "lab" {
   account_id   = var.account_id
   project_name = cloudflare_pages_project.lab.name
@@ -92,7 +104,7 @@ resource "cloudflare_dns_record" "lab" {
   comment = "data-lab Pages site (managed by stefanzhelev/data-lab infra/)"
 }
 
-# ── Scoped API tokens for GitHub Actions (stored as secrets in github.tf) ───
+# ── Scoped R2 API token for bi/deploy.py (keys: tofu output, then .env) ─────
 
 data "cloudflare_account_api_token_permission_groups_list" "all" {
   account_id = var.account_id
@@ -101,7 +113,6 @@ data "cloudflare_account_api_token_permission_groups_list" "all" {
 locals {
   # Permission group name → id. Names can repeat across scopes, so take the first.
   permission_group = { for g in data.cloudflare_account_api_token_permission_groups_list.all.result : g.name => g.id... }
-  account_resource = "com.cloudflare.api.account.${var.account_id}"
   bucket_resource  = "com.cloudflare.edge.r2.bucket.${var.account_id}_default_${var.bucket_name}"
 }
 
@@ -109,7 +120,7 @@ locals {
 # the token: access key ID = token ID, secret access key = SHA-256 of the value.
 resource "cloudflare_account_token" "r2_data" {
   account_id = var.account_id
-  name       = "data-lab CI: R2 ${var.bucket_name}"
+  name       = "data-lab CI: R2 ${var.bucket_name}" # name kept so apply doesn't replace the token
   policies = [{
     effect = "allow"
     permission_groups = [
@@ -117,16 +128,5 @@ resource "cloudflare_account_token" "r2_data" {
       { id = local.permission_group["Workers R2 Storage Bucket Item Write"][0] },
     ]
     resources = jsonencode({ (local.bucket_resource) = "*" })
-  }]
-}
-
-# `wrangler pages deploy` only.
-resource "cloudflare_account_token" "pages_deploy" {
-  account_id = var.account_id
-  name       = "data-lab CI: Pages deploy"
-  policies = [{
-    effect            = "allow"
-    permission_groups = [{ id = local.permission_group["Pages Write"][0] }]
-    resources         = jsonencode({ (local.account_resource) = "*" })
   }]
 }

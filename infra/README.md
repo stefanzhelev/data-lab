@@ -4,16 +4,12 @@ Everything data-lab needs outside the repo, in one OpenTofu root applied locally
 
 | File | Manages |
 |---|---|
-| `cloudflare.tf` | R2 bucket (imported), its CORS policy, rewrite of `data.stefanzhelev.com/` → `/index.html`; Pages project `stefanzhelev-datalab` (`var.pages_project`) with `lab.stefanzhelev.com`; two scoped API tokens for CI |
-| `github.tf` | the Actions secrets the workflows read; `testpypi` and `pypi` environments (`pypi` needs your approval) |
+| `cloudflare.tf` | R2 bucket (imported), its CORS policy, rewrite of `data.stefanzhelev.com/` → `/index.html`; Pages project `stefanzhelev-datalab` (`var.pages_project`, the static HTML site at the root) with `lab.stefanzhelev.com`, and one project per BI tool, `stefanzhelev-datalab-{evidence,marimo,observable}`, that the root forwards `/<tool>/*` to; a scoped R2 API token for `bi/deploy.py` |
+| `github.tf` | `testpypi` and `pypi` environments (`pypi` needs your approval) |
 
-The CI tokens are minted here and written straight into GitHub secrets, so no credential is ever copied by hand:
-
-| Secret | Value |
-|---|---|
-| `CLOUDFLARE_API_TOKEN` | token limited to Pages Write; used by the `deploy` job in `ci.yml` |
-| `R2_ACCESS_KEY_ID` / `R2_SECRET_ACCESS_KEY` | token limited to object read/write on the bucket (ID / SHA-256 of value); used by the `deploy` job in `ci.yml` to upload files over Pages' 25 MiB limit to `lab-assets/` |
-| `CLOUDFLARE_ACCOUNT_ID`, `R2_BUCKET` | from `terraform.tfvars` |
+The R2 token (object read/write on the bucket) is minted here; `bi/deploy.py` uses it to upload files
+over Pages' 25 MiB limit to `lab-assets/`. Put its keys in `.env` as `R2_ACCESS_KEY_ID` /
+`R2_SECRET_ACCESS_KEY` from `tofu output -raw r2_access_key_id` / `tofu output -raw r2_secret_access_key`.
 
 Not managed: the bucket's custom domain `data.stefanzhelev.com` (the provider can't import it), and the PyPI pending publishers (PyPI has no provider).
 

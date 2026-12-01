@@ -6,7 +6,9 @@
   "scripts": {
     "dev": "observable preview",
     "build": "observable build",
-    "clean": "rm -rf src/.observablehq/cache"
+    "clean": "rm -rf src/.observablehq/cache",
+    "deploy": "cd ../.. && uv run --env-file .env bi/deploy.py observable --build",
+    "deploy:dry-run": "cd ../.. && uv run bi/deploy.py observable --build --dry-run"
   },
   "engines": {
     "node": ">=18"

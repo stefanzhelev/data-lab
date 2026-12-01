@@ -14,14 +14,14 @@ const logo = `<svg xmlns="http://www.w3.org/2000/svg" width="112" height="24" vi
 
 export default {
   root: "src",
-  base: "/observable/", // served under the Evidence site (the root), next to /marimo/
+  base: "/observable/", // served under the static HTML site (the root), next to /evidence/ and /marimo/
   title: "Data Lab · Observable",
   theme: "dark",
   header: `<a href="/" style="display:inline-flex;align-items:center">${logo}</a>`,
   footer: "", // no "Built with Observable" line (as on the Evidence site)
   pages: [
     {name: "Example", path: "/example"},
-    {name: "Energy", pages: [{name: "Electricity transition", path: "/energy/energy"}]},
+    {name: "Energy", pages: [{name: "Electricity transition", path: "/energy/electricity-transition"}]},
     {name: "Practice", pages: [{name: "Customer orders", path: "/practice/customer-orders"}]}
   ],
   pager: false,

@@ -10,7 +10,7 @@
 	import { STACK } from './GalleryCard.svelte';
 	import { cards, galleryQuery, sourceUrl } from './cards.js';
 
-	const base = addBasePath('/').replace(/\/$/, ''); // "" (the site is at the root)
+	const base = addBasePath('/').replace(/\/$/, ''); // "/evidence" (evidence.config.yaml)
 	$: path = $page.url.pathname.slice(base.length).replace(/\/$/, '') || '/';
 	$: card = cards.find((c) => c.href === path);
 	$: tools = (card?.stack ?? []).filter((key) => STACK[key]).map((key) => ({ key, ...STACK[key] }));

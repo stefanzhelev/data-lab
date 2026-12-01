@@ -9,7 +9,9 @@
     "dev": "evidence dev",
     "prebuild": "node scripts/data.mjs restore",
     "build": "evidence build",
-    "preview": "evidence preview"
+    "preview": "evidence preview",
+    "deploy": "cd ../.. && uv run --env-file .env bi/deploy.py evidence --build",
+    "deploy:dry-run": "cd ../.. && uv run bi/deploy.py evidence --build --dry-run"
   },
   "engines": {
     "node": ">=18"

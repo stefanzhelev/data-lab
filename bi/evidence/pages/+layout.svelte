@@ -2,8 +2,8 @@
 	// Evidence's default layout with the Data Lab logo (the stefanzhelev avatar and the site name,
 	// static/data-lab.svg) instead of Evidence's wordmark, and no sidebar: the index page's gallery
 	// is the navigation. One `logo` (not lightLogo/darkLogo): the mobile menu drawer only reads
-	// `logo` and would otherwise fall back to the Evidence wordmark. Logo URLs are used as given (the
-	// site has no basePath, see evidence.config.yaml). The favicons in static/ (favicon.ico,
+	// `logo` and would otherwise fall back to the Evidence wordmark. Logo URLs are used as given, so
+	// it carries the site's basePath (/evidence, evidence.config.yaml). The favicons in static/ (favicon.ico,
 	// icon.svg, apple-touch-icon.png, icon-192/512.png) are stefanzhelev.com's and replace Evidence's.
 	import '@evidence-dev/tailwind/fonts.css';
 	import '../app.css';
@@ -11,6 +11,7 @@
 	import { EvidenceDefaultLayout } from '@evidence-dev/core-components';
 	import { showQueries } from '@evidence-dev/component-utilities/stores';
 	import HeaderCrumbs from '$lib/HeaderCrumbs.svelte';
+	import { addBasePath } from '@evidence-dev/sdk/utils/svelte';
 	export let data;
 
 	// Queries start hidden on every visit. Evidence remembers the "Show queries" toggle (⋯ menu) in
@@ -27,7 +28,7 @@
 
 <!-- builtWithEvidence={false}: no "Built with Evidence" link. hideBreadcrumbs: they are shown in
 	the header instead (HeaderCrumbs). -->
-<EvidenceDefaultLayout {data} logo="/data-lab.svg" homePageName="Data Lab" hideSidebar
+<EvidenceDefaultLayout {data} logo={addBasePath('/data-lab.svg')} homePageName="Data Lab" hideSidebar
 	hideBreadcrumbs builtWithEvidence={false}>
 	<slot slot="content" />
 </EvidenceDefaultLayout>

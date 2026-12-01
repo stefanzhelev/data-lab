@@ -1,0 +1,9 @@
+# Cloudflare Pages redirects for lab.stefanzhelev.com (https://developers.cloudflare.com/pages/configuration/redirects/).
+# The site's root is this static HTML app (bi/static-html); every BI tool has a folder: /evidence/,
+# /marimo/, /observable/ (bi/deploy.py). Old links keep working: the Evidence dashboards were at the
+# root until 2026-12-01 under the same paths the static HTML ones have now (/energy/...), so those
+# need no redirect; the marimo notebooks were at /notebooks/ until 2026-11-30.
+# /marimo/* is served by the forwarding function, where these rules don't apply: renames inside a
+# tool's folder go in the tool's own _redirects (bi/marimo/_redirects).
+/notebooks/energy/energy/*   /marimo/notebooks/energy/electricity-transition/:splat 301
+/notebooks/*   /marimo/notebooks/:splat 301
