@@ -11,9 +11,8 @@ output "pages_dev_url" {
   value = "https://${cloudflare_pages_project.lab.subdomain}/"
 }
 
-# The R2 key pair of the CI token (cloudflare_account_token.r2_data: object read/write on the
-# bucket), the same values as the R2_ACCESS_KEY_ID / R2_SECRET_ACCESS_KEY Actions secrets
-# (github.tf), for `npm run deploy` in bi/static-html:
+# The R2 key pair of cloudflare_account_token.r2_data (object read/write on the bucket), for
+# R2_ACCESS_KEY_ID / R2_SECRET_ACCESS_KEY in .env, which bi/deploy.py reads:
 #   tofu output -raw r2_access_key_id; tofu output -raw r2_secret_access_key
 output "r2_access_key_id" {
   value     = cloudflare_account_token.r2_data.id
