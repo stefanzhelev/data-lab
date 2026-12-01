@@ -11,8 +11,8 @@ The CI tokens are minted here and written straight into GitHub secrets, so no cr
 
 | Secret | Value |
 |---|---|
-| `CLOUDFLARE_API_TOKEN` | token limited to Pages Write; used by the `deploy` job in `ci.yml` |
-| `R2_ACCESS_KEY_ID` / `R2_SECRET_ACCESS_KEY` | token limited to object read/write on the bucket (ID / SHA-256 of value); used by the `deploy` job in `ci.yml` to upload files over Pages' 25 MiB limit to `lab-assets/` |
+| `CLOUDFLARE_API_TOKEN` | token limited to Pages Write; used by `bi/deploy.py` |
+| `R2_ACCESS_KEY_ID` / `R2_SECRET_ACCESS_KEY` | token limited to object read/write on the bucket (ID / SHA-256 of value); used by `bi/deploy.py` to upload files over Pages' 25 MiB limit to `lab-assets/` |
 | `CLOUDFLARE_ACCOUNT_ID`, `R2_BUCKET` | from `terraform.tfvars` |
 
 Not managed: the bucket's custom domain `data.stefanzhelev.com` (the provider can't import it), and the PyPI pending publishers (PyPI has no provider).

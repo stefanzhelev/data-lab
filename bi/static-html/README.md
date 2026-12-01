@@ -25,8 +25,7 @@ Evidence pages.
 ## Deploy
 
 Each BI tool of [lab.stefanzhelev.com](https://lab.stefanzhelev.com) is its own Cloudflare Pages
-project and deploys on its own with `bi/deploy.py <tool>`, locally or from its workflow on `main`
-(`.github/workflows/<tool>.yml`):
+project and deploys on its own with `bi/deploy.py <tool>`, run locally (there are no deploy workflows):
 
 | Tool | Folder | Pages project | Deploy locally |
 |---|---|---|---|

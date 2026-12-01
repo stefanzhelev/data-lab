@@ -82,10 +82,10 @@ Every tool is its own Cloudflare Pages project, deployed on its own when it chan
 
 ## CI
 
+The BI sites are built, checked and deployed by hand from the dev environment (`bi/deploy.py <tool>`); CI doesn't build or deploy them. Lint (`uv run ruff check . && uv run ruff format --check .`), `marimo check` and the Jupyter notebook tests are also run locally.
+
 | Workflow | Runs on | Does |
 |---|---|---|
-| [`ci.yml`](.github/workflows/ci.yml) | every PR and push to `main`, except changes only in `infra/` or `dagster/` | ruff, `marimo check`, runs the Jupyter notebooks (their tests must pass) |
-| [`static-html.yml`](.github/workflows/static-html.yml), [`evidence.yml`](.github/workflows/evidence.yml), [`marimo.yml`](.github/workflows/marimo.yml), [`observable.yml`](.github/workflows/observable.yml) | PRs and pushes to `main` that touch that tool | builds the tool; on `main`, deploys it with `bi/deploy.py <tool>` |
 | [`infra.yml`](.github/workflows/infra.yml) | changes in `infra/` | `tofu fmt` and `tofu validate` (`tofu apply` runs locally) |
 | [`dagster.yml`](.github/workflows/dagster.yml) | started by hand | runs a Dagster job ([`dagster/README.md`](dagster/README.md)) |
 
