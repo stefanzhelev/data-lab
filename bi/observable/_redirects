@@ -1,0 +1,6 @@
+# Cloudflare Pages redirects of the Observable project (stefanzhelev-datalab-observable); bi/deploy.py
+# puts this file at the root of the deploy. The root project forwards /observable/* here and keeps
+# visitors on lab.stefanzhelev.com (bi/static-html/functions/_middleware.js).
+# The electricity-transition page was src/energy/energy.md until 2026-12-01.
+/observable/energy/energy        /observable/energy/electricity-transition 301
+/observable/energy/energy.html   /observable/energy/electricity-transition 301

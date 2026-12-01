@@ -10,7 +10,7 @@ Same files (`data/input/`) and the same SQL as `bi/marimo` and `bi/evidence`.
 | `src/data/*.parquet.py` | data loaders: DuckDB reads `data/input/*.csv` at build time (orders and customers as raw text, like `bi/evidence/sources`) |
 | `src/index.md` | card gallery (cards show a letter, no screenshots) |
 | `src/practice/customer-orders.md` | the cleaning SQL as DuckDB views, queried by ```` ```sql ```` blocks |
-| `src/energy/energy.md`, `src/example.md` | the other two dashboards |
+| `src/energy/electricity-transition.md`, `src/example.md` | the other two dashboards |
 
 ```bash
 npm ci

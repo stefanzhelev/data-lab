@@ -11,19 +11,19 @@ and /observable/* to the tools' projects (bi/static-html/functions/_middleware.j
 project holds its site under the same folder (evidence/…), so paths are the same on both. The projects
 are in infra/cloudflare.tf.
 
-    uv run --env-file .env bi/deploy.py evidence --build   # locally (`npm run deploy` in bi/<tool>)
-    uv run bi/deploy.py evidence                           # CI: the build is already in its folder
+    uv run --env-file .env bi/deploy.py evidence --build   # what `npm run deploy` in bi/<tool> runs
+    uv run --env-file .env bi/deploy.py evidence           # deploy an existing build
     ... --dry-run                                          # everything but the uploads
 
 Steps: (build,) put the site under its folder in a staging directory (dist/<tool>/), move files over
 Pages' 25 MiB limit (the DuckDB-WASM builds of Evidence and Observable Framework) to R2 behind
 data.stefanzhelev.com/lab-assets/<folder>/ and point the site at them, `wrangler pages deploy`.
 
-Environment (from .env locally, from GitHub secrets in CI):
+Environment (from .env):
     CLOUDFLARE_API_TOKEN, CLOUDFLARE_ACCOUNT_ID    Pages deploy (read by wrangler)
     R2_ACCESS_KEY_ID, R2_SECRET_ACCESS_KEY         R2 uploads (Evidence, Observable): the key pair of
-                                                   the CI token infra/ creates; locally from
-                                                   `tofu output` (bi/static-html/README.md)
+                                                   the R2 token infra/ creates, from
+                                                   `tofu output` (infra/README.md)
     R2_BUCKET                                      default: data-lab (infra/terraform.tfvars)
 A real deploy first checks these are set and that the R2 keys can write, so it fails before building.
 """
@@ -96,9 +96,9 @@ def r2() -> tuple[dict[str, str], str, str]:
 
 
 HOW_TO_R2 = (
-    "R2_ACCESS_KEY_ID and R2_SECRET_ACCESS_KEY must be the key pair of the CI token infra/ creates for the bucket "
-    "(object read/write). Locally: cd infra && tofu output -raw r2_access_key_id / r2_secret_access_key, "
-    "into .env (see bi/static-html/README.md)."
+    "R2_ACCESS_KEY_ID and R2_SECRET_ACCESS_KEY must be the key pair of the R2 token infra/ creates for the bucket "
+    "(object read/write): cd infra && tofu output -raw r2_access_key_id / r2_secret_access_key, "
+    "into .env (see infra/README.md)."
 )
 
 
@@ -131,6 +131,10 @@ def check_access(tool: Tool) -> None:
     print(f"R2: the keys can write to {bucket}/lab-assets/")
 
 
+def tool_name(tool: Tool) -> str:
+    return next(name for name, t in TOOLS.items() if t is tool)
+
+
 def stage(tool: Tool, staging: Path) -> Path:
     """The built site under its folder in a fresh staging directory; returns the site's directory there."""
     if not (tool.output / "index.html").is_file():
@@ -139,6 +143,11 @@ def stage(tool: Tool, staging: Path) -> Path:
     site = staging / tool.folder if tool.folder else staging
     shutil.copytree(tool.output, site)
     print(f"staged {tool.output.relative_to(REPO)} at {site.relative_to(REPO)}")
+    # A tool's own redirects (paths renamed inside its folder) go at the root of its project.
+    redirects = BI / tool_name(tool) / "_redirects"
+    if tool.folder and redirects.is_file():
+        shutil.copy(redirects, staging / "_redirects")
+        print(f"staged {redirects.relative_to(REPO)}")
     return site
 
 

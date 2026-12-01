@@ -17,7 +17,7 @@ The same content in each tool:
 
 | | Static HTML | Evidence | marimo | Observable |
 |---|---|---|---|---|
-| **Electricity transition**: who is moving off fossil electricity? (Our World in Data) | `/energy/electricity-transition/` | `/evidence/energy/electricity-transition/` | `/marimo/notebooks/energy/energy/` | `/observable/energy/energy` |
+| **Electricity transition**: who is moving off fossil electricity? (Our World in Data) | `/energy/electricity-transition/` | `/evidence/energy/electricity-transition/` | `/marimo/notebooks/energy/electricity-transition/` | `/observable/energy/electricity-transition` |
 | **EU energy report**: 14 sections on Eurostat's energy database | `/energy/eurostat/` | `/evidence/energy/eurostat/` | | |
 | **Customer orders**: cleaning and reconciling a messy orders feed | | | `/marimo/notebooks/practice/customer-orders/` | `/observable/practice/customer-orders` |
 
@@ -55,19 +55,19 @@ source APIs. To refresh them, run `npm run sources` in the tool's folder and com
 Eurostat data is read from its API; the rest comes from `data/input/`.
 
 **marimo notes.** Notebooks that read `data/` run once at build time (`mode: html` in
-`bi/marimo/marimo.yaml`). `html-wasm` notebooks run in the browser, so `energy.py` fetches its CSV from
+`bi/marimo/marimo.yaml`). `html-wasm` notebooks run in the browser, so `electricity_transition.py` fetches its CSV from
 GitHub (`main`) there. A package a notebook imports also goes in `pyproject.toml`'s `dev` group, since
 barnacles exports the notebooks in this environment.
 
 ## Deploy
 
-Every tool is its own Cloudflare Pages project, deployed on its own when it changes:
+Every tool is its own Cloudflare Pages project, deployed on its own from the dev environment:
 
 | Tool | Pages project | Deploy locally |
 |---|---|---|
 | Static HTML (`/`) | `stefanzhelev-datalab`, with the custom domain | `npm run deploy` in `bi/static-html` |
 | Evidence (`/evidence/`) | `stefanzhelev-datalab-evidence` | `npm run deploy` in `bi/evidence` |
-| marimo (`/marimo/`) | `stefanzhelev-datalab-marimo` | `uv run --env-file .env bi/deploy.py marimo --build` |
+| marimo (`/marimo/`) | `stefanzhelev-datalab-marimo` | `npm run deploy` in `bi/marimo` |
 | Observable (`/observable/`) | `stefanzhelev-datalab-observable` | `npm run deploy` in `bi/observable` |
 
 - The root project forwards `/evidence/*`, `/marimo/*` and `/observable/*` to the tools' projects

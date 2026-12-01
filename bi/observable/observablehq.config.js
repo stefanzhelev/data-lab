@@ -21,7 +21,7 @@ export default {
   footer: "", // no "Built with Observable" line (as on the Evidence site)
   pages: [
     {name: "Example", path: "/example"},
-    {name: "Energy", pages: [{name: "Electricity transition", path: "/energy/energy"}]},
+    {name: "Energy", pages: [{name: "Electricity transition", path: "/energy/electricity-transition"}]},
     {name: "Practice", pages: [{name: "Customer orders", path: "/practice/customer-orders"}]}
   ],
   pager: false,

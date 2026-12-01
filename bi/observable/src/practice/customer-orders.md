@@ -8,8 +8,7 @@ title: Customer orders
 `data/input/orders.csv`) with about 15 planted defects: padded IDs, `£1,200.00` amounts, impossible
 dates, conflicting duplicates, unknown customers. The SQL below cleans what it can, **quarantines
 what it can't, with a reason**, and reconciles every input row. Same files and same SQL as the
-[marimo](https://lab.stefanzhelev.com/marimo/notebooks/practice/customer-orders/) and
-[Evidence](https://lab.stefanzhelev.com/practice/customer-orders/) versions.
+[marimo version](https://lab.stefanzhelev.com/marimo/notebooks/practice/customer-orders/).
 
 ```js
 // The cleaning steps as views (the same SQL as the marimo notebook), in this page's own database.

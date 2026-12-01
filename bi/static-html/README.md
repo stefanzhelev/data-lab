@@ -31,7 +31,7 @@ project and deploys on its own with `bi/deploy.py <tool>`, run locally (there ar
 |---|---|---|---|
 | static HTML (this app) | `/` | `stefanzhelev-datalab` (has the custom domain) | `npm run deploy` here |
 | Evidence | `/evidence/` | `stefanzhelev-datalab-evidence` | `npm run deploy` in `bi/evidence` |
-| marimo | `/marimo/` | `stefanzhelev-datalab-marimo` | `uv run --env-file .env bi/deploy.py marimo --build` (repo root) |
+| marimo | `/marimo/` | `stefanzhelev-datalab-marimo` | `npm run deploy` in `bi/marimo` |
 | Observable | `/observable/` | `stefanzhelev-datalab-observable` | `npm run deploy` in `bi/observable` |
 
 This app's project forwards `/evidence/*`, `/marimo/*` and `/observable/*` to the others with a Pages
@@ -47,7 +47,7 @@ A deploy publishes your working tree as it is, committed or not. It reads the re
 | `CLOUDFLARE_API_TOKEN`, `CLOUDFLARE_ACCOUNT_ID` | the Pages deploy (wrangler) |
 | `R2_ACCESS_KEY_ID`, `R2_SECRET_ACCESS_KEY`, `R2_BUCKET` (default `data-lab`) | Evidence and Observable only: uploading their DuckDB-WASM files, over Pages' 25 MiB limit, to R2 |
 
-The R2 keys are those of the token `infra/` creates for CI (object read/write on the bucket; other R2
+The R2 keys are those of the token `infra/` creates for deploys (object read/write on the bucket; other R2
 keys may not be allowed to write to it). Once, from the repo root (direnv loads the tofu state
 passphrase):
 

@@ -29,7 +29,7 @@ items:                           # per-path overrides; notebooks show up without
   "notebooks/energy":
     title: Energy
     description: Public energy data from Our World in Data.
-  "notebooks/energy/energy.py":
+  "notebooks/energy/electricity_transition.py":
     title: Electricity transition
     description: Who is moving off fossil electricity? OWID energy data, runs in your browser; compare with the Evidence version.
     # html-wasm (the default): the country picker re-runs in the browser. In the browser the
