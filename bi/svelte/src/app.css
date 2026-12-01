@@ -1,0 +1,89 @@
+/* Site-wide colours per theme (html[data-theme], set in app.html and by the header's toggle).
+   The chart colours are in src/lib/palette.js. */
+:root {
+	color-scheme: dark;
+	--page: #0b0b0b;
+	--surface: #191919;
+	--text: #efefef;
+	--muted: #9c9c9c;
+	--border: #303030;
+	--accent: #6aabf1;
+	--good: #53c556;
+	--critical: #eb6263;
+}
+:root[data-theme='light'] {
+	color-scheme: light;
+	--page: #f9f9f9;
+	--surface: #ffffff;
+	--text: #191919;
+	--muted: #666666;
+	--border: #e2e2e2;
+	--accent: #1b64be;
+	--good: #006c10;
+	--critical: #c42e2f;
+}
+
+* {
+	box-sizing: border-box;
+}
+html {
+	background: var(--page);
+	color: var(--text);
+	font-family: system-ui, -apple-system, 'Segoe UI', sans-serif;
+	line-height: 1.5;
+}
+body {
+	margin: 0;
+}
+a {
+	color: var(--accent);
+}
+img {
+	display: block;
+}
+:root:not([data-theme='light']) .light-only,
+:root[data-theme='light'] .dark-only {
+	display: none;
+}
+
+/* jumping to a heading (On this page, the EU report's section links) clears the sticky header */
+h2,
+h3 {
+	scroll-margin-top: 4.5rem;
+}
+h1 {
+	font-size: 1.75rem;
+	margin: 0.5rem 0 0.75rem;
+}
+h2 {
+	font-size: 1.25rem;
+	margin: 2.5rem 0 0.25rem;
+}
+/* a rule above each section of a dashboard */
+main h2 {
+	padding-top: 1rem;
+	border-top: 1px solid var(--border);
+}
+h2 + p {
+	margin-top: 0;
+	color: var(--muted);
+}
+
+/* A section's chart, table or numbers sit on a panel */
+.panel {
+	background: var(--surface);
+	border: 1px solid var(--border);
+	border-radius: 8px;
+	padding: 1rem;
+	margin-top: 0.75rem;
+}
+.row {
+	display: flex;
+	flex-wrap: wrap;
+	gap: 1.5rem 2.5rem;
+}
+
+/* A chart or table with save/download buttons (ExportButtons.svelte) in its top right corner */
+.exportable {
+	position: relative;
+}

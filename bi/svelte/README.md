@@ -1,0 +1,82 @@
+# Data Lab · SvelteKit
+
+The Evidence dashboards (`bi/evidence`) rebuilt as a plain [SvelteKit](https://svelte.dev/docs/kit) app:
+[DuckDB](https://duckdb.org/docs/api/node_neo/overview) runs the SQL and writes small JSON files,
+[ECharts](https://echarts.apache.org/) draws them. No SQL runs in the browser.
+
+```bash
+npm ci
+npm run sources   # run the SQL in sources/ with DuckDB -> static/data/**/*.json (commit them)
+npm run sources -- --cached eurostat   # the same, reusing the raw tables cached by the last full run
+npm run dev       # http://localhost:5173/
+npm run build     # static site in build/ (every page prerendered); npm run preview serves it
+npm run check     # svelte-check (types in JSDoc)
+```
+
+`npm run sources -- energy` runs one source only. A full run reads every source again (Eurostat's
+35 datasets take about 15 seconds, loaded in parallel) and caches the raw tables in
+`.cache/<source>.duckdb` (not in git); `--cached` reads them from there, for working on the queries.
+
+Two dashboards: **Electricity transition** (`/energy/electricity-transition/`, OWID data) and the
+**EU energy report** (`/energy/eurostat/`, 14 sections and 47 charts on Eurostat data), the same as the
+Evidence pages.
+
+## Layout
+
+The same structure as the Evidence project, with SvelteKit's folder names:
+
+| Evidence | Here | What |
+|---|---|---|
+| `sources/<source>/<query>.sql` (source queries) | `sources/<source>/tables/<name>.sql` | Raw tables, loaded first (in parallel) as table `<name>` and not exported; the Eurostat ones are copies of Evidence's |
+| `sources/<source>/connection.yaml` | `sources/<source>/connection.sql` | Runs next, in the same in-memory DuckDB: loads files, defines shared tables and views (the Evidence page's shared queries) |
+| the SQL blocks in a page | `sources/<source>/<page>/[<section>/]<query>.sql` | One query per result the page draws -> `static/data/<source>/<page>/.../<query>.json` |
+| `source-data/` (committed query results) | `static/data/` (committed JSON) | What `dev` and `build` read; CI never needs DuckDB or the source files |
+| `pages/<topic>/<page>/index.md` | `src/routes/<topic>/<page>/+page.svelte` (+ `+page.js` loads its JSON) | One folder per page, with its card images `thumbnail.png` / `thumbnail-dark.png` |
+| `components/` | `src/lib/` | `OnThisPage` (the dashboards' sticky "On this page" column on wide screens, built from their `h2`/`h3` headings), `PageTitle` (a page's `<h1>` and tab title, "<title> · Data Lab", from its card in `cards.js`), `Chart` (ECharts, 16:9) and `DataTable`, both with save-image and download-data buttons on hover (`ExportButtons`, `export.js`), `charts.js` (line, stacked area and bar chart options from a wide table, with fixed colours per series name), `BigValue`, `Dropdown`, `ButtonGroup`, and the home page's `Gallery` (topic and technology filters, `PillRow`, `GalleryCard`); the cards are in `cards.js`, the technologies and their icons in `stack.js` |
+| `static/` | `static/` | Favicons, logo, default card images |
+
+SQL paths are relative to `bi/svelte/` (e.g. `read_csv('../../data/input/owid_energy.csv')`).
+
+## The JSON: only what the charts need
+
+`scripts/sources.mjs` writes every result as a table, `{"columns": [...], "rows": [[...], ...]}`: the
+column names once instead of on every row. ECharts reads that directly as a dataset
+(`dataset: { dimensions: columns, source: rows }`), and `objects()` in `src/lib/data.js` turns it into
+row objects for the other components. Keep the files small in the SQL itself: select only the columns
+a chart draws, round values to the precision shown, and pivot to wide form (one column per series)
+where the chart has several series.
+
+## Interactivity happens in the sources
+
+Anything a viewer can pick is precomputed. A query that starts with
+
+```sql
+-- split: country
+```
+
+is written once per value of that column, without the column:
+`<query>/<value-slug>.json`, plus `<query>/index.json`, which lists each value with its file. A
+dropdown takes its options from the index and fetches only the picked file (`useSplit` in
+`src/lib/split.svelte.js`). Several columns work too: `-- split: country, sector` writes one file
+per country and sector (the EU report's sector buttons and country dropdown). The Electricity
+transition page loads ~20 KB of JSON up front; each country in its dropdown is a ~1 KB file.
+Searching and paging the data table only filter rows the page already has.
+
+## Adding a page
+
+1. Write its queries in `sources/<source>/<topic>/<page>/` (or a new source with its own
+   `tables/` and `connection.sql`) and run `npm run sources`.
+2. Add `src/routes/<topic>/<page>/+page.js` (load the JSON with `tables()` from `#lib/data.js`) and
+   `+page.svelte` (charts with `<Chart name="file-name" data={table} option={(p) => ({ ... })}/>`:
+   `p` is the theme's palette, so charts recolour with the light/dark toggle; `data` is what the
+   download button saves as CSV, `name` names the PNG and CSV files).
+3. Add a card to `src/lib/cards.js` (its `stack` lists keys of `src/lib/stack.js`; add a tool and its icon there). After `npm run build`, make its card images with
+   `uv run bi/thumbnails.py svelte <topic>/<page>` (from the repo root: a screenshot of the page's first
+   chart), rebuild, and commit them. Start the page with `<PageTitle />`; its title (in title case) is
+   the card's.
+
+The home page filters by topic and technology, kept in the URL (`/?topic=Energy&technology=duckdb`),
+like the Evidence gallery; the header's topic crumb links to the gallery filtered by it.
+
+Chart colours are in `src/lib/palette.js` (a colourblind-checked categorical order, and a
+one-hue sequential ramp per theme); page colours in `src/app.css`. Dark is the default.

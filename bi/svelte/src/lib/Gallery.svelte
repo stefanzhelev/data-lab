@@ -1,0 +1,116 @@
+<!--
+	The home page's gallery (like bi/evidence/components/Gallery.svelte): two filter lines, a topic
+	and a technology (icon and name), then a grid of GalleryCards. Both lists come from the cards
+	themselves, in the order they first appear, and the two filters combine.
+	The filters live in the URL, ?topic=Energy&technology=duckdb (a STACK key in stack.js); a missing
+	parameter means all. Picking a pill rewrites the URL in place (no history entry, no page load),
+	and links such as the header's topic crumb (galleryQuery in cards.js) open the gallery filtered.
+-->
+<script>
+	import { onMount } from 'svelte';
+	import { afterNavigate, replaceState } from '$app/navigation';
+	import GalleryCard from './GalleryCard.svelte';
+	import PillRow from './PillRow.svelte';
+	import { STACK } from './stack.js';
+
+	/** @type {{items: import('./cards.js').Card[]}} */
+	let { items } = $props();
+
+	const unique = (/** @type {string[]} */ values) => [...new Set(values)];
+	const topics = $derived(unique(items.map((i) => i.topic).filter(Boolean)).map((t) => ({ key: t, label: t })));
+	const techs = $derived(
+		unique(items.flatMap((i) => i.stack))
+			.filter((key) => STACK[key])
+			.map((key) => ({ key, label: STACK[key].name, icon: STACK[key] }))
+	);
+
+	/** @type {string | null} */
+	let topic = $state(null);
+	/** @type {string | null} */
+	let technology = $state(null);
+	const shown = $derived(
+		items.filter((i) => (!topic || i.topic === topic) && (!technology || i.stack.includes(technology)))
+	);
+
+	// URL -> filters on arrival (first load, or a link from another page) and after navigations while
+	// mounted (the logo back to plain /). Read from location: prerendered pages have no query string.
+	let ready = $state(false);
+	function readUrl() {
+		const q = new URLSearchParams(location.search);
+		topic = q.get('topic');
+		technology = q.get('technology');
+		ready = true;
+	}
+	onMount(readUrl);
+	afterNavigate(readUrl);
+
+	// filters -> URL, keeping any other parameters
+	$effect(() => {
+		if (!ready) return;
+		const url = new URL(location.href);
+		for (const [key, value] of /** @type {const} */ ([['topic', topic], ['technology', technology]])) {
+			if (value) url.searchParams.set(key, value);
+			else url.searchParams.delete(key);
+		}
+		if (url.href !== location.href) replaceState(url, {});
+	});
+</script>
+
+<div class="filters">
+	<PillRow label="Topic" allLabel="All topics" items={topics} bind:selected={topic} />
+	<PillRow label="Technology" allLabel="All technologies" items={techs} bind:selected={technology} />
+</div>
+
+{#if shown.length}
+	<div class="grid">
+		{#each shown as item (item.href)}
+			<GalleryCard {...item} />
+		{/each}
+	</div>
+{:else}
+	<div class="empty">
+		<p>Nothing matches these filters.</p>
+		<button type="button" onclick={() => ((topic = null), (technology = null))}>Show all</button>
+	</div>
+{/if}
+
+<style>
+	.filters {
+		display: flex;
+		flex-direction: column;
+		gap: 0.75rem;
+		margin-top: 0.5rem;
+	}
+	.grid {
+		display: grid;
+		gap: 1.25rem;
+		grid-template-columns: repeat(auto-fill, minmax(17rem, 1fr));
+		margin-top: 1.5rem;
+	}
+	/* tall enough for an open "More" menu to hang over it without making the page scroll */
+	.empty {
+		display: flex;
+		flex-direction: column;
+		align-items: center;
+		justify-content: center;
+		gap: 0.75rem;
+		min-height: 24rem;
+		margin-top: 1.5rem;
+		border: 1px dashed var(--border);
+		border-radius: 8px;
+		color: var(--muted);
+	}
+	.empty p {
+		margin: 0;
+	}
+	.empty button {
+		font: inherit;
+		color: var(--accent);
+		background: none;
+		border: 0;
+		cursor: pointer;
+	}
+	.empty button:hover {
+		text-decoration: underline;
+	}
+</style>
