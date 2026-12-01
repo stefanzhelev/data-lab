@@ -1,7 +1,7 @@
 """Screenshot pages of a built BI site for the gallery cards on its index page.
 
-Evidence and the SvelteKit app (`svelte`, src/routes/<route>/+page.svelte, same rules, but the image is the
-page's first chart): run by hand after
+Evidence and the static HTML app (`static-html`, SvelteKit, src/routes/<route>/+page.svelte, same rules,
+but the image is the page's first chart): run by hand after
 `npm run build`, then commit the images (CI takes no screenshots). Each Evidence page is a folder,
 pages/<route>/index.md, and its images are written next to it (thumbnail.png for the light theme,
 thumbnail-dark.png); pages without them show the defaults in static/.
@@ -10,7 +10,7 @@ thumbnail-dark.png); pages without them show the defaults in static/.
     uv run bi/thumbnails.py evidence                                # every page
     uv run bi/thumbnails.py evidence energy/electricity-transition  # one or more pages
 
-Serves the build under its base path (Evidence at the root), loads
+Serves the build under its base path (Evidence at /evidence/, the static HTML app at the root), loads
 each page, hides the site's header and sidebar, and screenshots the top of the page at 16:9. Uses the Chromium that
 `uv run playwright install chromium` installs (or `barnacles install-browser`).
 """
@@ -52,7 +52,7 @@ SITES = {
     "evidence": Site(
         project=BI / "evidence",
         build="build",
-        base="",
+        base="evidence",
         pages="pages",
         content="article",
         hide="header, aside, nav, .toc, [class*='sidebar']",
@@ -60,8 +60,8 @@ SITES = {
         trailing_slash=True,
         next_to_page=True,
     ),
-    "svelte": Site(
-        project=BI / "svelte",
+    "static-html": Site(
+        project=BI / "static-html",
         build="build",
         base="",
         pages="src/routes",

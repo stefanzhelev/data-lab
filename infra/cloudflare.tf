@@ -76,6 +76,18 @@ resource "cloudflare_pages_project" "lab" {
   production_branch = "main"
 }
 
+# One Pages project per BI tool under its folder of lab.stefanzhelev.com, each deployed on its own
+# (bi/deploy.py <tool>, .github/workflows/<tool>.yml). The site's root project (above, the static HTML
+# dashboards) forwards /<tool>/* to them (bi/static-html/functions/_middleware.js), so only the root
+# project has the custom domain. pages.dev names are global: check `tofu output tool_pages_dev`
+# against the hosts in that middleware after the first apply.
+resource "cloudflare_pages_project" "tool" {
+  for_each          = toset(["evidence", "marimo", "observable"])
+  account_id        = var.account_id
+  name              = "${var.pages_project}-${each.key}"
+  production_branch = "main"
+}
+
 resource "cloudflare_pages_domain" "lab" {
   account_id   = var.account_id
   project_name = cloudflare_pages_project.lab.name

@@ -4,7 +4,7 @@ Everything data-lab needs outside the repo, in one OpenTofu root applied locally
 
 | File | Manages |
 |---|---|
-| `cloudflare.tf` | R2 bucket (imported), its CORS policy, rewrite of `data.stefanzhelev.com/` → `/index.html`; Pages project `stefanzhelev-datalab` (`var.pages_project`) with `lab.stefanzhelev.com`; two scoped API tokens for CI |
+| `cloudflare.tf` | R2 bucket (imported), its CORS policy, rewrite of `data.stefanzhelev.com/` → `/index.html`; Pages project `stefanzhelev-datalab` (`var.pages_project`, the static HTML site at the root) with `lab.stefanzhelev.com`, and one project per BI tool, `stefanzhelev-datalab-{evidence,marimo,observable}`, that the root forwards `/<tool>/*` to; two scoped API tokens for CI |
 | `github.tf` | the Actions secrets the workflows read; `testpypi` and `pypi` environments (`pypi` needs your approval) |
 
 The CI tokens are minted here and written straight into GitHub secrets, so no credential is ever copied by hand:

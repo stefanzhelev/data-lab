@@ -8,7 +8,7 @@ toc: false
 The [marimo gallery](https://lab.stefanzhelev.com/marimo/) rebuilt in
 [Observable Framework](https://observablehq.com/framework/): the same files from `data/input/` and
 the same SQL, so each dashboard can be compared with its [marimo](https://lab.stefanzhelev.com/marimo/) and
-[Evidence](https://lab.stefanzhelev.com/) versions.
+[Evidence](https://lab.stefanzhelev.com/evidence/) versions.
 
 ```js
 // One card per page. Cards have no screenshot: the image area shows the folder's (or title's) first letter.
