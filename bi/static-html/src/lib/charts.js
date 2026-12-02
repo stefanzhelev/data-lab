@@ -32,11 +32,14 @@ const GROUPS = [
 GROUPS.forEach((names, slot) => names.forEach((n) => (SLOTS[n] = slot)));
 
 /**
- * Colours for a chart's series, by name: known names keep their slot, the rest fill the free ones.
+ * Colours for a chart's series, by name: known names keep their slot, the rest fill the free ones;
+ * a single series with no slot of its own takes the brand colour.
  * @param {string[]} names
  * @param {Palette} p
  */
 export function seriesColors(names, p) {
+	// a lone series that isn't a recurring name (a source with its own slot) is just "the data": brand colour
+	if (names.length === 1 && SLOTS[names[0]] === undefined) return [p.brand];
 	const used = new Set();
 	/** @type {(number | undefined)[]} */
 	const slots = names.map((n) => {

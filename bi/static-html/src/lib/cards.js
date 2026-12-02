@@ -27,6 +27,14 @@ export const cards = [
 		topic: 'Energy',
 		stack: ['html'],
 		description: 'The EU energy system in fourteen sections, from supply and imports to prices, on Eurostat data.'
+	},
+	{
+		title: 'Static BI as Code',
+		href: '/data-stack/static-bi/',
+		topic: 'Data stack',
+		stack: ['html'],
+		description:
+			'Evidence, Observable, marimo and static HTML build the same dashboard: build, agents, Git, deployment, interactivity and load time compared.'
 	}
 ];
 

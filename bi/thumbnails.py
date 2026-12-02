@@ -1,7 +1,7 @@
 """Screenshot pages of a built BI site for the gallery cards on its index page.
 
 Evidence and the static HTML app (`static-html`, SvelteKit, src/routes/<route>/+page.svelte, same rules,
-but the image is the page's first chart): run by hand after
+but the image is the page's first chart, or the element marked `data-thumbnail` when it has one): run by hand after
 `npm run build`, then commit the images (CI takes no screenshots). Each Evidence page is a folder,
 pages/<route>/index.md, and its images are written next to it (thumbnail.png for the light theme,
 thumbnail-dark.png); pages without them show the defaults in static/.
@@ -32,6 +32,16 @@ from playwright.sync_api import sync_playwright
 BI = Path(__file__).resolve().parent
 WIDTH = 640  # same size as the barnacles thumbnails (16:9)
 HEIGHT = 360
+STYLED = "[...document.querySelectorAll('link[rel=stylesheet]')].every(l => l.sheet)"  # every stylesheet loaded
+# Load every image now, retrying failures, including those only shown in the other theme (hidden ones
+# are fetched late, when the theme changes, and the local server sometimes drops a request).
+PRELOAD = """async () => Promise.all([...document.images].map(async (img) => {
+    for (let i = 0; i < 3; i++) {
+        const copy = new Image();
+        copy.src = img.currentSrc || img.src;
+        try { await copy.decode(); return; } catch { await new Promise((r) => setTimeout(r, 200)); }
+    }
+}))"""
 
 
 @dataclass(frozen=True)
@@ -96,7 +106,7 @@ def routes(site: Site) -> list[str]:
     found = set()
     for p in root.rglob(site.page_glob):
         rel = p.relative_to(root)
-        if rel.parts[0].startswith((".", "_", "data")):
+        if rel.parts[0].startswith((".", "_")) or rel.parts[0] == "data":  # Observable's src/data/
             continue
         route = (rel.parent if p.name in ("index.md", "+page.svelte") else rel.with_suffix("")).as_posix()
         if route != ".":
@@ -142,31 +152,53 @@ def main(name: str, only: list[str]) -> None:
                 page = browser.new_page(viewport={"width": 720, "height": 900}, device_scale_factor=2)
                 for route in pages:
                     url = f"{base}/{route}{'/' if site.trailing_slash else ''}"
-                    for _attempt in range(3):  # the local server sometimes drops a query file
+                    for _attempt in range(3):  # the local server sometimes drops a query file or stylesheet
                         page.goto(url, wait_until="networkidle")
                         page.wait_for_timeout(2500)  # charts finish rendering after the queries
-                        if not page.get_by_text("Application Error").count():
+                        styled = page.evaluate(STYLED)
+                        if styled and not page.get_by_text("Application Error").count():
                             break
                     else:
                         raise SystemExit(f"{route}: the page shows an error, not saving its thumbnail")
+                    page.evaluate(PRELOAD)
                     page.add_style_tag(content=f"{site.hide} {{ display: none !important; }}")
                     page.wait_for_timeout(300)
+                    # A page can pick its card image with a data-thumbnail attribute (e.g. a tier list):
+                    # all of that element, alone on the page background (the rest of the page is hidden)
+                    # and centred in the 16:9 frame, on a wider page so it is less tall. Otherwise the
+                    # site's `content` (a page's first chart), cut to 16:9 from the top.
+                    chosen = page.locator("[data-thumbnail]")
+                    whole = chosen.count() > 0
+                    page.set_viewport_size({"width": 1280 if whole else 720, "height": 900})
+                    target = chosen.first if whole else page.locator(site.content).first
+                    if whole:
+                        page.add_style_tag(
+                            content="body * { visibility: hidden !important; }"
+                            " [data-thumbnail], [data-thumbnail] * { visibility: visible !important; }"
+                        )
                     # The clip is in viewport coordinates: bring the target (e.g. a chart further down
-                    # the page) to the top first, so all of it is on screen.
-                    target = page.locator(site.content).first
-                    target.evaluate("e => e.scrollIntoView({block: 'start'})")
+                    # the page) on screen first, so all of it is in the shot.
+                    target.evaluate("(e, whole) => e.scrollIntoView({block: whole ? 'center' : 'start'})", whole)
                     page.wait_for_timeout(800)  # charts draw when they get a size
                     box = target.bounding_box()
                     pad = 16  # a small margin around the content, like the barnacles thumbnails
-                    width = box["width"] + 2 * pad
-                    x, y = max(box["x"] - pad, 0), max(box["y"] - pad, 0)
-                    clip = {"x": x, "y": y, "width": width, "height": width * HEIGHT / WIDTH}
+                    width, height = box["width"] + 2 * pad, box["height"] + 2 * pad
+                    if whole and height > width * HEIGHT / WIDTH:  # too tall: widen around it to 16:9
+                        width = height * WIDTH / HEIGHT
+                    height = width * HEIGHT / WIDTH
+                    x = max(box["x"] + box["width"] / 2 - width / 2, 0)
+                    y = max(box["y"] + box["height"] / 2 - height / 2 if whole else box["y"] - pad, 0)
+                    # in page coordinates, with full_page below: a clip can then reach past the viewport
+                    # (a target at the end of the page can't be scrolled to the middle)
+                    sx, sy = page.evaluate("[window.scrollX, window.scrollY]")
+                    clip = {"x": x + sx, "y": y + sy, "width": width, "height": height}
                     written = []
                     for theme, path in targets(site, route).items():
                         if theme:
                             page.evaluate("t => document.documentElement.setAttribute('data-theme', t)", theme)
                             page.wait_for_timeout(800)  # charts re-colour on a theme change
-                        page.screenshot(path=path, clip=clip, scale="device")  # 2x, then scaled down: sharper
+                        # 2x, then scaled down: sharper
+                        page.screenshot(path=path, clip=clip, full_page=True, scale="device")
                         _resize(browser, path)
                         written.append(path.relative_to(site.project).as_posix())
                     print(f"  {route} -> {', '.join(written)}")
