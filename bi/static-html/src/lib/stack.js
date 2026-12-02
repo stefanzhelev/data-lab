@@ -30,6 +30,10 @@ export const STACK = {
 	duckdb: { name: 'DuckDB', light: duckdb('#000'), dark: duckdb('#9ca3af') },
 	// A 128px copy of assets.stefanzhelev.com/logos/dbt/dbt_128x128.png (one logo for both themes).
 	dbt: { name: 'dbt', light: asset('logos/dbt.png'), dark: asset('logos/dbt.png') },
+	// The orchestrator and the lakehouse format of the Eurostat AI adoption pipeline: 128px copies of
+	// assets.stefanzhelev.com/logos/<tool>/<tool>_128x128.png (one logo for both themes).
+	dagster: { name: 'Dagster', light: asset('logos/dagster.png'), dark: asset('logos/dagster.png') },
+	ducklake: { name: 'DuckLake', light: asset('logos/ducklake.png'), dark: asset('logos/ducklake.png') },
 	// The coding agent the pages were built with (every card lists it). A 128px copy of
 	// assets.stefanzhelev.com/logos/claude-code/claude-code_128x128.png (one logo for both themes).
 	'claude-code': { name: 'Claude Code', light: asset('logos/claude-code.png'), dark: asset('logos/claude-code.png') },

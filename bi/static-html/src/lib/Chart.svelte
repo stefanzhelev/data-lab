@@ -8,6 +8,7 @@
 	Hovering (or tabbing into) the chart shows two buttons: save the chart as a PNG, and download
 	`data`, the table the chart draws, as CSV. `name` is the files' name.
 	It resizes with its container. Prerendered pages get an empty box; the chart draws in the browser.
+	`height` (px) replaces the 16:9 box, for charts with many categories (a bar per country).
 -->
 <script>
 	import { onMount } from 'svelte';
@@ -22,10 +23,11 @@
 	 *   option: (p: import('./palette.js').Palette) => Record<string, any>,
 	 *   name: string,
 	 *   data?: import('./data.js').Table,
-	 *   label?: string
+	 *   label?: string,
+	 *   height?: number
 	 * }}
 	 */
-	let { option, name, data, label = '' } = $props();
+	let { option, name, data, label = '', height } = $props();
 
 	/** @type {HTMLDivElement} */
 	let el;
@@ -61,7 +63,8 @@
 </script>
 
 <div class="chart exportable">
-	<div class="canvas" bind:this={el} role="img" aria-label={label}></div>
+	<div class="canvas" bind:this={el} role="img" aria-label={label} style:height={height ? `${height}px` : undefined}
+		style:aspect-ratio={height ? 'auto' : undefined}></div>
 	<ExportButtons onimage={saveImage} ondata={data ? downloadData : undefined} />
 </div>
 

@@ -45,6 +45,14 @@ export const cards = [
 			'How fast AI compute is being built: power, chips and cost of the largest AI data centers, built and planned, on Epoch AI data with dbt.'
 	},
 	{
+		title: 'The European AI Adoption Gap',
+		href: '/ai/european-ai-adoption-gap/',
+		topic: 'AI',
+		stack: ['claude-code', 'html', 'dbt', 'ducklake', 'dagster'],
+		description:
+			'How far AI has spread in Europe: enterprises by country, size and sector, and people using generative AI, on Eurostat data with Dagster, dbt and DuckLake.'
+	},
+	{
 		title: 'Static BI as Code',
 		href: '/data-stack/static-bi/',
 		topic: 'Data stack',
