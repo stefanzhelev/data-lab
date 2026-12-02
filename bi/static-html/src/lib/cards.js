@@ -32,7 +32,7 @@ export const cards = [
 		title: 'Anthropic Economic Index',
 		href: '/ai/anthropic-economic-index/',
 		topic: 'AI',
-		stack: ['html'],
+		stack: ['html', 'dbt'],
 		description:
 			'How people use Claude: use cases, automation, countries and tasks across five periods of Anthropic’s Economic Index, built with dbt.'
 	},
@@ -40,7 +40,7 @@ export const cards = [
 		title: 'Static BI as Code',
 		href: '/data-stack/static-bi/',
 		topic: 'Data stack',
-		stack: ['html'],
+		stack: ['html', 'evidence', 'observable', 'marimo'],
 		description:
 			'Evidence, Observable, marimo and static HTML build the same dashboard: build, agents, Git, deployment, interactivity and load time compared.'
 	}
