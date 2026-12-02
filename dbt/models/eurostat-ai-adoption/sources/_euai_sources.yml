@@ -1,0 +1,28 @@
+version: 2
+
+# The raw cache of three Eurostat datasets on AI adoption and the code lists that label them, copied
+# byte for byte from Eurostat's API by dbt/scripts/euai_cache_raw.py (the first step of the Dagster job
+# eurostat_ai_adoption_job) to s3://<hf_bucket>/eurostat-ai-adoption/raw/<euai_snapshot>/.
+# Data: Eurostat, reuse authorised with acknowledgement of the source (CC BY 4.0). Every column is
+# read as text; the source models type them.
+
+sources:
+  - name: euai_raw
+    description: Eurostat AI adoption datasets (SDMX-CSV, gzipped as served) and code lists, cached at a snapshot date.
+    tables:
+      - name: isoc_eb_ai
+        description: Artificial intelligence by size class of enterprise (ICT usage in enterprises survey, enterprises with 10+ persons employed and smaller classes where published).
+        meta:
+          external_location: "read_csv('s3://{{ var('hf_bucket') }}/eurostat-ai-adoption/raw/{{ var('euai_snapshot') }}/isoc_eb_ai.csv.gz', all_varchar = true)"
+      - name: isoc_eb_ain2
+        description: Artificial intelligence by NACE Rev. 2 activity (enterprises with 10+ persons employed).
+        meta:
+          external_location: "read_csv('s3://{{ var('hf_bucket') }}/eurostat-ai-adoption/raw/{{ var('euai_snapshot') }}/isoc_eb_ain2.csv.gz', all_varchar = true)"
+      - name: isoc_ai_iaiu
+        description: Individuals - use of generative AI tools (ICT usage in households and by individuals survey, ages 16-74).
+        meta:
+          external_location: "read_csv('s3://{{ var('hf_bucket') }}/eurostat-ai-adoption/raw/{{ var('euai_snapshot') }}/isoc_ai_iaiu.csv.gz', all_varchar = true)"
+      - name: codelists
+        description: Eurostat's code lists for the dimensions (GEO, INDIC_IS, SIZE_EMP, NACE_R2, IND_TYPE, UNIT), one TSV each of code and English label.
+        meta:
+          external_location: "read_csv('s3://{{ var('hf_bucket') }}/eurostat-ai-adoption/raw/{{ var('euai_snapshot') }}/codelists/*.tsv', header = false, delim = '\t', quote = '', names = ['code', 'label'], all_varchar = true, filename = true)"

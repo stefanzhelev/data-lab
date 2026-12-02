@@ -9,6 +9,8 @@ dependencies = []
 
 [dependency-groups]
 dagster = [
+    "boto3>=1.44.13",
+    "certifi>=2026.11.20",
     "dagster>=1.13.31",
     "dagster-aws>=0.29.31",
     "dagster-dbt>=0.29.31",
@@ -20,6 +22,7 @@ dagster = [
 # The dbt project in dbt/ on its own (no Dagster): `uv run --group dbt dbt build` in dbt/
 dbt = [
     "boto3",
+    "certifi>=2026.11.20",
     "dbt-core>=1.10",
     "dbt-duckdb>=1.9",
 ]

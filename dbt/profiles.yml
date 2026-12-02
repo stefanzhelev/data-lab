@@ -1,13 +1,18 @@
 # In-memory DuckDB by default: each dbt command starts from an empty database, builds what it selects
 # and keeps nothing on disk (the marts still reach S3 through their post-hook). Set
 # DBT_DUCKDB_PATH=target/data_lab.duckdb to keep the tables in a local file between commands.
-# The S3 secret reads the Hugging Face S3 bucket (Anthropic Economic Index raw cache and mart parquet);
+# The S3 secret reads and writes the Hugging Face S3 bucket data-lab (raw caches and mart parquet);
 # load it with `set -a; source ../.env; set +a`. Without those variables the models that don't touch S3
 # (the smoke-test ones) still build.
+#
+# `--target lake` is the same database with a DuckLake attached as `lake`: the catalog in the Neon
+# Postgres database `ducklake` (one Postgres schema per lake), the data files under the lake's folder in
+# the bucket. The Eurostat AI adoption models (models/eurostat-ai-adoption/) build into it on that
+# target and in memory on dev, so dev never needs Neon.
 data_lab:
   target: dev
   outputs:
-    dev:
+    dev: &dev
       type: duckdb
       path: "{{ env_var('DBT_DUCKDB_PATH', ':memory:') }}"
       threads: 4
@@ -22,3 +27,35 @@ data_lab:
           region: "{{ env_var('HF_S3_REGION', 'us-east-1') }}"
           endpoint: "{{ env_var('HF_S3_ENDPOINT', '') | replace('https://', '') | replace('http://', '') }}"
           url_style: path
+    lake:
+      <<: *dev
+      extensions: [httpfs, ducklake, postgres]
+      config_options:
+        # DuckLake's Postgres attach looks secrets up in the persistent store, so it can't be turned off
+        # as on dev ("Unknown secret storage: local_file"). Point it at a folder nothing writes to
+        # instead: the secrets below are temporary, so ~/.duckdb's stored secrets still stay out.
+        secret_directory: target/duckdb_secrets
+      secrets:
+        - type: s3
+          key_id: "{{ env_var('HF_S3_ACCESS_KEY', '') }}"
+          secret: "{{ env_var('HF_S3_SECRET_ACCESS_KEY', '') }}"
+          region: "{{ env_var('HF_S3_REGION', 'us-east-1') }}"
+          endpoint: "{{ env_var('HF_S3_ENDPOINT', '') | replace('https://', '') | replace('http://', '') }}"
+          url_style: path
+        # The catalog's connection, as a secret rather than in the attach path: DuckDB's errors quote
+        # the path, password included. Named, so the attach names it (META_SECRET below).
+        - name: neon_ducklake
+          type: postgres
+          host: "{{ env_var('NEON_DAGSTER_HOSTNAME', '') }}"
+          port: 5432
+          database: ducklake
+          user: "{{ env_var('NEON_DAGSTER_USERNAME', '') }}"
+          password: "{{ env_var('NEON_DAGSTER_PASSWORD', '') }}"
+      attach:
+        - path: "ducklake:postgres:"
+          alias: lake
+          is_ducklake: true
+          options:
+            data_path: "s3://data-lab/eurostat-ai-adoption/lake/"
+            metadata_schema: eurostat_ai_adoption
+            meta_secret: neon_ducklake

@@ -1,0 +1,94 @@
+version: 2
+
+# Eurostat AI adoption: sources (as published) -> calc (one enterprise table, countries, labels) -> mart
+# (page-ready, also exported to s3://<hf_bucket>/eurostat-ai-adoption/mart/<name>.parquet). On --target
+# lake every model is a table in the DuckLake `lake`. See README.md here.
+
+models:
+  # ── sources ──────────────────────────────────────────────────────────────
+  - name: euai_src_enterprises_by_size
+    description: isoc_eb_ai as published, typed. Enterprises using AI by size class, all sectors.
+    columns:
+      - name: last_update
+        data_tests: [not_null]
+      - name: geo
+        data_tests: [not_null]
+  - name: euai_src_enterprises_by_sector
+    description: isoc_eb_ain2 as published, typed. Enterprises using AI by NACE Rev. 2 sector, 10+ persons employed.
+    columns:
+      - name: last_update
+        data_tests: [not_null]
+      - name: size_emp
+        data_tests:
+          - accepted_values: {arguments: {values: [GE10]}}
+  - name: euai_src_individuals
+    description: isoc_ai_iaiu as published, typed. Individuals using generative AI tools, by group.
+    columns:
+      - name: last_update
+        data_tests: [not_null]
+      - name: ind_type
+        data_tests: [not_null]
+  - name: euai_src_codelists
+    description: Eurostat's code lists, one row per dimension and code.
+    columns:
+      - name: dimension
+        data_tests:
+          - not_null
+          - accepted_values: {arguments: {values: [geo, indic_is, size_emp, nace_r2, ind_type, unit]}}
+
+  # ── calc ─────────────────────────────────────────────────────────────────
+  - name: euai_calc_enterprises
+    description: >
+      Both enterprise datasets as one table (country x year x indicator x unit x size class x sector),
+      published values only; where they overlap the isoc_eb_ai row is kept.
+    columns:
+      - name: value
+        data_tests: [not_null]
+  - name: euai_calc_geo
+    description: Countries and aggregates in the data, with name and type (eu, euro_area, eu_member, other_country).
+    columns:
+      - name: geo
+        data_tests: [unique, not_null]
+      - name: geo_name
+        data_tests: [not_null]
+      - name: geo_type
+        data_tests:
+          - accepted_values: {arguments: {values: [eu, euro_area, eu_member, other_country]}}
+  - name: euai_calc_labels
+    description: Labels and short labels for indicators, size classes, sectors, groups of individuals and units.
+
+  # ── mart ─────────────────────────────────────────────────────────────────
+  - name: euai_mart_adoption_gap
+    description: >
+      One row per country (or aggregate) and year: share of enterprises using AI (overall and small,
+      medium, large), the large-small gap, the gap to the EU and EU rank; and the share of people
+      using generative AI tools (2025 on) and its gap to the EU. Shares in %, gaps in percentage points.
+    columns:
+      - name: geo
+        data_tests: [not_null]
+      - name: geo_name
+        data_tests: [not_null]
+      - name: enterprises_ai_pct
+        description: Enterprises with 10+ persons employed using at least one AI technology, % (E_AI_TANY).
+      - name: individuals_genai_pct
+        description: Individuals 16-74 who used generative AI tools in the last 3 months, % (I_IUAI).
+  - name: euai_mart_sectors
+    description: Share of enterprises using AI per country, year and NACE Rev. 2 sector, with the EU's share.
+    columns:
+      - name: ai_pct
+        data_tests: [not_null]
+  - name: euai_mart_technologies
+    description: Share of enterprises using each kind of AI technology, per country and year.
+    columns:
+      - name: technology
+        data_tests: [not_null]
+  - name: euai_mart_barriers
+    description: Reasons for not using AI, as % of enterprises that considered AI but use none, per country and year.
+    columns:
+      - name: barrier
+        data_tests: [not_null]
+  - name: euai_mart_individuals
+    description: Generative AI use by group of individuals (age, sex, education, employment...) per country and year.
+    columns:
+      - name: individuals_group
+        data_tests: [not_null]
