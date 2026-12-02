@@ -1,12 +1,15 @@
-# Local DuckDB file. The S3 secret reads the Hugging Face S3 bucket (Anthropic Economic Index raw
-# cache and mart parquet); load it with `set -a; source ../.env; set +a`. Without those variables the
-# models that don't touch S3 (the smoke-test ones) still build.
+# In-memory DuckDB by default: each dbt command starts from an empty database, builds what it selects
+# and keeps nothing on disk (the marts still reach S3 through their post-hook). Set
+# DBT_DUCKDB_PATH=target/data_lab.duckdb to keep the tables in a local file between commands.
+# The S3 secret reads the Hugging Face S3 bucket (Anthropic Economic Index raw cache and mart parquet);
+# load it with `set -a; source ../.env; set +a`. Without those variables the models that don't touch S3
+# (the smoke-test ones) still build.
 data_lab:
   target: dev
   outputs:
     dev:
       type: duckdb
-      path: "{{ env_var('DBT_DUCKDB_PATH', 'target/data_lab.duckdb') }}"
+      path: "{{ env_var('DBT_DUCKDB_PATH', ':memory:') }}"
       threads: 4
       extensions: [httpfs]
       config_options:
