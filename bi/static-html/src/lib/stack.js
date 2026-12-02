@@ -30,6 +30,9 @@ export const STACK = {
 	duckdb: { name: 'DuckDB', light: duckdb('#000'), dark: duckdb('#9ca3af') },
 	// A 128px copy of assets.stefanzhelev.com/logos/dbt/dbt_128x128.png (one logo for both themes).
 	dbt: { name: 'dbt', light: asset('logos/dbt.png'), dark: asset('logos/dbt.png') },
+	// The coding agent the pages were built with (every card lists it). A 128px copy of
+	// assets.stefanzhelev.com/logos/claude-code/claude-code_128x128.png (one logo for both themes).
+	'claude-code': { name: 'Claude Code', light: asset('logos/claude-code.png'), dark: asset('logos/claude-code.png') },
 	// The other BI tools of the lab (the Static BI as Code comparison): 128px copies of
 	// assets.stefanzhelev.com/logos/<tool>/<tool>[_light]_128x128.png, the ones the Evidence site uses.
 	evidence: { name: 'Evidence', light: asset('logos/evidence_light.png'), dark: asset('logos/evidence.png') },

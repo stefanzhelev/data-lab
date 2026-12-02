@@ -1,7 +1,8 @@
 <!--
 	The home page's gallery (like bi/evidence/components/Gallery.svelte): two filter lines, a topic
 	and a technology (icon and name), then a grid of GalleryCards. Both lists come from the cards
-	themselves, in the order they first appear, and the two filters combine.
+	themselves: topics in alphabetical order, technologies by how many pages use them (most first),
+	alphabetically on ties. The two filters combine.
 	The filters live in the URL, ?topic=Energy&technology=duckdb (a STACK key in stack.js); a missing
 	parameter means all. Picking a pill rewrites the URL in place (no history entry, no page load),
 	and links such as the header's topic crumb (galleryQuery in cards.js) open the gallery filtered.
@@ -17,12 +18,23 @@
 	let { items } = $props();
 
 	const unique = (/** @type {string[]} */ values) => [...new Set(values)];
-	const topics = $derived(unique(items.map((i) => i.topic).filter(Boolean)).map((t) => ({ key: t, label: t })));
-	const techs = $derived(
-		unique(items.flatMap((i) => i.stack))
-			.filter((key) => STACK[key])
-			.map((key) => ({ key, label: STACK[key].name, icon: STACK[key] }))
+	// alphabetical, ignoring case ("dbt" sorts with the Ds)
+	const byName = (/** @type {string} */ a, /** @type {string} */ b) => a.localeCompare(b, 'en', { sensitivity: 'base' });
+	const topics = $derived(
+		unique(items.map((i) => i.topic).filter(Boolean))
+			.sort(byName)
+			.map((t) => ({ key: t, label: t }))
 	);
+	const techs = $derived.by(() => {
+		/** @type {Map<string, number>} */
+		const pages = new Map();
+		for (const key of items.flatMap((i) => unique(i.stack))) pages.set(key, (pages.get(key) ?? 0) + 1);
+		return [...pages.keys()]
+			.filter((key) => STACK[key])
+			.map((key) => ({ key, label: STACK[key].name, icon: STACK[key], pages: pages.get(key) ?? 0 }))
+			.sort((a, b) => b.pages - a.pages || byName(a.label, b.label))
+			.map(({ pages: _, ...tech }) => tech);
+	});
 
 	/** @type {string | null} */
 	let topic = $state(null);
