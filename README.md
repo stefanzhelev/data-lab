@@ -19,6 +19,7 @@ The same content in each tool:
 |---|---|---|---|---|
 | **Electricity transition**: who is moving off fossil electricity? (Our World in Data) | `/energy/electricity-transition/` | `/evidence/energy/electricity-transition/` | `/marimo/notebooks/energy/electricity-transition/` | `/observable/energy/electricity-transition` |
 | **EU energy report**: 14 sections on Eurostat's energy database | `/energy/eurostat/` | `/evidence/energy/eurostat/` | | |
+| **Anthropic Economic Index**: how people use Claude, five periods of Anthropic's releases ([dbt pipeline](dbt/models/anthropic-economic-index/README.md)) | `/ai/anthropic-economic-index/` | | | |
 | **Customer orders**: cleaning and reconciling a messy orders feed | | | `/marimo/notebooks/practice/customer-orders/` | `/observable/practice/customer-orders` |
 
 The static HTML site also has [`/data-stack/static-bi/`](https://lab.stefanzhelev.com/data-stack/static-bi/), a
@@ -39,6 +40,7 @@ pipeline in pandas and in DuckDB, and a timed pipeline exercise with its tests.
 | `data/output/` | Files the notebooks write |
 | `infra/` | OpenTofu for Cloudflare (R2, Pages, DNS, tokens) and GitHub (Actions secrets); [`infra/README.md`](infra/README.md) |
 | `dagster/`, `dbt/` | A Dagster smoke test (run history in Neon Postgres, logs in a Hugging Face S3 bucket) that also builds the small dbt project in `dbt/`; [`dagster/README.md`](dagster/README.md) |
+| `dbt/models/anthropic-economic-index/` | Anthropic Economic Index releases stacked into one time series with dbt on DuckDB, raw cache and mart parquet in its own Hugging Face S3 bucket, `anthropic-economic-index`; [README](dbt/models/anthropic-economic-index/README.md) |
 
 ## Run locally
 

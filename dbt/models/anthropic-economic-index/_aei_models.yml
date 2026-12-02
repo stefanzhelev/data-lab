@@ -1,0 +1,88 @@
+version: 2
+
+# Anthropic Economic Index: sources (as published) -> calc (one vocabulary) -> mart (page-ready, also
+# exported to s3://<aei_bucket>/mart/<name>.parquet). See README.md here.
+
+models:
+  # ── sources ──────────────────────────────────────────────────────────────
+  - name: aei_src_weekly
+    description: The weekly releases (2025-09-15, 2026-01-15, 2026-03-24), Claude.ai and 1P API, as published.
+    columns:
+      - name: source_id
+        data_tests:
+          - accepted_values: {arguments: {values: [claude_ai, 1p_api]}}
+      - name: variable
+        data_tests: [not_null]
+  - name: aei_src_monthly
+    description: The monthly release (2026-06-26, April and May 2026), Claude.ai and 1P API, as published.
+    columns:
+      - name: source_id
+        data_tests:
+          - accepted_values: {arguments: {values: [claude_ai, 1p_api]}}
+      - name: metric_id
+        data_tests: [not_null]
+  - name: aei_src_iso_country_codes
+    description: ISO 3166-1 alpha-2, alpha-3 and names, from the 2025-09-15 release.
+    columns:
+      - name: iso_alpha_2
+        data_tests: [unique, not_null]
+      - name: iso_alpha_3
+        data_tests: [unique, not_null]
+
+  # ── calc ─────────────────────────────────────────────────────────────────
+  - name: aei_calc_periods
+    description: One row per release, source and period, with cadence (week or month) and a display label.
+  - name: aei_calc_weekly_overall
+    description: >
+      The weekly releases' whole-geography figures, mapped to the monthly release's metric_ids and
+      geography codes (ISO3 countries, ISO 3166-2 subregions).
+    columns:
+      - name: geo_id
+        description: Null would mean an ISO2 code missing from the ISO table.
+        data_tests: [not_null]
+  - name: aei_calc_overall_metrics
+    description: Every release's whole-geography metrics, one row per source x period x geography x metric.
+    columns:
+      - name: geo_id
+        data_tests: [not_null]
+      - name: metric_group
+        data_tests:
+          - accepted_values:
+              arguments:
+                values: [usage, use_case, collaboration, collaboration_bucket, artifact, mean, share]
+  - name: aei_calc_onet_tasks
+    description: Share of conversations per O*NET task, worldwide, per source and period.
+    columns:
+      - name: task_key
+        data_tests: [not_null]
+
+  # ── mart ─────────────────────────────────────────────────────────────────
+  - name: aei_mart_global_trends
+    description: >
+      Worldwide metrics per source and period (long). in_all_releases marks metrics every release of
+      the source has. The monthly release changed how several are measured (human_with_ai_time_mean,
+      multitasking_pct, ai_autonomy_mean jump between Feb and Apr 2026), so read across the break with care.
+    columns:
+      - name: value
+        data_tests: [not_null]
+  - name: aei_mart_country_usage
+    description: Claude.ai usage and mix per country and period.
+    columns:
+      - name: iso_alpha_3
+        data_tests: [not_null]
+      - name: country_name
+        data_tests: [not_null]
+      - name: usage_pct
+        description: Share of worldwide usage, unlocated usage (~16%) included in the total, so countries sum to < 100.
+  - name: aei_mart_subregion_usage
+    description: Claude.ai usage per subregion (share of its country) and period.
+    columns:
+      - name: subregion_id
+        data_tests: [not_null]
+      - name: country_name
+        data_tests: [not_null]
+  - name: aei_mart_onet_tasks
+    description: O*NET tasks per source and period, worldwide, with share and rank.
+    columns:
+      - name: task_pct
+        data_tests: [not_null]

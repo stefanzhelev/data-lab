@@ -17,6 +17,12 @@ dagster = [
     "dbt-core>=1.10",
     "dbt-duckdb>=1.9",
 ]
+# The dbt project in dbt/ on its own (no Dagster): `uv run --group dbt dbt build` in dbt/
+dbt = [
+    "boto3",
+    "dbt-core>=1.10",
+    "dbt-duckdb>=1.9",
+]
 dev = [
     "barnacles>=0.4.0",
     "marimo>=0.26",

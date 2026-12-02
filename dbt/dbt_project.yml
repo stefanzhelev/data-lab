@@ -3,9 +3,23 @@ version: "1.0.0"
 profile: data_lab
 
 model-paths: ["models"]
+macro-paths: ["macros"]
+test-paths: ["tests"]
 target-path: target
 clean-targets: [target]
+
+vars:
+  # Anthropic Economic Index (models/anthropic-economic-index/): its own Hugging Face S3 bucket (one per
+  # data source, so each one's storage shows on its own), with the raw cache under raw/ and the parquet under mart/, and the dataset commit the cache was taken at.
+  # Change aei_commit together with COMMIT in scripts/aei_cache_raw.py.
+  aei_bucket: anthropic-economic-index
+  aei_commit: 4e5f69fab13a9c3f7d0dcc31a6f893a9818738f6
 
 models:
   data_lab:
     +materialized: table
+    anthropic-economic-index:
+      +schema: aei
+      mart:
+        # Each mart table is also written to s3://<aei_bucket>/mart/<name>.parquet
+        +post-hook: "{{ aei_export_parquet() }}"

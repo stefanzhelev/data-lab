@@ -29,6 +29,14 @@ export const cards = [
 		description: 'The EU energy system in fourteen sections, from supply and imports to prices, on Eurostat data.'
 	},
 	{
+		title: 'Anthropic Economic Index',
+		href: '/ai/anthropic-economic-index/',
+		topic: 'AI',
+		stack: ['html'],
+		description:
+			'How people use Claude: use cases, automation, countries and tasks across five periods of Anthropic’s Economic Index, built with dbt.'
+	},
+	{
 		title: 'Static BI as Code',
 		href: '/data-stack/static-bi/',
 		topic: 'Data stack',
