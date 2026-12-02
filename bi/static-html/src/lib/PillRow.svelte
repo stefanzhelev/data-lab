@@ -125,6 +125,10 @@
 		position: absolute;
 		top: 0;
 		left: 0;
+		/* no width of its own, so the copy of every pill doesn't widen the page on a small screen; the
+		   pills inside don't shrink (flex-shrink: 0), so their widths are still measured as they are */
+		width: 0;
+		overflow: hidden;
 		display: flex;
 		gap: 8px;
 		visibility: hidden;
