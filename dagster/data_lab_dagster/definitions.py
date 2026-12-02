@@ -34,7 +34,9 @@ def smoke_job():
     say_hello()
 
 
-@dbt_assets(manifest=dbt_project.manifest_path)
+# The Anthropic Economic Index models read and write the Hugging Face S3 bucket and run with dbt alone
+# (dbt/models/anthropic-economic-index/README.md), so they're left out of the smoke test.
+@dbt_assets(manifest=dbt_project.manifest_path, exclude="data_lab.anthropic-economic-index")
 def dbt_models(context: dg.AssetExecutionContext, dbt: DbtCliResource):
     yield from dbt.cli(["build"], context=context).stream()
 

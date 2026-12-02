@@ -718,6 +718,11 @@ dagster = [
     { name = "dbt-core" },
     { name = "dbt-duckdb" },
 ]
+dbt = [
+    { name = "boto3" },
+    { name = "dbt-core" },
+    { name = "dbt-duckdb" },
+]
 dev = [
     { name = "altair" },
     { name = "barnacles" },
@@ -740,6 +745,11 @@ dagster = [
     { name = "dagster-dbt", specifier = ">=0.29.31" },
     { name = "dagster-postgres", specifier = ">=0.29.31" },
     { name = "dagster-webserver", specifier = ">=1.13.31" },
+    { name = "dbt-core", specifier = ">=1.10" },
+    { name = "dbt-duckdb", specifier = ">=1.9" },
+]
+dbt = [
+    { name = "boto3" },
     { name = "dbt-core", specifier = ">=1.10" },
     { name = "dbt-duckdb", specifier = ">=1.9" },
 ]

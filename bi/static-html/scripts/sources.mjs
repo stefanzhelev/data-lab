@@ -4,6 +4,10 @@
 //
 // For each source, in a fresh in-memory database:
 //
+//   sources/<source>/setup.sql           0. optional, runs first: credentials (CREATE SECRET), settings.
+//                                           ${VAR} in it is replaced by the environment variable VAR,
+//                                           read from the environment or the repo's .env; nothing
+//                                           else is substituted, and it is never cached or exported
 //   sources/<source>/tables/<name>.sql   1. raw tables, loaded in parallel as table <name> and not
 //                                           exported (like Evidence's source queries)
 //   sources/<source>/connection.sql      2. runs next: load files, define shared tables and views
@@ -36,6 +40,9 @@ const SOURCES = 'sources';
 const OUT = 'static/data';
 const CACHE = '.cache';
 const PARALLEL = 8; // raw tables loaded at once
+const ENV_FILE = '../../.env'; // the repo's .env, for ${VAR} in setup.sql
+
+if (fs.existsSync(ENV_FILE)) process.loadEnvFile(ENV_FILE); // doesn't override variables already set
 
 /** Lower-case ASCII file name for a value, e.g. "Côte d'Ivoire" -> "cote-d-ivoire". */
 const slug = (value) =>
@@ -54,12 +61,12 @@ function plain(value) {
 	return value;
 }
 
-/** All .sql files under dir except connection.sql and tables/, as paths relative to dir. */
+/** All .sql files under dir except setup.sql, connection.sql and tables/, as paths relative to dir. */
 function queries(dir, rel = '') {
 	return fs.readdirSync(path.join(dir, rel), { withFileTypes: true }).flatMap((entry) => {
 		const file = path.join(rel, entry.name);
 		if (entry.isDirectory()) return file === 'tables' ? [] : queries(dir, file);
-		return entry.name.endsWith('.sql') && file !== 'connection.sql' ? [file] : [];
+		return entry.name.endsWith('.sql') && file !== 'connection.sql' && file !== 'setup.sql' ? [file] : [];
 	});
 }
 
@@ -73,6 +80,18 @@ function write(file, table) {
 const kb = (bytes) => `${(bytes / 1024).toFixed(1)} KB`;
 const seconds = (started) => `${((performance.now() - started) / 1000).toFixed(1)} s`;
 const quote = (name) => `"${name.replaceAll('"', '""')}"`;
+
+/** Step 0: sources/<source>/setup.sql with ${VAR} filled in from the environment (SQL-quoted). */
+async function runSetup(con, source) {
+	const file = path.join(SOURCES, source, 'setup.sql');
+	if (!fs.existsSync(file)) return;
+	const sql = fs.readFileSync(file, 'utf8').replace(/\$\{(\w+)\}/g, (_, name) => {
+		const value = process.env[name];
+		if (value == null) throw new Error(`${file}: environment variable ${name} is not set (add it to ${ENV_FILE})`);
+		return value.replaceAll("'", "''");
+	});
+	await con.run(sql);
+}
 
 /** Step 1: the raw tables in sources/<source>/tables/, from their sources or from the cache. */
 async function loadTables(db, con, source, cached) {
@@ -119,9 +138,11 @@ async function loadTables(db, con, source, cached) {
 
 async function runSource(source, cached) {
 	const dir = path.join(SOURCES, source);
-	const db = await DuckDBInstance.create(':memory:');
+	// Only the secrets a source's setup.sql creates, not ones other tools stored in ~/.duckdb.
+	const db = await DuckDBInstance.create(':memory:', { allow_persistent_secrets: 'false' });
 	const con = await db.connect();
 
+	await runSetup(con, source);
 	await loadTables(db, con, source, cached);
 	const setup = path.join(dir, 'connection.sql');
 	if (fs.existsSync(setup)) await con.run(fs.readFileSync(setup, 'utf8'));

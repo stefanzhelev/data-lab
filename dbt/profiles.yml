@@ -1,8 +1,21 @@
-# Local DuckDB file: the smoke test only needs dbt to run, the external services are Dagster's.
+# Local DuckDB file. The S3 secret reads the Hugging Face S3 bucket (Anthropic Economic Index raw
+# cache and mart parquet); load it with `set -a; source ../.env; set +a`. Without those variables the
+# models that don't touch S3 (the smoke-test ones) still build.
 data_lab:
   target: dev
   outputs:
     dev:
       type: duckdb
       path: "{{ env_var('DBT_DUCKDB_PATH', 'target/data_lab.duckdb') }}"
-      threads: 1
+      threads: 4
+      extensions: [httpfs]
+      config_options:
+        # Set when the database opens: don't load secrets stored in ~/.duckdb by other tools, only the one below.
+        allow_persistent_secrets: false
+      secrets:
+        - type: s3
+          key_id: "{{ env_var('HF_S3_ACCESS_KEY', '') }}"
+          secret: "{{ env_var('HF_S3_SECRET_ACCESS_KEY', '') }}"
+          region: "{{ env_var('HF_S3_REGION', 'us-east-1') }}"
+          endpoint: "{{ env_var('HF_S3_ENDPOINT', '') | replace('https://', '') | replace('http://', '') }}"
+          url_style: path
