@@ -20,7 +20,9 @@ npm run deploy    # build and deploy this site (the root of lab.stefanzhelev.com
 
 Two dashboards: **Electricity transition** (`/energy/electricity-transition/`, OWID data) and the
 **EU energy report** (`/energy/eurostat/`, 14 sections and 47 charts on Eurostat data), the same as the
-Evidence pages.
+Evidence pages. **Static BI as code** (`/data-stack/static-bi/`) compares this app with the Evidence,
+Observable and marimo builds of the Electricity transition page; its content and load measurements are in
+`src/routes/data-stack/static-bi/tools.js` (re-measure after upgrading a tool).
 
 ## Deploy
 
@@ -111,7 +113,7 @@ Searching and paging the data table only filter rows the page already has.
    download button saves as CSV, `name` names the PNG and CSV files).
 3. Add a card to `src/lib/cards.js` (its `stack` lists keys of `src/lib/stack.js`; add a tool and its icon there). After `npm run build`, make its card images with
    `uv run bi/thumbnails.py static-html <topic>/<page>` (from the repo root: a screenshot of the page's first
-   chart), rebuild, and commit them. Start the page with `<PageTitle />`; its title (in title case) is
+   chart, or of the element marked `data-thumbnail` if the page has one, like the Static BI tier list), rebuild, and commit them. Start the page with `<PageTitle />`; its title (in title case) is
    the card's.
 
 The home page filters by topic and technology, kept in the URL (`/?topic=Energy&technology=duckdb`),

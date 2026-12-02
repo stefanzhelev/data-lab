@@ -17,7 +17,9 @@
 <header>
 	<a href={resolve('/')} class="home">
 		<!-- the stefanzhelev avatar and the site name, the same logo as the Evidence site -->
-		<img src={asset('data-lab.svg')} alt={SITE} height="32" />
+		<!-- the text in the theme's accent: one file per theme, since an <img> can't use CSS variables -->
+		<img src={asset('data-lab-light.svg')} alt={SITE} height="32" class="light-only" />
+		<img src={asset('data-lab.svg')} alt={SITE} height="32" class="dark-only" />
 	</a>
 	{#if card}
 		<nav aria-label="Breadcrumbs">

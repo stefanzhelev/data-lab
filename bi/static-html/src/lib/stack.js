@@ -27,8 +27,36 @@ export const STACK = {
 	html: { name: 'Static HTML', light: asset('logos/html5.png'), dark: asset('logos/html5.png') },
 	sveltekit: { name: 'SvelteKit', light: asset('logos/svelte.svg'), dark: asset('logos/svelte.svg') },
 	echarts: { name: 'ECharts', light: asset('logos/echarts.svg'), dark: asset('logos/echarts.svg') },
-	duckdb: { name: 'DuckDB', light: duckdb('#000'), dark: duckdb('#9ca3af') }
+	duckdb: { name: 'DuckDB', light: duckdb('#000'), dark: duckdb('#9ca3af') },
+	// The other BI tools of the lab (the Static BI as Code comparison): 128px copies of
+	// assets.stefanzhelev.com/logos/<tool>/<tool>[_light]_128x128.png, the ones the Evidence site uses.
+	evidence: { name: 'Evidence', light: asset('logos/evidence_light.png'), dark: asset('logos/evidence.png') },
+	observable: {
+		name: 'Observable Framework',
+		light: asset('logos/observable_light.png'),
+		dark: asset('logos/observable.png')
+	},
+	marimo: { name: 'marimo', light: asset('logos/marimo.png'), dark: asset('logos/marimo.png') },
+	// Server-backed BI tools, in the comparison's tier list only. Lightdash's logo is from
+	// assets.stefanzhelev.com; the rest are Simple Icons (CC0, cdn.simpleicons.org/<slug>, in their
+	// brand colours). Dash is Plotly's, so it shows Plotly's logo. Hex has no Simple Icon: it gets a
+	// plain monogram, not an imitation of its logo.
+	lightdash: { name: 'Lightdash', light: asset('logos/lightdash.png'), dark: asset('logos/lightdash.png') },
+	looker: { name: 'Looker', light: asset('logos/looker.svg'), dark: asset('logos/looker.svg') },
+	metabase: { name: 'Metabase', light: asset('logos/metabase.svg'), dark: asset('logos/metabase.svg') },
+	superset: { name: 'Apache Superset', light: asset('logos/apachesuperset.svg'), dark: asset('logos/apachesuperset.svg') },
+	streamlit: { name: 'Streamlit', light: asset('logos/streamlit.svg'), dark: asset('logos/streamlit.svg') },
+	dash: { name: 'Dash', light: asset('logos/plotly.svg'), dark: asset('logos/plotly.svg') },
+	hex: { name: 'Hex', light: monogram('H', '#666666'), dark: monogram('H', '#9c9c9c') }
 };
+
+/** A placeholder icon for a tool without a logo here: its initial in a rounded square. @param {string} letter @param {string} color */
+function monogram(letter, color) {
+	return inline(
+		`<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 32 32"><rect x="1.5" y="1.5" width="29" height="29" rx="7" fill="none" stroke="${color}" stroke-width="2.5"/>` +
+			`<text x="16" y="22" text-anchor="middle" font-family="system-ui, sans-serif" font-size="17" font-weight="700" fill="${color}">${letter}</text></svg>`
+	);
+}
 
 /** The STACK entry for a key; throws on unknown keys so a typo in cards.js shows up. @param {string} key */
 export function tool(key) {

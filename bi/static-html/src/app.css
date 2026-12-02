@@ -7,7 +7,7 @@
 	--text: #efefef;
 	--muted: #9c9c9c;
 	--border: #303030;
-	--accent: #6aabf1;
+	--accent: #e2725b; /* yleet terracotta */
 	--good: #53c556;
 	--critical: #eb6263;
 }
@@ -18,7 +18,7 @@
 	--text: #191919;
 	--muted: #666666;
 	--border: #e2e2e2;
-	--accent: #1b64be;
+	--accent: #b04a35; /* yleet terracotta, deepened for text contrast on the light page (5.1:1) */
 	--good: #006c10;
 	--critical: #c42e2f;
 }

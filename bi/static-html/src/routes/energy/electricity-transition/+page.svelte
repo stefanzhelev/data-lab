@@ -123,7 +123,7 @@
 					name: 'Wind + solar share',
 					encode: { x: 'wind_solar_share', y: 'country' },
 					barMaxWidth: 18,
-					itemStyle: { color: p.series[0], borderRadius: [0, 4, 4, 0] }
+					itemStyle: { color: p.brand, borderRadius: [0, 4, 4, 0] }
 				}
 			]
 		})}

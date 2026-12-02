@@ -21,6 +21,10 @@ The same content in each tool:
 | **EU energy report**: 14 sections on Eurostat's energy database | `/energy/eurostat/` | `/evidence/energy/eurostat/` | | |
 | **Customer orders**: cleaning and reconciling a messy orders feed | | | `/marimo/notebooks/practice/customer-orders/` | `/observable/practice/customer-orders` |
 
+The static HTML site also has [`/data-stack/static-bi/`](https://lab.stefanzhelev.com/data-stack/static-bi/), a
+comparison of the four tools on the Electricity transition dashboard: build workflow, agent-assisted editing, Git
+review, deployment, interactivity and measured load (`bi/static-html/src/routes/data-stack/static-bi/`).
+
 Each site's home page is a gallery of its pages. `bi/jupyter/` (not published) has the customer-orders
 pipeline in pandas and in DuckDB, and a timed pipeline exercise with its tests.
 
