@@ -1,0 +1,112 @@
+version: 2
+
+# Epoch AI, AI data centers: sources (as published) -> calc (timelines as steps, month-end series) ->
+# mart (page-ready, also exported to s3://<hf_bucket>/epoch-ai-data-centers/mart/<name>.parquet). See README.md here.
+
+models:
+  # ── sources ──────────────────────────────────────────────────────────────
+  - name: aidc_src_data_centers
+    description: One row per site, as published, owner and project split from their confidence tags.
+    columns:
+      - name: data_center
+        data_tests: [unique, not_null]
+      - name: country
+        data_tests: [not_null]
+      - name: owner_confidence
+        data_tests:
+          - accepted_values: {arguments: {values: [confident, likely, speculative]}}
+      - name: project_confidence
+        data_tests:
+          - accepted_values: {arguments: {values: [confident, likely, speculative]}}
+  - name: aidc_src_timelines
+    description: One row per site and dated observation or plan, as published.
+    columns:
+      - name: data_center
+        data_tests:
+          - not_null
+          - relationships: {arguments: {to: ref('aidc_src_data_centers'), field: data_center}}
+      - name: event_date
+        data_tests: [not_null]
+      - name: it_power_mw
+        data_tests: [not_null]
+  - name: aidc_src_chip_quantities
+    description: Chips of one type at one site from a date on, as published.
+    columns:
+      - name: handle
+        data_tests: [unique, not_null]
+      - name: data_center
+        data_tests:
+          - relationships: {arguments: {to: ref('aidc_src_data_centers'), field: data_center}}
+      - name: chip_type
+        data_tests:
+          - relationships: {arguments: {to: ref('aidc_src_chip_types'), field: chip_type}}
+      - name: units_source
+        data_tests:
+          - accepted_values: {arguments: {values: [company disclosure, estimate]}}
+  - name: aidc_src_chip_types
+    description: AI chip types with specs and H100 equivalents per chip.
+    columns:
+      - name: chip_type
+        data_tests: [unique, not_null]
+
+  # ── calc ─────────────────────────────────────────────────────────────────
+  - name: aidc_calc_timelines
+    description: >
+      Each site's timeline as steps (event_date to valid_to), with is_planned (after the snapshot date)
+      and is_current (the row in force on the snapshot date).
+  - name: aidc_calc_site_users
+    description: One row per site and AI lab using its compute, with the confidence tag.
+    columns:
+      - name: user_name
+        data_tests: [not_null]
+      - name: user_confidence
+        data_tests:
+          - accepted_values: {arguments: {values: [confident, likely, speculative]}}
+  - name: aidc_calc_months
+    description: Month ends spanning all timelines, with is_planned after the snapshot date.
+    columns:
+      - name: month_end
+        data_tests: [unique, not_null]
+  - name: aidc_calc_site_monthly
+    description: Each site's figures at each month end from its first timeline row on.
+  - name: aidc_calc_chip_monthly
+    description: Chips of each type at each site at each month end, with their H100 equivalents.
+    columns:
+      - name: h100e
+        description: Null would mean a chip type without H100e per chip.
+        data_tests: [not_null]
+
+  # ── mart ─────────────────────────────────────────────────────────────────
+  - name: aidc_mart_data_centers
+    description: >
+      One row per site: owner, users, project, location, figures on the snapshot date (current_*,
+      the same as Epoch's "current" columns), first operational date, and the last planned figures.
+    columns:
+      - name: data_center
+        data_tests: [unique, not_null]
+      - name: current_it_power_mw
+        description: IT power (servers, network, storage) in MW on the snapshot date; excludes cooling.
+      - name: current_h100e
+        description: H100 equivalents (8-bit OP/s, theoretical peak) on the snapshot date.
+      - name: current_capex_busd
+        description: Total capital cost to date, 2025 USD billions.
+  - name: aidc_mart_capacity_monthly
+    description: >
+      IT and facility power, H100 equivalents and cost at each month end by country and chip owner.
+      Rows after the snapshot (is_planned) are announced or projected, for sites already in the data.
+    columns:
+      - name: month_end
+        data_tests: [not_null]
+      - name: owner
+        description: Chip owner (who owns the AI hardware, not necessarily the building); Undisclosed when unknown.
+        data_tests: [not_null]
+  - name: aidc_mart_chips_monthly
+    description: Chips installed at each month end by chip type, with units, the disclosed part and H100 equivalents.
+    columns:
+      - name: units
+        data_tests: [not_null]
+  - name: aidc_mart_timelines
+    description: Every timeline row of every site, with owner and country, for a per-site view.
+    columns:
+      - name: event_date
+        data_tests: [not_null]

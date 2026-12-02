@@ -37,6 +37,14 @@ export const cards = [
 			'How people use Claude: use cases, automation, countries and tasks across five periods of Anthropic’s Economic Index, built with dbt.'
 	},
 	{
+		title: 'AI Data Centers',
+		href: '/ai/ai-data-centers/',
+		topic: 'AI',
+		stack: ['html', 'dbt'],
+		description:
+			'How fast AI compute is being built: power, chips and cost of the largest AI data centers, built and planned, on Epoch AI data with dbt.'
+	},
+	{
 		title: 'Static BI as Code',
 		href: '/data-stack/static-bi/',
 		topic: 'Data stack',

@@ -20,6 +20,7 @@ The same content in each tool:
 | **Electricity transition**: who is moving off fossil electricity? (Our World in Data) | `/energy/electricity-transition/` | `/evidence/energy/electricity-transition/` | `/marimo/notebooks/energy/electricity-transition/` | `/observable/energy/electricity-transition` |
 | **EU energy report**: 14 sections on Eurostat's energy database | `/energy/eurostat/` | `/evidence/energy/eurostat/` | | |
 | **Anthropic Economic Index**: how people use Claude, five periods of Anthropic's releases ([dbt pipeline](dbt/models/anthropic-economic-index/README.md)) | `/ai/anthropic-economic-index/` | | | |
+| **AI data centers**: power, chips and cost of the largest AI data centers, built and planned (Epoch AI; [dbt pipeline](dbt/models/epoch-ai-data-centers/README.md)) | `/ai/ai-data-centers/` | | | |
 | **Customer orders**: cleaning and reconciling a messy orders feed | | | `/marimo/notebooks/practice/customer-orders/` | `/observable/practice/customer-orders` |
 
 The static HTML site also has [`/data-stack/static-bi/`](https://lab.stefanzhelev.com/data-stack/static-bi/), a
@@ -40,7 +41,8 @@ pipeline in pandas and in DuckDB, and a timed pipeline exercise with its tests.
 | `data/output/` | Files the notebooks write |
 | `infra/` | OpenTofu for Cloudflare (R2, Pages, DNS, tokens) and GitHub (Actions secrets); [`infra/README.md`](infra/README.md) |
 | `dagster/`, `dbt/` | A Dagster smoke test (run history in Neon Postgres, logs in a Hugging Face S3 bucket) that also builds the small dbt project in `dbt/`; [`dagster/README.md`](dagster/README.md) |
-| `dbt/models/anthropic-economic-index/` | Anthropic Economic Index releases stacked into one time series with dbt on DuckDB, raw cache and mart parquet in its own Hugging Face S3 bucket, `anthropic-economic-index`; [README](dbt/models/anthropic-economic-index/README.md) |
+| `dbt/models/anthropic-economic-index/` | Anthropic Economic Index releases stacked into one time series with dbt on DuckDB, raw cache and mart parquet in the Hugging Face S3 bucket `data-lab`, under `anthropic-economic-index/`; [README](dbt/models/anthropic-economic-index/README.md) |
+| `dbt/models/epoch-ai-data-centers/` | Epoch AI's AI data centers (sites, timelines, chips) as month-end capacity series with dbt on DuckDB, raw cache and mart parquet in the Hugging Face S3 bucket `data-lab`, under `epoch-ai-data-centers/`; [README](dbt/models/epoch-ai-data-centers/README.md) |
 
 ## Run locally
 
