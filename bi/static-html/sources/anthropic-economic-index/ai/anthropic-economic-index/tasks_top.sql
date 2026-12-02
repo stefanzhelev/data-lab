@@ -6,4 +6,4 @@ SELECT source_name(source_id) AS source,
        round(task_pct, 2) AS task_pct
 FROM onet_tasks
 WHERE date_start = (SELECT max(date_start) FROM onet_tasks) AND task_rank <= 15
-ORDER BY source, task_rank
+ORDER BY source, task_rank, task  -- task: a fixed order for tied shares

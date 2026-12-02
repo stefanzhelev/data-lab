@@ -6,6 +6,7 @@ import {
 	DatasetComponent,
 	GridComponent,
 	LegendComponent,
+	MarkAreaComponent,
 	MarkLineComponent,
 	TooltipComponent,
 	VisualMapComponent
@@ -20,6 +21,7 @@ echarts.use([
 	DatasetComponent,
 	GridComponent,
 	LegendComponent,
+	MarkAreaComponent,
 	MarkLineComponent,
 	TooltipComponent,
 	VisualMapComponent,

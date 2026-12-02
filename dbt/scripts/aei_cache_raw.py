@@ -1,7 +1,7 @@
 """Cache the Anthropic Economic Index source files, byte for byte, in the Hugging Face S3 bucket.
 
 Copies each file from the Hugging Face dataset at a pinned commit to
-s3://<bucket>/raw/<commit>/<path in the dataset>, the folder the dbt
+s3://<bucket>/anthropic-economic-index/raw/<commit>/<path in the dataset>, the folder the dbt
 sources read (dbt/models/anthropic-economic-index/sources/). A file already in the cache is skipped:
 a commit's files never change.
 
@@ -9,7 +9,8 @@ a commit's files never change.
     uv run --group dbt python dbt/scripts/aei_cache_raw.py --dry-run  # list what would be copied
 
 Reads HF_S3_ENDPOINT, HF_S3_REGION, HF_S3_ACCESS_KEY and HF_S3_SECRET_ACCESS_KEY from the
-environment or the repo's .env; AEI_BUCKET overrides the bucket (default anthropic-economic-index).
+environment or the repo's .env; HF_BUCKET overrides the bucket (default data-lab, `hf_bucket` in
+dbt_project.yml).
 To move to a new dataset commit, change COMMIT here and `aei_commit` in dbt_project.yml together.
 """
 
@@ -24,7 +25,7 @@ from botocore.exceptions import ClientError
 
 DATASET = "Anthropic/EconomicIndex"
 COMMIT = "4e5f69fab13a9c3f7d0dcc31a6f893a9818738f6"  # main on 2026-12-02 (last change 2026-09-30)
-PREFIX = "raw"
+PREFIX = "anthropic-economic-index/raw"  # the project's folder in the shared bucket
 
 # Usage data for the releases since geography was added (2025-09-15), both sources, plus each
 # release's documentation. The two 2025 releases before that hold task-share tables of another
@@ -62,7 +63,7 @@ def main() -> None:
     args = parser.parse_args()
 
     load_dotenv()
-    bucket = os.environ.get("AEI_BUCKET", "anthropic-economic-index")
+    bucket = os.environ.get("HF_BUCKET", "data-lab")
     s3 = boto3.client(
         "s3",
         endpoint_url=os.environ["HF_S3_ENDPOINT"],

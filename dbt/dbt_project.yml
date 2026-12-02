@@ -9,11 +9,17 @@ target-path: target
 clean-targets: [target]
 
 vars:
-  # Anthropic Economic Index (models/anthropic-economic-index/): its own Hugging Face S3 bucket (one per
-  # data source, so each one's storage shows on its own), with the raw cache under raw/ and the parquet under mart/, and the dataset commit the cache was taken at.
-  # Change aei_commit together with COMMIT in scripts/aei_cache_raw.py.
-  aei_bucket: anthropic-economic-index
+  # The Hugging Face S3 bucket the S3-backed pipelines share: one folder per data source, named like its
+  # models/ folder (anthropic-economic-index/, epoch-ai-data-centers/), with the raw cache under raw/ and
+  # the mart parquet under mart/.
+  hf_bucket: data-lab
+  # Anthropic Economic Index (models/anthropic-economic-index/): the dataset commit the raw cache was
+  # taken at. Change it together with COMMIT in scripts/aei_cache_raw.py.
   aei_commit: 4e5f69fab13a9c3f7d0dcc31a6f893a9818738f6
+  # Epoch AI, AI data centers (models/epoch-ai-data-centers/): Epoch's files carry no versions, so the raw
+  # cache is keyed by the date it was taken (scripts/aidc_cache_raw.py), and that date is also the models'
+  # "today": timeline rows after it are planned capacity, not built.
+  aidc_snapshot: "2026-12-02"
 
 models:
   data_lab:
@@ -21,5 +27,10 @@ models:
     anthropic-economic-index:
       +schema: aei
       mart:
-        # Each mart table is also written to s3://<aei_bucket>/mart/<name>.parquet
-        +post-hook: "{{ aei_export_parquet() }}"
+        # Each mart table is also written to s3://<hf_bucket>/anthropic-economic-index/mart/<name>.parquet
+        +post-hook: "{{ export_mart_parquet('anthropic-economic-index', 'aei_mart_') }}"
+    epoch-ai-data-centers:
+      +schema: aidc
+      mart:
+        # Each mart table is also written to s3://<hf_bucket>/epoch-ai-data-centers/mart/<name>.parquet
+        +post-hook: "{{ export_mart_parquet('epoch-ai-data-centers', 'aidc_mart_') }}"

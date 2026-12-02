@@ -108,6 +108,7 @@
 	}
 	td.wrap {
 		white-space: normal;
+		overflow-wrap: anywhere; /* long URLs in text */
 	}
 	.num {
 		text-align: right;
