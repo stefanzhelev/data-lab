@@ -1,0 +1,89 @@
+version: 2
+
+# The BIS's CPMI payment statistics, comparative tables: sources (as published, typed) -> calc
+# (economies, series, values in plain units, payments by instrument) -> mart (page-ready, also exported
+# to s3://<hf_bucket>/bis-cpmi-payments/mart/<name>.parquet). See README.md here.
+
+models:
+  # ── sources ──────────────────────────────────────────────────────────────
+  - name: cpmi_src_comparative
+    description: The comparative tables (WS_CPMI_CT1) as published, typed, one row per economy, series and year with a value.
+    columns:
+      - name: country
+        data_tests: [not_null]
+      - name: year
+        data_tests: [not_null]
+      - name: unit_mult
+        description: The power of ten the value is published in (6 = millions).
+        data_tests:
+          - accepted_values: {arguments: {values: [0, 3, 6, 9], quote: false}}
+      - name: value
+        data_tests: [not_null]
+
+  # ── calc ─────────────────────────────────────────────────────────────────
+  - name: cpmi_calc_countries
+    description: The 26 reporting countries and the euro area, with whether each is in the euro area.
+    columns:
+      - name: country
+        data_tests: [unique, not_null]
+      - name: kind
+        data_tests:
+          - accepted_values: {arguments: {values: [country, euro area]}}
+  - name: cpmi_calc_series
+    description: The series of the comparative tables, one row each, with a key of its codes, its labels and its breakdown.
+    columns:
+      - name: series_key
+        description: The series' codes, indicator.measure.unit.instrument.withdrawal.terminal.card, e.g. M.N.Q.B.Z.Z.Z.
+        data_tests: [unique, not_null]
+      - name: breakdown
+        data_tests:
+          - accepted_values: {arguments: {values: [instrument, withdrawal, terminal, card]}}
+      - name: label
+        data_tests: [not_null]
+  - name: cpmi_calc_values
+    description: The values, one row per economy, series and year, as published and in plain units.
+    columns:
+      - name: series_key
+        data_tests:
+          - relationships: {arguments: {to: ref('cpmi_calc_series'), field: series_key}}
+      - name: value
+        description: In plain units (USD, numbers, persons); ratios as published.
+        data_tests: [not_null]
+  - name: cpmi_calc_instruments
+    description: Cashless payments by instrument, one row per economy, year and instrument, with the number and value measures as columns.
+    columns:
+      - name: level
+        data_tests:
+          - accepted_values: {arguments: {values: [instrument, card, memo]}}
+      - name: is_derived
+        description: The card and e-money total of at least one measure is the sum of its parts, not published.
+
+  # ── mart ─────────────────────────────────────────────────────────────────
+  - name: cpmi_mart_indicators
+    description: >
+      Every series of the comparative tables, long: one row per economy, series and year, with the
+      series' labels, the value in plain units, and for countries the rank that year and whether it is
+      the latest year with the series.
+    columns:
+      - name: series_key
+        data_tests: [not_null]
+      - name: rank_in_year
+        description: Countries only (not the euro area); 1 = the highest value that year.
+  - name: cpmi_mart_instruments
+    description: >
+      Cashless payments by instrument, one row per economy, year and instrument: number and value, in
+      total, per inhabitant, as shares of all cashless payments and per payment.
+    columns:
+      - name: instrument_name
+        data_tests: [not_null]
+  - name: cpmi_mart_countries
+    description: >
+      One row per economy and year: cash in circulation, cashless and fast payments, cards, terminals and
+      cash withdrawals, with population and GDP.
+    columns:
+      - name: country
+        data_tests: [not_null]
+      - name: pos_per_million
+        description: Point-of-sale terminals per million inhabitants (the BIS publishes them per inhabitant).
+      - name: fast_share_pct
+        description: Fast (instant) payments in % of the number of cashless payments.

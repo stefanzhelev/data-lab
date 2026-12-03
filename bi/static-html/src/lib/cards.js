@@ -77,6 +77,15 @@ export const cards = [
 			'Who has an account, and how adults pay, save, borrow and cope with emergencies in about 140 economies, on the World Bank’s Global Findex 2025 with dbt.'
 	},
 	{
+		title: 'Cashless Payments',
+		href: '/fintech/cashless-payments/',
+		published: '2026-12-03',
+		topic: 'Fintech',
+		stack: ['claude-code', 'html', 'dbt'],
+		description:
+			'How people pay in 26 economies: cards, credit transfers, fast payments, cheques and cash, on the BIS’s CPMI payment statistics with dbt.'
+	},
+	{
 		title: 'Static BI as Code',
 		href: '/data-stack/static-bi/',
 		published: '2026-12-02',

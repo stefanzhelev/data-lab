@@ -10,8 +10,8 @@ clean-targets: [target]
 
 vars:
   # The Hugging Face S3 bucket the S3-backed pipelines share: one folder per data source, named like its
-  # models/ folder (anthropic-economic-index/, epoch-ai-data-centers/, eurostat-ai-adoption/,
-  # imf-financial-access/, world-bank-findex/), with the raw cache under raw/ and the mart parquet under mart/ (and a
+  # models/ folder (anthropic-economic-index/, bis-cpmi-payments/, epoch-ai-data-centers/,
+  # eurostat-ai-adoption/, imf-financial-access/, world-bank-findex/), with the raw cache under raw/ and the mart parquet under mart/ (and a
   # DuckLake's data files under lake/).
   hf_bucket: data-lab
   # Anthropic Economic Index (models/anthropic-economic-index/): the dataset commit the raw cache was
@@ -31,6 +31,9 @@ vars:
   # World Bank, Global Findex Database 2025 (models/world-bank-findex/): files on the World Bank's download
   # page, which can be replaced in place, so the raw cache is keyed by date (scripts/findex_cache_raw.py).
   findex_snapshot: "2026-12-03"
+  # BIS, CPMI payment statistics (models/bis-cpmi-payments/): bulk downloads the BIS replaces in place,
+  # so the raw cache is keyed by date (scripts/cpmi_cache_raw.py).
+  cpmi_snapshot: "2026-12-03"
 
 models:
   data_lab:
@@ -40,6 +43,11 @@ models:
       mart:
         # Each mart table is also written to s3://<hf_bucket>/anthropic-economic-index/mart/<name>.parquet
         +post-hook: "{{ export_mart_parquet('anthropic-economic-index', 'aei_mart_') }}"
+    bis-cpmi-payments:
+      +schema: cpmi
+      mart:
+        # Each mart table is also written to s3://<hf_bucket>/bis-cpmi-payments/mart/<name>.parquet
+        +post-hook: "{{ export_mart_parquet('bis-cpmi-payments', 'cpmi_mart_') }}"
     epoch-ai-data-centers:
       +schema: aidc
       mart:
