@@ -21,6 +21,7 @@ The same content in each tool:
 | **EU energy report**: 14 sections on Eurostat's energy database | `/energy/eurostat/` | `/evidence/energy/eurostat/` | | |
 | **Anthropic Economic Index**: how people use Claude, five periods of Anthropic's releases ([dbt pipeline](dbt/models/anthropic-economic-index/README.md)) | `/ai/anthropic-economic-index/` | | | |
 | **AI data centers**: power, chips and cost of the largest AI data centers, built and planned (Epoch AI; [dbt pipeline](dbt/models/epoch-ai-data-centers/README.md)) | `/ai/ai-data-centers/` | | | |
+| **Financial access**: branches, ATMs, accounts, mobile money and the gender gap in ~190 countries (IMF Financial Access Survey; [dbt pipeline](dbt/models/imf-financial-access/README.md)) | `/fintech/financial-access/` | | | |
 | **Customer orders**: cleaning and reconciling a messy orders feed | | | `/marimo/notebooks/practice/customer-orders/` | `/observable/practice/customer-orders` |
 
 The static HTML site also has [`/data-stack/static-bi/`](https://lab.stefanzhelev.com/data-stack/static-bi/), a
@@ -43,6 +44,7 @@ pipeline in pandas and in DuckDB, and a timed pipeline exercise with its tests.
 | `dagster/`, `dbt/` | Dagster (run history in Neon Postgres, logs in a Hugging Face S3 bucket): a smoke test that builds the small dbt project in `dbt/`, and the Eurostat AI adoption pipeline; [`dagster/README.md`](dagster/README.md) |
 | `dbt/models/anthropic-economic-index/` | Anthropic Economic Index releases stacked into one time series with dbt on DuckDB, raw cache and mart parquet in the Hugging Face S3 bucket `data-lab`, under `anthropic-economic-index/`; [README](dbt/models/anthropic-economic-index/README.md) |
 | `dbt/models/epoch-ai-data-centers/` | Epoch AI's AI data centers (sites, timelines, chips) as month-end capacity series with dbt on DuckDB, raw cache and mart parquet in the Hugging Face S3 bucket `data-lab`, under `epoch-ai-data-centers/`; [README](dbt/models/epoch-ai-data-centers/README.md) |
+| `dbt/models/imf-financial-access/` | The IMF's Financial Access Survey (~30 comparable series of access to and use of financial services, by country and year, implausible values dropped) with dbt on DuckDB, raw cache and mart parquet in the Hugging Face S3 bucket `data-lab`, under `imf-financial-access/`; [README](dbt/models/imf-financial-access/README.md) |
 | `dbt/models/eurostat-ai-adoption/` | Eurostat's AI adoption surveys (enterprises by size and sector, individuals using generative AI) as country gaps to the EU, with dbt into a DuckLake (catalog in Neon, data in the Hugging Face S3 bucket `data-lab`) run by Dagster, raw cache and mart parquet under `eurostat-ai-adoption/`; [README](dbt/models/eurostat-ai-adoption/README.md) |
 
 ## Run locally

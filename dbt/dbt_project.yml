@@ -10,8 +10,9 @@ clean-targets: [target]
 
 vars:
   # The Hugging Face S3 bucket the S3-backed pipelines share: one folder per data source, named like its
-  # models/ folder (anthropic-economic-index/, epoch-ai-data-centers/, eurostat-ai-adoption/), with the
-  # raw cache under raw/ and the mart parquet under mart/ (and a DuckLake's data files under lake/).
+  # models/ folder (anthropic-economic-index/, epoch-ai-data-centers/, eurostat-ai-adoption/,
+  # imf-financial-access/), with the raw cache under raw/ and the mart parquet under mart/ (and a
+  # DuckLake's data files under lake/).
   hf_bucket: data-lab
   # Anthropic Economic Index (models/anthropic-economic-index/): the dataset commit the raw cache was
   # taken at. Change it together with COMMIT in scripts/aei_cache_raw.py.
@@ -24,6 +25,9 @@ vars:
   # its raw cache is keyed by date too (scripts/euai_cache_raw.py). The Dagster job passes the date of
   # its run; this is the snapshot a plain `dbt build` reads.
   euai_snapshot: "2026-12-02"
+  # IMF Financial Access Survey (models/imf-financial-access/): replaced in place as well, so its raw
+  # cache is keyed by date (scripts/fas_cache_raw.py).
+  fas_snapshot: "2026-12-03"
 
 models:
   data_lab:
@@ -46,3 +50,8 @@ models:
       mart:
         # Each mart table is also written to s3://<hf_bucket>/eurostat-ai-adoption/mart/<name>.parquet
         +post-hook: "{{ export_mart_parquet('eurostat-ai-adoption', 'euai_mart_') }}"
+    imf-financial-access:
+      +schema: fas
+      mart:
+        # Each mart table is also written to s3://<hf_bucket>/imf-financial-access/mart/<name>.parquet
+        +post-hook: "{{ export_mart_parquet('imf-financial-access', 'fas_mart_') }}"

@@ -1,0 +1,87 @@
+version: 2
+
+# IMF Financial Access Survey: sources (as published) -> calc (countries, the metrics modelled, their
+# values) -> mart (page-ready, also exported to s3://<hf_bucket>/imf-financial-access/mart/<name>.parquet).
+# See README.md here.
+
+models:
+  # ── sources ──────────────────────────────────────────────────────────────
+  - name: fas_src_observations
+    description: FAS as published, typed, one row per country, series and year; value null where the IMF publishes none.
+    columns:
+      - name: country
+        data_tests: [not_null]
+      - name: indicator
+        data_tests: [not_null]
+      - name: transformation
+        data_tests:
+          - not_null
+          - accepted_values: {arguments: {values: [NUM, XDC, PTADLT_NUM, PHTADLT_NUM, PTKM2_NUM, POGDP, PONFC]}}
+  - name: fas_src_codelists
+    description: The IMF's code lists for FAS's dimensions, one row per list and code.
+    columns:
+      - name: codelist
+        data_tests:
+          - accepted_values: {arguments: {values: [CL_COUNTRY, CL_FAS_INDICATOR, CL_SECTOR, CL_SEX, CL_FAS_TYPE_OF_TRANSFORMATION]}}
+      - name: label
+        data_tests: [not_null]
+
+  # ── calc ─────────────────────────────────────────────────────────────────
+  - name: fas_calc_countries
+    description: The countries in FAS with the IMF's name and a short one.
+    columns:
+      - name: country
+        data_tests: [unique, not_null]
+      - name: imf_name
+        description: Null if the IMF's country code list lacks the code (the relationships test below catches it).
+        data_tests: [not_null]
+      - name: country_name
+        data_tests: [unique, not_null]
+  - name: fas_calc_metrics
+    description: The FAS series modelled, one row per metric, with its section, label, unit and plausibility ceiling.
+    columns:
+      - name: metric
+        data_tests: [unique, not_null]
+      - name: section
+        data_tests:
+          - accepted_values: {arguments: {values: [access, use, digital, gender]}}
+  - name: fas_calc_metric_values
+    description: Published values of the metrics, one row per country, year and metric, with implausible ones flagged.
+    columns:
+      - name: country
+        data_tests:
+          - relationships: {arguments: {to: ref('fas_calc_countries'), field: country}}
+      - name: value
+        data_tests: [not_null]
+
+  # ── mart ─────────────────────────────────────────────────────────────────
+  - name: fas_mart_metrics
+    description: >
+      One row per country, year and metric, plausible values only: value, section, label and unit, rank
+      among the countries reporting that year, and whether it is the country's latest year for the metric.
+    columns:
+      - name: country_name
+        data_tests: [not_null]
+      - name: value
+        data_tests: [not_null]
+      - name: rank_in_year
+        description: 1 = the highest value that year among the countries reporting the metric.
+      - name: is_latest
+        description: The country's latest year with a plausible value for the metric.
+  - name: fas_mart_trends
+    description: One row per metric and year, the number of countries reporting and the quartiles of their values.
+    columns:
+      - name: countries
+        data_tests: [not_null]
+      - name: median
+        data_tests: [not_null]
+  - name: fas_mart_gender
+    description: >
+      One row per country, year and product at commercial banks (deposit accounts, depositors, loan
+      accounts, borrowers): households' per 1,000 adult women and men, and the ratio women / men.
+    columns:
+      - name: product
+        data_tests:
+          - accepted_values: {arguments: {values: [deposit_accounts, depositors, loan_accounts, borrowers]}}
+      - name: female_to_male
+        description: Women's figure per 1,000 adult women over men's per 1,000 adult men (1 = parity).

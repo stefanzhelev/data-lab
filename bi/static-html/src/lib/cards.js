@@ -1,6 +1,7 @@
 // The gallery's cards on the home page, one per dashboard. `href` is the page's path: its code is
 // src/routes/<href>/+page.svelte and its data comes from sources/<source>/<href>/ (see the README).
 // Titles are in title case (they are the pages' <h1> and tab titles, PageTitle.svelte).
+// `published` is the page's publish date (YYYY-MM-DD), shown in its header (PageMeta.svelte).
 // `topic` is the text label, `stack` the tools shown as icons (keys of STACK in stack.js); both are
 // the gallery's filters.
 // A card's images are thumbnail.png (light theme) and thumbnail-dark.png in the page's folder;
@@ -10,13 +11,14 @@ import { asset, resolve } from '$app/paths';
 /** The site's name: the header logo, and the end of every browser tab title (PageTitle.svelte). */
 export const SITE = 'Data Lab';
 
-/** @typedef {{title: string, href: string, topic: string, stack: string[], description: string, source?: string}} Card */
+/** @typedef {{title: string, href: string, published: string, topic: string, stack: string[], description: string, source?: string}} Card */
 
 /** @type {Card[]} */
 export const cards = [
 	{
 		title: 'Electricity Transition',
 		href: '/energy/electricity-transition/',
+		published: '2026-12-01',
 		topic: 'Energy',
 		stack: ['claude-code', 'html'],
 		description: 'Who is moving off fossil electricity? OWID energy data in six charts.'
@@ -24,6 +26,7 @@ export const cards = [
 	{
 		title: 'EU Energy Report',
 		href: '/energy/eurostat/',
+		published: '2026-12-01',
 		topic: 'Energy',
 		stack: ['claude-code', 'html'],
 		description: 'The EU energy system in fourteen sections, from supply and imports to prices, on Eurostat data.'
@@ -31,6 +34,7 @@ export const cards = [
 	{
 		title: 'Anthropic Economic Index',
 		href: '/ai/anthropic-economic-index/',
+		published: '2026-12-02',
 		topic: 'AI',
 		stack: ['claude-code', 'html', 'dbt'],
 		description:
@@ -39,6 +43,7 @@ export const cards = [
 	{
 		title: 'AI Data Centers',
 		href: '/ai/ai-data-centers/',
+		published: '2026-12-02',
 		topic: 'AI',
 		stack: ['claude-code', 'html', 'dbt'],
 		description:
@@ -47,14 +52,25 @@ export const cards = [
 	{
 		title: 'The European AI Adoption Gap',
 		href: '/ai/european-ai-adoption-gap/',
+		published: '2026-12-03',
 		topic: 'AI',
 		stack: ['claude-code', 'html', 'dbt', 'ducklake', 'dagster'],
 		description:
 			'How far AI has spread in Europe: enterprises by country, size and sector, and people using generative AI, on Eurostat data with Dagster, dbt and DuckLake.'
 	},
 	{
+		title: 'Financial Access',
+		href: '/fintech/financial-access/',
+		published: '2026-12-03',
+		topic: 'Fintech',
+		stack: ['claude-code', 'html', 'dbt'],
+		description:
+			'Who can reach a bank: branches, ATMs, accounts, mobile money and the gender gap in about 190 countries, on the IMF’s Financial Access Survey with dbt.'
+	},
+	{
 		title: 'Static BI as Code',
 		href: '/data-stack/static-bi/',
+		published: '2026-12-02',
 		topic: 'Data stack',
 		stack: ['claude-code', 'html', 'evidence', 'observable', 'marimo'],
 		description:
