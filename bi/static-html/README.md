@@ -26,7 +26,8 @@ Hugging Face S3 bucket `data-lab` (under `anthropic-economic-index/`), so `npm r
 variables (read from the repo's `.env`). **AI data centers** (`/ai/ai-data-centers/`) is built the same way, from the
 marts of `dbt/models/epoch-ai-data-centers/` (under `epoch-ai-data-centers/` in the same bucket). **The European AI adoption gap** (`/ai/european-ai-adoption-gap/`) reads the marts of
 `dbt/models/eurostat-ai-adoption/` (under `eurostat-ai-adoption/`), which a Dagster job builds into a DuckLake. **Financial access** (`/fintech/financial-access/`) reads the marts of
-`dbt/models/imf-financial-access/` (under `imf-financial-access/`). **Static BI as code** (`/data-stack/static-bi/`) compares this app with the Evidence,
+`dbt/models/imf-financial-access/` (under `imf-financial-access/`). **Global Findex** (`/fintech/global-findex/`) reads the marts of
+`dbt/models/world-bank-findex/` (under `world-bank-findex/`). **Static BI as code** (`/data-stack/static-bi/`) compares this app with the Evidence,
 Observable and marimo builds of the Electricity transition page; its content and load measurements are in
 `src/routes/data-stack/static-bi/tools.js` (re-measure after upgrading a tool).
 

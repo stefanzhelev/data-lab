@@ -1,0 +1,88 @@
+version: 2
+
+# The World Bank's Global Findex Database 2025: sources (as published, long) -> calc (economies,
+# the indicators modelled, values by survey round) -> mart (page-ready, also exported to
+# s3://<hf_bucket>/world-bank-findex/mart/<name>.parquet). See README.md here.
+
+models:
+  # ── sources ──────────────────────────────────────────────────────────────
+  - name: findex_src_observations
+    description: The database as published, unpivoted and typed, one row per economy, survey year, population group and indicator with a value.
+    columns:
+      - name: economy
+        data_tests: [not_null]
+      - name: survey_year
+        data_tests:
+          - accepted_values: {arguments: {values: [2011, 2014, 2017, 2021, 2022, 2024], quote: false}}
+      - name: split
+        data_tests:
+          - accepted_values: {arguments: {values: [all, gender, income, age_cat, education, laborforce, urbanicity]}}
+      - name: value
+        description: A share of the adults in the group, 0 to 1.
+        data_tests: [not_null]
+  - name: findex_src_glossary
+    description: The glossary, one row per indicator with its name and definition.
+    columns:
+      - name: indicator
+        data_tests: [unique, not_null]
+      - name: name
+        data_tests: [not_null]
+
+  # ── calc ─────────────────────────────────────────────────────────────────
+  - name: findex_calc_economies
+    description: The economies (countries and the World Bank's aggregates), with a short name, kind, region and income group.
+    columns:
+      - name: economy
+        data_tests: [unique, not_null]
+      - name: economy_short
+        data_tests: [unique, not_null]
+      - name: kind
+        data_tests:
+          - accepted_values: {arguments: {values: [country, region, income group, developing, world]}}
+      - name: region
+        description: Null for the aggregates; for countries a developing region or "High income".
+  - name: findex_calc_indicators
+    description: The indicators modelled, one row each, with its theme, short label, and the glossary's name and definition.
+    columns:
+      - name: indicator
+        data_tests: [unique, not_null]
+      - name: theme
+        data_tests:
+          - accepted_values: {arguments: {values: [account, payments, saving, borrowing, resilience, connectivity]}}
+      - name: name
+        description: Null if the glossary lost the indicator (a renamed column).
+        data_tests: [not_null]
+  - name: findex_calc_values
+    description: Published values of the glossary's indicators, one row per economy, survey round, population group and indicator.
+    columns:
+      - name: economy
+        data_tests:
+          - relationships: {arguments: {to: ref('findex_calc_economies'), field: economy}}
+      - name: wave
+        description: The survey round (2011, 2014, 2017, 2021, 2024); 2022 fieldwork counts as 2021's round.
+
+  # ── mart ─────────────────────────────────────────────────────────────────
+  - name: findex_mart_indicators
+    description: >
+      One row per economy, survey round and indicator modelled, all adults: the share, the indicator's theme
+      and label, the economy's kind, region and income group, and for countries the rank in the round and
+      whether it is their latest round with the indicator.
+    columns:
+      - name: economy_name
+        data_tests: [not_null]
+      - name: value
+        data_tests: [not_null]
+      - name: rank_in_wave
+        description: Countries only; 1 = the highest share in the round among the countries with a value.
+      - name: is_latest
+        description: The economy's latest round with a value of the indicator.
+  - name: findex_mart_gaps
+    description: >
+      One row per economy, survey round, indicator modelled and split of the adults in two groups: each
+      group's share and the gap in percentage points (the reference group's share minus the other's).
+    columns:
+      - name: split
+        data_tests:
+          - accepted_values: {arguments: {values: [gender, income, age_cat, education, laborforce, urbanicity]}}
+      - name: gap_pp
+        data_tests: [not_null]

@@ -1,0 +1,40 @@
+-- The headline numbers, one row: shares of adults (in percent) in the world and in developing
+-- economies in the latest round and earlier ones, the unbanked adults in the countries surveyed, and
+-- the gap between men and women.
+SELECT
+    r.last_wave,
+    r.first_wave,
+    pct_of('WLD', 'account_t_d', r.last_wave) AS account,
+    pct_of('WLD', 'account_t_d', r.first_wave) AS account_first,
+    pct_of('HIC', 'account_t_d', r.last_wave) AS account_hic,
+    pct_of('LMY', 'account_t_d', r.last_wave) AS account_lmy,
+    pct_of('LIC', 'account_t_d', r.last_wave) AS account_lic,
+    (SELECT sum((1 - value) * adult_population) FROM last_round WHERE indicator = 'account_t_d') AS unbanked,
+    (SELECT count(*) FROM last_round WHERE indicator = 'account_t_d') AS countries,
+    (SELECT count(DISTINCT economy) FROM indicators WHERE kind = 'country') AS countries_ever,
+    -- mobile money is asked from the 2014 round on
+    (SELECT min(wave) FROM indicators WHERE indicator = 'mobileaccount_t_d') AS mm_first_wave,
+    pct_of('SSA', 'mobileaccount_t_d', r.last_wave) AS mm_ssa,
+    pct_of('SSA', 'mobileaccount_t_d', 2014) AS mm_ssa_first,
+    pct_of('WLD', 'mobileaccount_t_d', r.last_wave) AS mm_world,
+    pct_of('LMY', 'g20_any', r.last_wave) AS digital_lmy,
+    pct_of('LMY', 'g20_any', 2014) AS digital_lmy_first,
+    pct_of('LMY', 'merchant_pay', r.last_wave) AS merchant_lmy,
+    pct_of('LMY', 'fin32_acc', r.last_wave) AS wages_lmy,
+    pct_of('LMY', 'fing2p_acc', r.last_wave) AS gov_lmy,
+    (SELECT gap_pp FROM gaps WHERE economy = 'LMY' AND indicator = 'account_t_d' AND split = 'gender' AND wave = r.last_wave) AS gender_gap,
+    (SELECT gap_pp FROM gaps WHERE economy = 'LMY' AND indicator = 'account_t_d' AND split = 'gender' AND wave = r.first_wave) AS gender_gap_first,
+    (SELECT gap_pp FROM gaps WHERE economy = 'LMY' AND indicator = 'account_t_d' AND split = 'income' AND wave = r.last_wave) AS income_gap,
+    pct_of('LMY', 'fin24aVD', r.last_wave) + pct_of('LMY', 'fin24aN', r.last_wave) AS emergency_hard_lmy,
+    pct_of('LMY', 'fin24aN', r.last_wave) AS emergency_none_lmy,
+    pct_of('LMY', 'save_any_t_d', r.last_wave) AS save_lmy,
+    pct_of('LMY', 'fin17a_17a1_d', r.last_wave) AS save_account_lmy,
+    pct_of('LMY', 'borrow_any_t_d', r.last_wave) AS borrow_lmy,
+    pct_of('LMY', 'fin22a_22a1_22g_d', r.last_wave) AS borrow_formal_lmy,
+    pct_of('LMY', 'fin22b', r.last_wave) AS borrow_family_lmy,
+    pct_of('WLD', 'con1', r.last_wave) AS phone,
+    pct_of('LMY', 'con1', r.last_wave) AS phone_lmy,
+    pct_of('LMY', 'con9a', r.last_wave) AS smartphone_lmy,
+    pct_of('LMY', 'internet', r.last_wave) AS internet_lmy,
+    pct_of('LIC', 'con9a', r.last_wave) AS smartphone_lic
+FROM rounds AS r
