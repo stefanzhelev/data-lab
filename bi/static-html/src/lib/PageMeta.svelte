@@ -1,7 +1,7 @@
 <!--
 	The line under a dashboard's title (like bi/evidence/components/PageMeta.svelte): a GitHub link to
 	the page's code, then the technologies it is built with (icon and name), each linking to the
-	gallery filtered by it. Everything comes from the page's card in cards.js; PageTitle.svelte shows
+	gallery filtered by it, then its publish date. Everything comes from the page's card in cards.js; PageTitle.svelte shows
 	it under the <h1>, so a dashboard only needs <PageTitle />.
 -->
 <script>
@@ -10,6 +10,14 @@
 
 	/** @type {{card: import('./cards.js').Card}} */
 	let { card } = $props();
+	// Formatted in UTC so the prerendered HTML and the hydrated page agree, e.g. "3 Dec 2026".
+	const date = (/** @type {string} */ iso) =>
+		new Date(`${iso}T00:00:00Z`).toLocaleDateString('en-GB', {
+			day: 'numeric',
+			month: 'short',
+			year: 'numeric',
+			timeZone: 'UTC'
+		});
 	const tools = $derived(card.stack.filter((key) => STACK[key]).map((key) => ({ key, ...STACK[key] })));
 </script>
 
@@ -37,6 +45,10 @@
 			{/each}
 		</ul>
 	{/if}
+	{#if card.published}
+		<span class="divider" aria-hidden="true"></span>
+		<span class="published">Published <time datetime={card.published}>{date(card.published)}</time></span>
+	{/if}
 </div>
 
 <style>
@@ -58,6 +70,9 @@
 	}
 	a:hover {
 		color: var(--text);
+	}
+	.published {
+		color: var(--muted);
 	}
 	img {
 		width: 16px;
