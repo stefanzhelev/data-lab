@@ -11,7 +11,7 @@ clean-targets: [target]
 vars:
   # The Hugging Face S3 bucket the S3-backed pipelines share: one folder per data source, named like its
   # models/ folder (anthropic-economic-index/, epoch-ai-data-centers/, eurostat-ai-adoption/,
-  # imf-financial-access/), with the raw cache under raw/ and the mart parquet under mart/ (and a
+  # imf-financial-access/, world-bank-findex/), with the raw cache under raw/ and the mart parquet under mart/ (and a
   # DuckLake's data files under lake/).
   hf_bucket: data-lab
   # Anthropic Economic Index (models/anthropic-economic-index/): the dataset commit the raw cache was
@@ -28,6 +28,9 @@ vars:
   # IMF Financial Access Survey (models/imf-financial-access/): replaced in place as well, so its raw
   # cache is keyed by date (scripts/fas_cache_raw.py).
   fas_snapshot: "2026-12-03"
+  # World Bank, Global Findex Database 2025 (models/world-bank-findex/): files on the World Bank's download
+  # page, which can be replaced in place, so the raw cache is keyed by date (scripts/findex_cache_raw.py).
+  findex_snapshot: "2026-12-03"
 
 models:
   data_lab:
@@ -55,3 +58,8 @@ models:
       mart:
         # Each mart table is also written to s3://<hf_bucket>/imf-financial-access/mart/<name>.parquet
         +post-hook: "{{ export_mart_parquet('imf-financial-access', 'fas_mart_') }}"
+    world-bank-findex:
+      +schema: findex
+      mart:
+        # Each mart table is also written to s3://<hf_bucket>/world-bank-findex/mart/<name>.parquet
+        +post-hook: "{{ export_mart_parquet('world-bank-findex', 'findex_mart_') }}"

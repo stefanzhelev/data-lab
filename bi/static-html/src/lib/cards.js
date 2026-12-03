@@ -68,6 +68,15 @@ export const cards = [
 			'Who can reach a bank: branches, ATMs, accounts, mobile money and the gender gap in about 190 countries, on the IMF’s Financial Access Survey with dbt.'
 	},
 	{
+		title: 'Global Findex',
+		href: '/fintech/global-findex/',
+		published: '2026-12-03',
+		topic: 'Fintech',
+		stack: ['claude-code', 'html', 'dbt'],
+		description:
+			'Who has an account, and how adults pay, save, borrow and cope with emergencies in about 140 economies, on the World Bank’s Global Findex 2025 with dbt.'
+	},
+	{
 		title: 'Static BI as Code',
 		href: '/data-stack/static-bi/',
 		published: '2026-12-02',
