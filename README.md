@@ -40,9 +40,10 @@ pipeline in pandas and in DuckDB, and a timed pipeline exercise with its tests.
 | `data/input/` | The source files (CSV); sources and licences in [`data/input/README.md`](data/input/README.md) |
 | `data/output/` | Files the notebooks write |
 | `infra/` | OpenTofu for Cloudflare (R2, Pages, DNS, tokens) and GitHub (Actions secrets); [`infra/README.md`](infra/README.md) |
-| `dagster/`, `dbt/` | A Dagster smoke test (run history in Neon Postgres, logs in a Hugging Face S3 bucket) that also builds the small dbt project in `dbt/`; [`dagster/README.md`](dagster/README.md) |
+| `dagster/`, `dbt/` | Dagster (run history in Neon Postgres, logs in a Hugging Face S3 bucket): a smoke test that builds the small dbt project in `dbt/`, and the Eurostat AI adoption pipeline; [`dagster/README.md`](dagster/README.md) |
 | `dbt/models/anthropic-economic-index/` | Anthropic Economic Index releases stacked into one time series with dbt on DuckDB, raw cache and mart parquet in the Hugging Face S3 bucket `data-lab`, under `anthropic-economic-index/`; [README](dbt/models/anthropic-economic-index/README.md) |
 | `dbt/models/epoch-ai-data-centers/` | Epoch AI's AI data centers (sites, timelines, chips) as month-end capacity series with dbt on DuckDB, raw cache and mart parquet in the Hugging Face S3 bucket `data-lab`, under `epoch-ai-data-centers/`; [README](dbt/models/epoch-ai-data-centers/README.md) |
+| `dbt/models/eurostat-ai-adoption/` | Eurostat's AI adoption surveys (enterprises by size and sector, individuals using generative AI) as country gaps to the EU, with dbt into a DuckLake (catalog in Neon, data in the Hugging Face S3 bucket `data-lab`) run by Dagster, raw cache and mart parquet under `eurostat-ai-adoption/`; [README](dbt/models/eurostat-ai-adoption/README.md) |
 
 ## Run locally
 

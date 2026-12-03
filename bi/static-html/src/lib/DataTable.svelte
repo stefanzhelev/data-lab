@@ -43,30 +43,33 @@
 	{#if search}
 		<input type="search" placeholder="Search" aria-label="Search the table" bind:value={query} oninput={() => (page = 0)} />
 	{/if}
-	<table>
-		<thead>
-			<tr>
-				{#each columns as c (c.key)}
-					<th class:num={numeric(c.key)}>{c.label}</th>
-				{/each}
-			</tr>
-		</thead>
-		<tbody>
-			{#each visible as row, i (i)}
+	<!-- a table wider than the screen scrolls on its own, not the whole page -->
+	<div class="scroll">
+		<table>
+			<thead>
 				<tr>
 					{#each columns as c (c.key)}
-						<td class:num={numeric(c.key)} class:wrap={c.wrap}>
-							{#if c.href}
-								<a href={c.href(row)} target="_blank" rel="noopener">{row[c.key]}</a>
-							{:else}
-								{c.fmt ? format(row[c.key], c.fmt) : (row[c.key] ?? '–')}
-							{/if}
-						</td>
+						<th class:num={numeric(c.key)}>{c.label}</th>
 					{/each}
 				</tr>
-			{/each}
-		</tbody>
-	</table>
+			</thead>
+			<tbody>
+				{#each visible as row, i (i)}
+					<tr>
+						{#each columns as c (c.key)}
+							<td class:num={numeric(c.key)} class:wrap={c.wrap}>
+								{#if c.href}
+									<a href={c.href(row)} target="_blank" rel="noopener">{row[c.key]}</a>
+								{:else}
+									{c.fmt ? format(row[c.key], c.fmt) : (row[c.key] ?? '–')}
+								{/if}
+							</td>
+						{/each}
+					</tr>
+				{/each}
+			</tbody>
+		</table>
+	</div>
 	<div class="pager" class:hidden={!search && pages === 1 && rows === Infinity}>
 		<span>{shown.length} rows</span>
 		{#if pages > 1}
@@ -87,6 +90,9 @@
 		padding: 0.35rem 0.5rem;
 		margin-bottom: 0.5rem;
 		width: min(100%, 16rem);
+	}
+	.scroll {
+		overflow-x: auto;
 	}
 	table {
 		width: 100%;

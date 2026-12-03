@@ -1,8 +1,10 @@
-"""Smoke-test definitions: a job that only logs, plus the dbt project in ../dbt as assets.
+"""The Dagster definitions: a smoke-test job that only logs, the smoke-test dbt models in ../dbt as
+assets, and the Eurostat AI adoption pipeline (eurostat_ai_adoption.py).
 
 Run from the dagster/ folder:
     dagster job execute -m data_lab_dagster.definitions -j smoke_job
     dagster job execute -m data_lab_dagster.definitions -j dbt_job
+    dagster job execute -m data_lab_dagster.definitions -j eurostat_ai_adoption_job
 """
 
 import os
@@ -12,6 +14,8 @@ from pathlib import Path
 
 import dagster as dg
 from dagster_dbt import DbtCliResource, DbtProject, dbt_assets
+
+from data_lab_dagster.eurostat_ai_adoption import euai_dbt_models, euai_raw, eurostat_ai_adoption_job
 
 DBT_DIR = Path(__file__).resolve().parents[2] / "dbt"
 
@@ -35,10 +39,11 @@ def smoke_job():
 
 
 # The Anthropic Economic Index and Epoch AI data center models read and write the Hugging Face S3
-# bucket and run with dbt alone (their README.md under dbt/models/), so they're left out of the smoke test.
+# bucket and run with dbt alone (their README.md under dbt/models/), and the Eurostat AI adoption
+# models have their own job, so they're all left out of the smoke test.
 @dbt_assets(
     manifest=dbt_project.manifest_path,
-    exclude="data_lab.anthropic-economic-index data_lab.epoch-ai-data-centers",
+    exclude="data_lab.anthropic-economic-index data_lab.epoch-ai-data-centers data_lab.eurostat-ai-adoption",
 )
 def dbt_models(context: dg.AssetExecutionContext, dbt: DbtCliResource):
     yield from dbt.cli(["build"], context=context).stream()
@@ -47,7 +52,7 @@ def dbt_models(context: dg.AssetExecutionContext, dbt: DbtCliResource):
 dbt_job = dg.define_asset_job("dbt_job", selection=dg.AssetSelection.assets(dbt_models))
 
 defs = dg.Definitions(
-    jobs=[smoke_job, dbt_job],
-    assets=[dbt_models],
+    jobs=[smoke_job, dbt_job, eurostat_ai_adoption_job],
+    assets=[dbt_models, euai_raw, euai_dbt_models],
     resources={"dbt": DbtCliResource(project_dir=dbt_project)},
 )

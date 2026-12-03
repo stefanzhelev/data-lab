@@ -7,12 +7,13 @@
 	<PillRow label="Topic" allLabel="All topics" items={[{key: 'Energy', label: 'Energy'}]} bind:selected />
 	An item may have `icon: {light, dark}` (image URLs per theme), shown before its label.
 	`selected` is an item key, or null for "All"; clicking the selected pill goes back to All.
+	`max` caps the pills shown on the line even when more would fit; the rest go into More.
 -->
 <script>
 	import { tick } from 'svelte';
 
-	/** @type {{label: string, allLabel?: string, items: {key: string, label: string, icon?: {light: string, dark: string}}[], selected?: string | null}} */
-	let { label, allLabel = 'All', items, selected = $bindable(null) } = $props();
+	/** @type {{label: string, allLabel?: string, items: {key: string, label: string, icon?: {light: string, dark: string}}[], selected?: string | null, max?: number}} */
+	let { label, allLabel = 'All', items, selected = $bindable(null), max = Infinity } = $props();
 
 	const GAP = 8;
 	let width = $state(0);
@@ -22,23 +23,32 @@
 	let open = $state(false);
 	/** @type {HTMLDivElement | undefined} */
 	let more = $state();
+	/** @type {HTMLUListElement | undefined} */
+	let menu = $state();
+	// The menu's left edge, in the row: under the More button, moved left if it would overflow the row.
+	let menuLeft = $state(0);
+	$effect(() => {
+		if (!open || !more || !menu) return;
+		void width;
+		menuLeft = Math.max(0, Math.min(more.offsetLeft, width - menu.offsetWidth));
+	});
 
 	$effect(() => {
 		// re-measure when the row's width, the items or the All label change
-		void width, items, allLabel;
+		void width, items, allLabel, max;
 		tick().then(() => {
 			if (!measure || !width) return;
 			const [all, moreBtn, ...pills] = [...measure.children].map((el) => /** @type {HTMLElement} */ (el).offsetWidth);
-			if (pills.reduce((sum, w) => sum + GAP + w, all) <= width) return (fits = pills.length);
+			if (pills.length <= max && pills.reduce((sum, w) => sum + GAP + w, all) <= width) return (fits = pills.length);
 			let used = all;
 			let n = 0;
-			while (n < pills.length && used + GAP + pills[n] + GAP + moreBtn <= width) used += GAP + pills[n++];
+			while (n < Math.min(pills.length, max) && used + GAP + pills[n] + GAP + moreBtn <= width) used += GAP + pills[n++];
 			fits = n;
 		});
 	});
 
-	const shown = $derived(items.slice(0, fits));
-	const hidden = $derived(items.slice(fits));
+	const shown = $derived(items.slice(0, Math.min(fits, max)));
+	const hidden = $derived(items.slice(Math.min(fits, max)));
 	const moreActive = $derived(hidden.some((i) => i.key === selected));
 	$effect(() => {
 		if (!hidden.length) open = false;
@@ -91,8 +101,8 @@
 	</div>
 
 	{#if open && hidden.length}
-		<!-- outside the clipped row, so it can hang below it; right-aligned under More -->
-		<ul class="menu" role="menu">
+		<!-- outside the clipped row, so it can hang below it; under More -->
+		<ul class="menu" role="menu" bind:this={menu} style:left="{menuLeft}px">
 			{#each hidden as item (item.key)}
 				<li role="none">
 					<button type="button" role="menuitemcheckbox" aria-checked={selected === item.key} class:on={selected === item.key}
@@ -115,6 +125,10 @@
 		position: absolute;
 		top: 0;
 		left: 0;
+		/* no width of its own, so the copy of every pill doesn't widen the page on a small screen; the
+		   pills inside don't shrink (flex-shrink: 0), so their widths are still measured as they are */
+		width: 0;
+		overflow: hidden;
 		display: flex;
 		gap: 8px;
 		visibility: hidden;
@@ -162,10 +176,10 @@
 	}
 	.menu {
 		position: absolute;
-		right: 0;
 		top: 100%;
 		z-index: 30;
 		min-width: 12rem;
+		width: max-content; /* its own width wherever it sits, not squeezed at the row's right edge */
 		margin: 0.5rem 0 0;
 		padding: 0.25rem;
 		list-style: none;

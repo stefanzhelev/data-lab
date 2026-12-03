@@ -710,6 +710,8 @@ source = { virtual = "." }
 
 [package.dev-dependencies]
 dagster = [
+    { name = "boto3" },
+    { name = "certifi" },
     { name = "dagster" },
     { name = "dagster-aws" },
     { name = "dagster-dbt" },
@@ -720,6 +722,7 @@ dagster = [
 ]
 dbt = [
     { name = "boto3" },
+    { name = "certifi" },
     { name = "dbt-core" },
     { name = "dbt-duckdb" },
 ]
@@ -740,6 +743,8 @@ jupyter = [
 
 [package.metadata.requires-dev]
 dagster = [
+    { name = "boto3", specifier = ">=1.44.13" },
+    { name = "certifi", specifier = ">=2026.11.20" },
     { name = "dagster", specifier = ">=1.13.31" },
     { name = "dagster-aws", specifier = ">=0.29.31" },
     { name = "dagster-dbt", specifier = ">=0.29.31" },
@@ -750,6 +755,7 @@ dagster = [
 ]
 dbt = [
     { name = "boto3" },
+    { name = "certifi", specifier = ">=2026.11.20" },
     { name = "dbt-core", specifier = ">=1.10" },
     { name = "dbt-duckdb", specifier = ">=1.9" },
 ]

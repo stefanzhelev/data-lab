@@ -10,8 +10,8 @@ clean-targets: [target]
 
 vars:
   # The Hugging Face S3 bucket the S3-backed pipelines share: one folder per data source, named like its
-  # models/ folder (anthropic-economic-index/, epoch-ai-data-centers/), with the raw cache under raw/ and
-  # the mart parquet under mart/.
+  # models/ folder (anthropic-economic-index/, epoch-ai-data-centers/, eurostat-ai-adoption/), with the
+  # raw cache under raw/ and the mart parquet under mart/ (and a DuckLake's data files under lake/).
   hf_bucket: data-lab
   # Anthropic Economic Index (models/anthropic-economic-index/): the dataset commit the raw cache was
   # taken at. Change it together with COMMIT in scripts/aei_cache_raw.py.
@@ -20,6 +20,10 @@ vars:
   # cache is keyed by the date it was taken (scripts/aidc_cache_raw.py), and that date is also the models'
   # "today": timeline rows after it are planned capacity, not built.
   aidc_snapshot: "2026-12-02"
+  # Eurostat AI adoption (models/eurostat-ai-adoption/): Eurostat also replaces its datasets in place, so
+  # its raw cache is keyed by date too (scripts/euai_cache_raw.py). The Dagster job passes the date of
+  # its run; this is the snapshot a plain `dbt build` reads.
+  euai_snapshot: "2026-12-02"
 
 models:
   data_lab:
@@ -34,3 +38,11 @@ models:
       mart:
         # Each mart table is also written to s3://<hf_bucket>/epoch-ai-data-centers/mart/<name>.parquet
         +post-hook: "{{ export_mart_parquet('epoch-ai-data-centers', 'aidc_mart_') }}"
+    eurostat-ai-adoption:
+      +schema: euai
+      # In the DuckLake attached as `lake` on --target lake (profiles.yml, what the Dagster job runs);
+      # in the in-memory database on dev.
+      +database: "{{ 'lake' if target.name == 'lake' else target.database }}"
+      mart:
+        # Each mart table is also written to s3://<hf_bucket>/eurostat-ai-adoption/mart/<name>.parquet
+        +post-hook: "{{ export_mart_parquet('eurostat-ai-adoption', 'euai_mart_') }}"

@@ -18,21 +18,21 @@ export const cards = [
 		title: 'Electricity Transition',
 		href: '/energy/electricity-transition/',
 		topic: 'Energy',
-		stack: ['html'],
+		stack: ['claude-code', 'html'],
 		description: 'Who is moving off fossil electricity? OWID energy data in six charts.'
 	},
 	{
 		title: 'EU Energy Report',
 		href: '/energy/eurostat/',
 		topic: 'Energy',
-		stack: ['html'],
+		stack: ['claude-code', 'html'],
 		description: 'The EU energy system in fourteen sections, from supply and imports to prices, on Eurostat data.'
 	},
 	{
 		title: 'Anthropic Economic Index',
 		href: '/ai/anthropic-economic-index/',
 		topic: 'AI',
-		stack: ['html', 'dbt'],
+		stack: ['claude-code', 'html', 'dbt'],
 		description:
 			'How people use Claude: use cases, automation, countries and tasks across five periods of Anthropic’s Economic Index, built with dbt.'
 	},
@@ -40,15 +40,23 @@ export const cards = [
 		title: 'AI Data Centers',
 		href: '/ai/ai-data-centers/',
 		topic: 'AI',
-		stack: ['html', 'dbt'],
+		stack: ['claude-code', 'html', 'dbt'],
 		description:
 			'How fast AI compute is being built: power, chips and cost of the largest AI data centers, built and planned, on Epoch AI data with dbt.'
+	},
+	{
+		title: 'The European AI Adoption Gap',
+		href: '/ai/european-ai-adoption-gap/',
+		topic: 'AI',
+		stack: ['claude-code', 'html', 'dbt', 'ducklake', 'dagster'],
+		description:
+			'How far AI has spread in Europe: enterprises by country, size and sector, and people using generative AI, on Eurostat data with Dagster, dbt and DuckLake.'
 	},
 	{
 		title: 'Static BI as Code',
 		href: '/data-stack/static-bi/',
 		topic: 'Data stack',
-		stack: ['html', 'evidence', 'observable', 'marimo'],
+		stack: ['claude-code', 'html', 'evidence', 'observable', 'marimo'],
 		description:
 			'Evidence, Observable, marimo and static HTML build the same dashboard: build, agents, Git, deployment, interactivity and load time compared.'
 	}

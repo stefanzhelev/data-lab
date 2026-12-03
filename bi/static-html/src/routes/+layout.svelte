@@ -97,6 +97,11 @@
 	}
 	.current {
 		color: var(--text);
+		/* a long title is cut with an ellipsis on a narrow screen (the nav clips, but only an element
+		   with its own overflow gets the ellipsis) */
+		min-width: 0;
+		overflow: hidden;
+		text-overflow: ellipsis;
 	}
 	/* the page: content, and on dashboards an "On this page" column when there is room for it */
 	.page {
