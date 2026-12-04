@@ -2,16 +2,16 @@
 
 Small data projects built in several BI tools side by side, from the same data and the same SQL, so
 the tools can be compared on the same dashboards. Published at
-[lab.stefanzhelev.com](https://lab.stefanzhelev.com).
+[stefanzhelev.com](https://stefanzhelev.com).
 
 ## What's on the site
 
 | URL | Tool | Source |
 |---|---|---|
-| [`/`](https://lab.stefanzhelev.com/) | Static HTML: [SvelteKit](https://svelte.dev/docs/kit) + [ECharts](https://echarts.apache.org/), data precomputed with [DuckDB](https://duckdb.org/) | [`bi/static-html/`](bi/static-html/README.md) |
-| [`/evidence/`](https://lab.stefanzhelev.com/evidence/) | [Evidence](https://github.com/evidence-dev/evidence) (open source, v40) | `bi/evidence/` |
-| [`/marimo/`](https://lab.stefanzhelev.com/marimo/) | [marimo](https://marimo.io/) notebooks, as a gallery made with [barnacles](https://github.com/stefanzhelev/barnacles) | `bi/marimo/` |
-| [`/observable/`](https://lab.stefanzhelev.com/observable/) | [Observable Framework](https://observablehq.com/framework/) (v1.13) | [`bi/observable/`](bi/observable/README.md) |
+| [`/`](https://stefanzhelev.com/) | Static HTML: [SvelteKit](https://svelte.dev/docs/kit) + [ECharts](https://echarts.apache.org/), data precomputed with [DuckDB](https://duckdb.org/) | [`bi/static-html/`](bi/static-html/README.md) |
+| [`/evidence/`](https://stefanzhelev.com/evidence/) | [Evidence](https://github.com/evidence-dev/evidence) (open source, v40) | `bi/evidence/` |
+| [`/marimo/`](https://stefanzhelev.com/marimo/) | [marimo](https://marimo.io/) notebooks, as a gallery made with [barnacles](https://github.com/stefanzhelev/barnacles) | `bi/marimo/` |
+| [`/observable/`](https://stefanzhelev.com/observable/) | [Observable Framework](https://observablehq.com/framework/) (v1.13) | [`bi/observable/`](bi/observable/README.md) |
 
 The same content in each tool:
 
@@ -26,7 +26,7 @@ The same content in each tool:
 | **Cashless payments**: cards, credit transfers, fast payments, cheques and cash in 26 economies, 2012-2024 (BIS CPMI payment statistics; [dbt pipeline](dbt/models/bis-cpmi-payments/README.md)) | `/fintech/cashless-payments/` | | | |
 | **Customer orders**: cleaning and reconciling a messy orders feed | | | `/marimo/notebooks/practice/customer-orders/` | `/observable/practice/customer-orders` |
 
-The static HTML site also has [`/data-stack/static-bi/`](https://lab.stefanzhelev.com/data-stack/static-bi/), a
+The static HTML site also has [`/data-stack/static-bi/`](https://stefanzhelev.com/data-stack/static-bi/), a
 comparison of the four tools on the Electricity transition dashboard: build workflow, agent-assisted editing, Git
 review, deployment, interactivity and measured load (`bi/static-html/src/routes/data-stack/static-bi/`).
 

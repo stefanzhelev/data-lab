@@ -10,7 +10,8 @@ bucket_name = "<bucket-behind-data.stefanzhelev.com>"
 
 # zone_name          = "stefanzhelev.com"
 # data_domain        = "data.stefanzhelev.com"
-# lab_subdomain      = "lab"
+# site_domain        = "stefanzhelev.com"
+# old_site_domain    = "me.stefanzhelev.com"
 # pages_project      = "stefanzhelev-datalab"
 # extra_cors_origins = []   # e.g. ["https://stefanzhelev.com"]
 

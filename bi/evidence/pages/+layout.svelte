@@ -1,5 +1,5 @@
 <script>
-	// Evidence's default layout with the Data Lab logo (the stefanzhelev avatar and the site name,
+	// Evidence's default layout with the site logo (the stefanzhelev avatar and the site name,
 	// static/data-lab.svg) instead of Evidence's wordmark, and no sidebar: the index page's gallery
 	// is the navigation. One `logo` (not lightLogo/darkLogo): the mobile menu drawer only reads
 	// `logo` and would otherwise fall back to the Evidence wordmark. Logo URLs are used as given, so
@@ -28,7 +28,7 @@
 
 <!-- builtWithEvidence={false}: no "Built with Evidence" link. hideBreadcrumbs: they are shown in
 	the header instead (HeaderCrumbs). -->
-<EvidenceDefaultLayout {data} logo={addBasePath('/data-lab.svg')} homePageName="Data Lab" hideSidebar
+<EvidenceDefaultLayout {data} logo={addBasePath('/data-lab.svg')} homePageName="Stefan Zhelev" hideSidebar
 	hideBreadcrumbs builtWithEvidence={false}>
 	<slot slot="content" />
 </EvidenceDefaultLayout>

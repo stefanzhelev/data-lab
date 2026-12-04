@@ -1,5 +1,5 @@
 // Cloudflare Pages Function of the site's root project (stefanzhelev-datalab, this static HTML
-// app): forwards each BI tool's folder of lab.stefanzhelev.com to the tool's own Pages project,
+// app): forwards each BI tool's folder of stefanzhelev.com to the tool's own Pages project,
 // so every tool deploys on its own (bi/deploy.py <tool>). The tools' projects hold their sites under
 // the same folder (evidence/…), so the path is passed on as it is.
 //
@@ -24,7 +24,7 @@ export async function onRequest({ request, next }) {
 	const response = await fetch(new Request(upstream, request), { redirect: 'manual' });
 
 	// The tools' own redirects (e.g. /evidence -> /evidence/) point at their pages.dev host: keep
-	// visitors on lab.stefanzhelev.com.
+	// visitors on stefanzhelev.com.
 	const location = response.headers.get('location');
 	if (!location) return response;
 	const target = new URL(location, upstream);

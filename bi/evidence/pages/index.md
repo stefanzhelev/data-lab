@@ -1,5 +1,5 @@
 ---
-title: Data Lab · Evidence
+title: Stefan Zhelev · Evidence
 hide_title: true  # still the browser tab title; the page opens with the filters
 hide_toc: true    # no "On this page" column, so the gallery gets the full width
 ---

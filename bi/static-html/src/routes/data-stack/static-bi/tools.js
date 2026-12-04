@@ -7,7 +7,7 @@
 // until the first chart canvas/SVG appeared. Repeat these after a tool upgrade or a rebuild.
 import { REPO } from '#lib/cards.js';
 
-const SITE = 'https://lab.stefanzhelev.com';
+const SITE = 'https://stefanzhelev.com';
 
 /**
  * @typedef {{

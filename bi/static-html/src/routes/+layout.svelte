@@ -1,5 +1,5 @@
 <script>
-	// The Data Lab header (logo, the page's topic and title, GitHub link, theme toggle) around every page,
+	// The site header (logo, the page's topic and title, GitHub link, theme toggle) around every page,
 	// and on dashboards (pages with a card) the "On this page" column on the right of wide screens.
 	import '../app.css';
 	import { page } from '$app/state';
@@ -11,7 +11,7 @@
 	/** @type {{children: import('svelte').Snippet}} */
 	let { children } = $props();
 
-	const card = $derived(cardFor(page.url.pathname));
+	const card = $derived(cardFor(page.route.id));
 </script>
 
 <header>

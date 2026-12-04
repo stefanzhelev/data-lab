@@ -11,7 +11,7 @@ npm run sources -- --cached eurostat   # the same, reusing the raw tables cached
 npm run dev       # http://localhost:5173/
 npm run build     # static site in build/ (every page prerendered); npm run preview serves it
 npm run check     # svelte-check (types in JSDoc)
-npm run deploy    # build and deploy this site (the root of lab.stefanzhelev.com) on its own, see below
+npm run deploy    # build and deploy this site (the root of stefanzhelev.com) on its own, see below
 ```
 
 `npm run sources -- energy` runs one source only. A full run reads every source again (Eurostat's
@@ -30,11 +30,13 @@ marts of `dbt/models/epoch-ai-data-centers/` (under `epoch-ai-data-centers/` in 
 `dbt/models/world-bank-findex/` (under `world-bank-findex/`). **Cashless payments** (`/fintech/cashless-payments/`) reads the marts of
 `dbt/models/bis-cpmi-payments/` (under `bis-cpmi-payments/`). **Static BI as code** (`/data-stack/static-bi/`) compares this app with the Evidence,
 Observable and marimo builds of the Electricity transition page; its content and load measurements are in
-`src/routes/data-stack/static-bi/tools.js` (re-measure after upgrading a tool).
+`src/routes/data-stack/static-bi/tools.js` (re-measure after upgrading a tool). **The Self-Hosted Data Stack**
+(`/data-stack/self-hosted-data-stack/`) is an article on the cluster copied into `infra/` (its card's code link
+points there); the counts in it are of `infra/flux-apps` and `infra/flux-clusters`, recount them after copying in a new app.
 
 ## Deploy
 
-Each BI tool of [lab.stefanzhelev.com](https://lab.stefanzhelev.com) is its own Cloudflare Pages
+Each BI tool of [stefanzhelev.com](https://stefanzhelev.com) is its own Cloudflare Pages
 project and deploys on its own with `bi/deploy.py <tool>`, run locally (there are no deploy workflows):
 
 | Tool | Folder | Pages project | Deploy locally |
@@ -82,7 +84,7 @@ The same structure as the Evidence project, with SvelteKit's folder names:
 | the SQL blocks in a page | `sources/<source>/<page>/[<section>/]<query>.sql` | One query per result the page draws -> `static/data/<source>/<page>/.../<query>.json` |
 | `source-data/` (committed query results) | `static/data/` (committed JSON) | What `dev` and `build` read; CI never needs DuckDB or the source files |
 | `pages/<topic>/<page>/index.md` | `src/routes/<topic>/<page>/+page.svelte` (+ `+page.js` loads its JSON) | One folder per page, with its card images `thumbnail.png` / `thumbnail-dark.png` |
-| `components/` | `src/lib/` | `OnThisPage` (the dashboards' sticky "On this page" column on wide screens, built from their `h2`/`h3` headings), `PageTitle` (a page's `<h1>` and tab title, "<title> · Data Lab", from its card in `cards.js`), `Chart` (ECharts, 16:9) and `DataTable`, both with save-image and download-data buttons on hover (`ExportButtons`, `export.js`), `charts.js` (line, stacked area and bar chart options from a wide table, with fixed colours per series name), `BigValue`, `Dropdown`, `ButtonGroup`, and the home page's `Gallery` (topic and technology filters, `PillRow`, `GalleryCard`); the cards are in `cards.js`, the technologies and their icons in `stack.js` |
+| `components/` | `src/lib/` | `OnThisPage` (the dashboards' sticky "On this page" column on wide screens, built from their `h2`/`h3` headings), `PageTitle` (a page's `<h1>` and tab title, "<title> · Stefan Zhelev", from its card in `cards.js`), `Chart` (ECharts, 16:9) and `DataTable`, both with save-image and download-data buttons on hover (`ExportButtons`, `export.js`), `charts.js` (line, stacked area and bar chart options from a wide table, with fixed colours per series name), `BigValue`, `Dropdown`, `ButtonGroup`, and the home page's `Gallery` (topic and technology filters, `PillRow`, `GalleryCard`); the cards are in `cards.js`, the technologies and their icons in `stack.js` |
 | `static/` | `static/` | Favicons, logo, default card images |
 
 SQL paths are relative to `bi/static-html/` (e.g. `read_csv('../../data/input/owid_energy.csv')`).

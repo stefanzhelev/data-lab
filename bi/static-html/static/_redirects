@@ -1,4 +1,4 @@
-# Cloudflare Pages redirects for lab.stefanzhelev.com (https://developers.cloudflare.com/pages/configuration/redirects/).
+# Cloudflare Pages redirects for stefanzhelev.com (https://developers.cloudflare.com/pages/configuration/redirects/).
 # The site's root is this static HTML app (bi/static-html); every BI tool has a folder: /evidence/,
 # /marimo/, /observable/ (bi/deploy.py). Old links keep working: the Evidence dashboards were at the
 # root until 2026-12-01 under the same paths the static HTML ones have now (/energy/...), so those

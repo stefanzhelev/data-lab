@@ -1,18 +1,18 @@
 ---
-title: Data Lab · Observable
+title: Stefan Zhelev · Observable
 toc: false
 ---
 
-# Data Lab · Observable
+# Stefan Zhelev · Observable
 
-The [marimo gallery](https://lab.stefanzhelev.com/marimo/) rebuilt in
+The [marimo gallery](https://stefanzhelev.com/marimo/) rebuilt in
 [Observable Framework](https://observablehq.com/framework/): the same files from `data/input/` and
-the same SQL, so each dashboard can be compared with its [marimo](https://lab.stefanzhelev.com/marimo/) version
-(and the electricity transition with its [Evidence](https://lab.stefanzhelev.com/evidence/) one).
+the same SQL, so each dashboard can be compared with its [marimo](https://stefanzhelev.com/marimo/) version
+(and the electricity transition with its [Evidence](https://stefanzhelev.com/evidence/) one).
 
 ```js
 // One card per page. Cards have no screenshot: the image area shows the folder's (or title's) first letter.
-const LAB = "https://lab.stefanzhelev.com";
+const LAB = "https://stefanzhelev.com";
 const cards = [
   {
     title: "Customer orders", href: "./practice/customer-orders", folder: "Practice",
