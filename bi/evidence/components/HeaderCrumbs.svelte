@@ -48,9 +48,9 @@
 
 <div class="pointer-events-none fixed inset-x-0 top-0 z-50 h-12 print:hidden">
 	<div class="mx-auto flex h-full max-w-7xl items-center px-5 sm:px-6 md:px-12">
-		<!-- the logo is 146px wide (data-lab.svg, 146×32 shown at its own size); breadcrumbs 18px (text-lg) under its 24px name -->
+		<!-- the logo is 214px wide (data-lab.svg, 214×32 shown at its own size); breadcrumbs 18px (text-lg) under its 24px name -->
 		<!-- mr-10 keeps clear of the ⋯ menu; on phones only the current page is shown -->
-		<nav aria-label="Breadcrumb" class="ml-[146px] mr-10 flex min-w-0 items-center gap-2 overflow-hidden whitespace-nowrap pl-3 text-lg text-base-content-muted">
+		<nav aria-label="Breadcrumb" class="ml-[214px] mr-10 flex min-w-0 items-center gap-2 overflow-hidden whitespace-nowrap pl-3 text-lg text-base-content-muted">
 			{#each crumbs as crumb, i}
 				{@const last = i === crumbs.length - 1}
 				<span aria-hidden="true" class="text-base-content-muted/60 {i > 0 ? 'hidden sm:inline' : ''}">{i === 0 ? '/' : '›'}</span>

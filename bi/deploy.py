@@ -1,4 +1,4 @@
-"""Deploy one BI tool to its own Cloudflare Pages project, under its folder of lab.stefanzhelev.com.
+"""Deploy one BI tool to its own Cloudflare Pages project, under its folder of stefanzhelev.com.
 
     tool          Pages project                     URL
     static-html   stefanzhelev-datalab              /              (has the custom domain)
@@ -49,7 +49,7 @@ ROOT_PROJECT = "stefanzhelev-datalab"  # infra: var.pages_project
 
 @dataclass(frozen=True)
 class Tool:
-    folder: str  # the site's folder on lab.stefanzhelev.com ("" = the root)
+    folder: str  # the site's folder on stefanzhelev.com ("" = the root)
     build: list[str]  # the build command
     cwd: Path  # where it runs (and wrangler, which bundles a functions/ directory there)
     output: Path  # the built site

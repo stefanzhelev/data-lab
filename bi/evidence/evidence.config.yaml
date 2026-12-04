@@ -1,4 +1,4 @@
-# Served at lab.stefanzhelev.com/evidence/. The site's root is the static HTML version of the
+# Served at stefanzhelev.com/evidence/. The site's root is the static HTML version of the
 # dashboards (bi/static-html); marimo is at /marimo/ and Observable at /observable/ (bi/deploy.py).
 deployment:
   basePath: /evidence

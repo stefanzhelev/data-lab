@@ -1,6 +1,6 @@
 # Cloudflare Pages redirects of the marimo project (stefanzhelev-datalab-marimo); bi/deploy.py puts
 # this file at the root of the deploy. The root project forwards /marimo/* here and keeps visitors on
-# lab.stefanzhelev.com (bi/static-html/functions/_middleware.js).
+# stefanzhelev.com (bi/static-html/functions/_middleware.js).
 # The electricity-transition notebook was notebooks/energy/energy.py until 2026-12-01.
 /marimo/notebooks/energy/energy/*   /marimo/notebooks/energy/electricity-transition/:splat 301
 /marimo/notebooks/energy/energy     /marimo/notebooks/energy/electricity-transition/ 301

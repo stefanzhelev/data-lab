@@ -27,10 +27,28 @@ variable "data_domain" {
   default = "data.stefanzhelev.com"
 }
 
-variable "lab_subdomain" {
-  description = "Subdomain of the zone for the Pages site."
+variable "site_domain" {
+  description = "Domain of the Pages site (the zone's apex)."
   type        = string
-  default     = "lab"
+  default     = "stefanzhelev.com"
+}
+
+variable "site_dns_record_id" {
+  description = "ID of the existing DNS record of site_domain, adopted by cloudflare_dns_record.site."
+  type        = string
+  default     = "e63941d19abc103d0e3734d627c327a5"
+}
+
+variable "old_site_project" {
+  description = "Pages project of the personal site that served the apex before the lab."
+  type        = string
+  default     = "stefanzhelev"
+}
+
+variable "old_site_domain" {
+  description = "Where the personal site is served now."
+  type        = string
+  default     = "me.stefanzhelev.com"
 }
 
 variable "pages_project" {
@@ -39,7 +57,7 @@ variable "pages_project" {
 }
 
 variable "extra_cors_origins" {
-  description = "Additional origins allowed to fetch from the bucket (e.g. a future stefanzhelev.com/lab)."
+  description = "Additional origins allowed to fetch from the bucket (e.g. another site on the zone)."
   type        = list(string)
   default     = []
 }

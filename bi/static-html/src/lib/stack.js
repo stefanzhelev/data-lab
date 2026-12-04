@@ -37,6 +37,15 @@ export const STACK = {
 	// The coding agent the pages were built with (every card lists it). A 128px copy of
 	// assets.stefanzhelev.com/logos/claude-code/claude-code_128x128.png (one logo for both themes).
 	'claude-code': { name: 'Claude Code', light: asset('logos/claude-code.png'), dark: asset('logos/claude-code.png') },
+	// The platform of the Self-Hosted Data Stack article (infra/flux-apps): 128px copies of
+	// assets.stefanzhelev.com/logos/<tool>/<tool>_128x128.png (one logo for both themes).
+	kubernetes: { name: 'Kubernetes', light: asset('logos/kubernetes.png'), dark: asset('logos/kubernetes.png') },
+	fluxcd: { name: 'FluxCD', light: asset('logos/fluxcd.png'), dark: asset('logos/fluxcd.png') },
+	harbor: { name: 'Harbor', light: asset('logos/harbor.png'), dark: asset('logos/harbor.png') },
+	forgejo: { name: 'Forgejo', light: asset('logos/forgejo.png'), dark: asset('logos/forgejo.png') },
+	authentik: { name: 'Authentik', light: asset('logos/authentik.png'), dark: asset('logos/authentik.png') },
+	headscale: { name: 'Headscale', light: asset('logos/headscale.png'), dark: asset('logos/headscale.png') },
+	vault: { name: 'Vault', light: asset('logos/vault.png'), dark: asset('logos/vault.png') },
 	// The other BI tools of the lab (the Static BI as Code comparison): 128px copies of
 	// assets.stefanzhelev.com/logos/<tool>/<tool>[_light]_128x128.png, the ones the Evidence site uses.
 	evidence: { name: 'Evidence', light: asset('logos/evidence_light.png'), dark: asset('logos/evidence.png') },

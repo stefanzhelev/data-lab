@@ -1,5 +1,7 @@
 locals {
-  lab_domain = "${var.lab_subdomain}.${var.zone_name}"
+  # The site is at the zone's apex. It moved there from lab.stefanzhelev.com on 2026-12-04, taking the
+  # apex from the personal site, which is now at old_site_domain (below).
+  lab_domain = var.site_domain
 }
 
 # ── R2 bucket behind data.stefanzhelev.com ──────────────────────────────────
@@ -66,7 +68,7 @@ resource "cloudflare_ruleset" "data_index" {
   }]
 }
 
-# ── Pages site at lab.stefanzhelev.com ──────────────────────────────────────
+# ── Pages site at stefanzhelev.com ──────────────────────────────────────────
 
 # Direct Upload project: GitHub Actions builds the site and runs
 # `wrangler pages deploy`, so no git connection is configured here.
@@ -76,7 +78,7 @@ resource "cloudflare_pages_project" "lab" {
   production_branch = "main"
 }
 
-# One Pages project per BI tool under its folder of lab.stefanzhelev.com, each deployed on its own
+# One Pages project per BI tool under its folder of stefanzhelev.com, each deployed on its own
 # (bi/deploy.py <tool>, .github/workflows/<tool>.yml). The site's root project (above, the static HTML
 # dashboards) forwards /<tool>/* to them (bi/static-html/functions/_middleware.js), so only the root
 # project has the custom domain. pages.dev names are global: check `tofu output tool_pages_dev`
@@ -88,13 +90,20 @@ resource "cloudflare_pages_project" "tool" {
   production_branch = "main"
 }
 
-resource "cloudflare_pages_domain" "lab" {
+resource "cloudflare_pages_domain" "site" {
   account_id   = var.account_id
   project_name = cloudflare_pages_project.lab.name
   name         = local.lab_domain
 }
 
-resource "cloudflare_dns_record" "lab" {
+# The apex record existed before (it pointed at the personal site's project): adopted here, and only
+# its target changes. www has its own record and a zone redirect rule to the apex, not managed here.
+import {
+  to = cloudflare_dns_record.site
+  id = "${var.zone_id}/${var.site_dns_record_id}"
+}
+
+resource "cloudflare_dns_record" "site" {
   zone_id = var.zone_id
   name    = local.lab_domain
   type    = "CNAME"
@@ -102,6 +111,28 @@ resource "cloudflare_dns_record" "lab" {
   proxied = true
   ttl     = 1
   comment = "data-lab Pages site (managed by stefanzhelev/data-lab infra/)"
+}
+
+# ── The personal site, moved off the apex ───────────────────────────────────
+
+# The Pages project var.old_site_project (built by Cloudflare from its own GitHub repo, not managed
+# here) served the apex until the lab took it. Only its new domain is managed here; the project, its
+# repo and its builds are untouched. Its pages still name stefanzhelev.com as canonical: fix that in
+# its repo.
+resource "cloudflare_pages_domain" "old_site" {
+  account_id   = var.account_id
+  project_name = var.old_site_project
+  name         = var.old_site_domain
+}
+
+resource "cloudflare_dns_record" "old_site" {
+  zone_id = var.zone_id
+  name    = var.old_site_domain
+  type    = "CNAME"
+  content = "${var.old_site_project}.pages.dev"
+  proxied = true
+  ttl     = 1
+  comment = "Personal site, moved off the apex (managed by stefanzhelev/data-lab infra/)"
 }
 
 # ── Scoped R2 API token for bi/deploy.py (keys: tofu output, then .env) ─────

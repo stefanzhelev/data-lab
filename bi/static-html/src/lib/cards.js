@@ -9,7 +9,7 @@
 import { asset, resolve } from '$app/paths';
 
 /** The site's name: the header logo, and the end of every browser tab title (PageTitle.svelte). */
-export const SITE = 'Data Lab';
+export const SITE = 'Stefan Zhelev';
 
 /** @typedef {{title: string, href: string, published: string, topic: string, stack: string[], description: string, source?: string}} Card */
 
@@ -86,10 +86,20 @@ export const cards = [
 			'How people pay in 26 economies: cards, credit transfers, fast payments, cheques and cash, on the BIS’s CPMI payment statistics with dbt.'
 	},
 	{
+		title: 'The Self-Hosted Data Stack',
+		href: '/data-stack/self-hosted-data-stack/',
+		published: '2026-12-03',
+		topic: 'Data Engineering',
+		stack: ['claude-code', 'html', 'kubernetes', 'fluxcd', 'harbor', 'forgejo', 'authentik', 'headscale', 'vault', 'dagster', 'dbt', 'ducklake'],
+		description:
+			'Twelve open tools for a data platform you run yourself, from Kubernetes and Flux to Dagster, dbt, DuckLake and static pages, and where the complexity hides.',
+		source: 'infra'
+	},
+	{
 		title: 'Static BI as Code',
 		href: '/data-stack/static-bi/',
 		published: '2026-12-02',
-		topic: 'Data stack',
+		topic: 'Data Engineering',
 		stack: ['claude-code', 'html', 'evidence', 'observable', 'marimo'],
 		description:
 			'Evidence, Observable, marimo and static HTML build the same dashboard: build, agents, Git, deployment, interactivity and load time compared.'
@@ -116,8 +126,13 @@ export function thumbnail(href) {
 /** A page's href with the site's base path. @param {string} href */
 export const link = (href) => resolve(/** @type {any} */ (href));
 
-/** The card for a page, by its route path (for the page header). @param {string} pathname */
-export const cardFor = (pathname) => cards.find((c) => link(c.href) === pathname);
+/**
+ * The card for a page, by its route id (page.route.id, e.g. "/energy/eurostat"), for the page header
+ * and title. Not by URL: while prerendering, resolve() gives relative paths ("../energy/eurostat/"), so
+ * the prerendered HTML had no card and showed the site name until the page hydrated.
+ * @param {string | null} routeId
+ */
+export const cardFor = (routeId) => cards.find((c) => c.href.replace(/\/$/, '') === routeId);
 
 /** The gallery filtered by a topic and/or technology, e.g. galleryHref({topic: 'Energy'}) = "/?topic=Energy". */
 export function galleryHref({ topic = '', technology = '' } = {}) {

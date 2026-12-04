@@ -4,7 +4,7 @@ Everything data-lab needs outside the repo, in one OpenTofu root applied locally
 
 | File | Manages |
 |---|---|
-| `cloudflare.tf` | R2 bucket (imported), its CORS policy, rewrite of `data.stefanzhelev.com/` → `/index.html`; Pages project `stefanzhelev-datalab` (`var.pages_project`, the static HTML site at the root) with `lab.stefanzhelev.com`, and one project per BI tool, `stefanzhelev-datalab-{evidence,marimo,observable}`, that the root forwards `/<tool>/*` to; a scoped R2 API token for `bi/deploy.py` |
+| `cloudflare.tf` | R2 bucket (imported), its CORS policy, rewrite of `data.stefanzhelev.com/` → `/index.html`; Pages project `stefanzhelev-datalab` (`var.pages_project`, the static HTML site at the root) at the apex `stefanzhelev.com` (adopting its DNS record), and one project per BI tool, `stefanzhelev-datalab-{evidence,marimo,observable}`, that the root forwards `/<tool>/*` to; a scoped R2 API token for `bi/deploy.py`; the domain `me.stefanzhelev.com` of the personal site (project `stefanzhelev`, built from its own repo), which had the apex before |
 | `github.tf` | `testpypi` and `pypi` environments (`pypi` needs your approval) |
 
 The R2 token (object read/write on the bucket) is minted here; `bi/deploy.py` uses it to upload files
