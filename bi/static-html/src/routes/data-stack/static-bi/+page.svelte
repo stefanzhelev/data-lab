@@ -6,6 +6,7 @@
 	import { axis, tooltip } from '#lib/echarts.js';
 	import Logo from './Logo.svelte';
 	import TierList from './TierList.svelte';
+	import Flow from './Flow.svelte';
 	import { CRITERIA, MAX, OTHERS, TOOLS, firstChart, rank, total, transfer } from './tools.js';
 
 	/** @param {string} tool @param {string} criterion */
@@ -52,6 +53,26 @@
 	the browser, so anyone who can open the page can read all of it. There a server-backed BI tool belongs in the stack, often
 	next to a static one that serves the reports everyone reads.
 </aside>
+
+<h2>Static vs dynamic BI tools</h2>
+<p>
+	The difference is when the queries run. In Power BI or Tableau, the analyst first chooses how a report reaches its data. With
+	imported data (Import mode in Power BI, an extract in Tableau), the BI tool loads a copy of the data into its own model, refreshes
+	it on a schedule, and queries that copy as people explore. With a live connection (DirectQuery in Power BI, a live connection in
+	Tableau), the data stays in the warehouse, and every view, filter and click sends a new query to it. Either way, the queries run
+	while people read, on a BI server that has to stay up.
+</p>
+<p>
+	Static BI runs the queries once, in a build step before anyone opens the page. The build exports only the numbers the charts and
+	their toggles need, and writes the dashboard out as ordinary HTML and data files that any web host can serve. While people read,
+	nothing queries the data.
+</p>
+<Flow />
+<p>
+	Because a static dashboard is only code and files, building one doesn’t have to go through a data analyst. Once the workflow is
+	set up, anyone in the organization can ask an AI agent for a dashboard. The agent writes it, saves it in Git and publishes it, and
+	the next person can reuse or change it the same way.
+</p>
 
 <h2>What qualifies</h2>
 <p>Three rules decide what is in the ranking. Most BI tools fail the second.</p>

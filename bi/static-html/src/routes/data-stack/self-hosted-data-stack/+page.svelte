@@ -1,8 +1,8 @@
 <script>
-	// The Self-Hosted Data Stack: twelve tools for a data platform you run yourself, by layer, with the
-	// demo code in infra/ (a read-only copy of the cluster's data platform apps). Counts in "Complexity
-	// grows fast" are of infra/flux-apps and infra/flux-clusters as of 3 Dec 2026; recount after copying
-	// a new app in.
+	// The Self-Hosted Data Stack: twelve tools for a data platform you run yourself, following a change from
+	// commit to chart, with the demo code in infra/ (a read-only copy of the cluster's data platform apps).
+	// Counts in "Complexity grows fast" are of infra/flux-apps and infra/flux-clusters as of 3 Dec 2026;
+	// recount after copying a new app in.
 	import PageTitle from '#lib/PageTitle.svelte';
 	import { REPO } from '#lib/cards.js';
 	import { tool } from '#lib/stack.js';
@@ -10,55 +10,72 @@
 	const INFRA = `${REPO}/tree/main/infra`;
 	const APPS = `${INFRA}/flux-apps`;
 
-	/** The stack, top to bottom: what a reader sees first, down to what everything runs on. */
+	/** The six parts of the journey, from writing code to serving the result. */
 	const LAYERS = [
-		{ name: 'Build', role: 'writes and changes the code in every layer', keys: ['claude-code'] },
-		{ name: 'Serve', role: 'the pages people read', keys: ['html'] },
-		{ name: 'Data', role: 'orchestrate, transform, store', keys: ['dagster', 'dbt', 'ducklake'] },
-		{ name: 'Access', role: 'who gets in, and with what secrets', keys: ['authentik', 'headscale', 'vault'] },
-		{ name: 'Supply', role: 'where code and images live', keys: ['forgejo', 'harbor'] },
-		{ name: 'Platform', role: 'runs and reconciles everything', keys: ['kubernetes', 'fluxcd'] }
+		{ name: 'Build', role: 'Write and change code across the stack', keys: ['claude-code'] },
+		{ name: 'Supply', role: 'Store code and container images', keys: ['forgejo', 'harbor'] },
+		{ name: 'Access', role: 'Manage logins, private network access and secrets', keys: ['authentik', 'headscale', 'vault'] },
+		{ name: 'Data', role: 'Orchestrate pipelines, transform data and store tables', keys: ['dagster', 'dbt', 'ducklake'] },
+		{ name: 'Serve', role: 'Publish the pages people read', keys: ['html'] },
+		{ name: 'Platform', role: 'Run services and reconcile their desired state', keys: ['kubernetes', 'fluxcd'] }
 	];
 
 	/** The one-app walk-through: Dagster's folders in the order they reconcile. */
 	const DAGSTER = [
-		{ dir: 'dagster-vault-secrets', what: 'OpenTofu generates the Postgres password once and writes it to Vault.' },
-		{ dir: 'dagster-database', what: 'OpenTofu creates the role and database on the shared CloudNativePG cluster with that password.' },
-		{ dir: 'dagster-docker-registry', what: 'OpenTofu creates a Harbor project and robot accounts, and puts the push credentials in Forgejo Actions secrets.' },
+		{ dir: 'dagster-vault-secrets', what: 'OpenTofu generates the Postgres password once and stores it in Vault.' },
+		{ dir: 'dagster-database', what: 'OpenTofu creates the database and role on the shared CloudNativePG cluster, using that password.' },
+		{ dir: 'dagster-docker-registry', what: 'OpenTofu creates a Harbor project and robot accounts, then puts the push credentials in Forgejo Actions secrets.' },
 		{ dir: 'dagster-external-secrets', what: 'External Secrets turns the Vault entries into Kubernetes Secrets: the database password and the image pull secret.' },
-		{ dir: 'dagster-authentik-app', what: 'OpenTofu registers Dagster in Authentik: a proxy provider and an outpost, since Dagster OSS has no login.' },
-		{ dir: 'dagster-config', what: 'Flux installs the Helm chart, with an internal-only ingress and Authentik forward-auth in front of it.' }
+		{ dir: 'dagster-authentik-app', what: 'OpenTofu registers Dagster in Authentik with a proxy provider and an outpost, because Dagster OSS has no built-in login.' },
+		{ dir: 'dagster-config', what: 'Flux installs the Helm chart with an internal-only ingress and Authentik forward authentication in front of it.' }
 	];
 
 	/** Counted in infra/ (see the note at the top). */
 	const COUNTS = [
-		{ n: '21', what: 'data apps in the copy', note: 'and the platform apps they need (Vault, Authentik, Harbor, Forgejo…) are not in it' },
+		{ n: '21', what: 'data applications in the copy', note: 'excluding platform apps such as Vault, Authentik, Harbor and Forgejo' },
 		{ n: '472', what: 'files', note: 'about 30,700 lines of YAML and OpenTofu' },
 		{ n: '69', what: 'Flux Kustomizations', note: 'ordered in sync waves with dependsOn' },
-		{ n: '107', what: 'ExternalSecrets', note: 'each one a Vault path that has to exist first' },
+		{ n: '107', what: 'ExternalSecrets', note: 'each requiring a Vault path to exist first' },
 		{ n: '50', what: 'OpenTofu modules', note: 'run in the cluster by tofu-controller' },
-		{ n: '26', what: 'files for Dagster alone', note: '1,336 lines before one asset runs' }
+		{ n: '26', what: 'files for Dagster alone', note: '1,336 lines required before one Dagster asset runs' }
 	];
 </script>
 
 <PageTitle />
 
 <p class="lede">
-	<strong>A data platform you own end to end.</strong> Twelve open tools cover the whole path, from a commit to a chart on a page:
-	where code and images live, who can log in, where secrets are kept, how pipelines run and where the data sits. Each one replaces
-	a managed service with something you run yourself. The demo code is the
-	<a href={INFRA} target="_blank" rel="noopener">infra folder</a> of this repo: the data platform part of a real cluster, copied
-	out to read.
+	A code change can travel a surprisingly long way before it becomes a chart on a page. It might begin in a Git repository, pass
+	through a build runner and a container registry, run as a scheduled data pipeline, write to a lakehouse, and finish as a static
+	site served to readers.
+</p>
+<p>
+	This article follows that journey through a self-hosted data stack running on Kubernetes. Twelve open tools cover the path:
+	Forgejo and Harbor hold code and images; Authentik, Headscale and Vault handle access and secrets; Dagster and dbt run the data
+	work; DuckLake stores the results; and Kubernetes with FluxCD runs and reconciles the platform. Claude Code helps write and change
+	the configuration, while static HTML serves the finished pages.
+</p>
+<p>
+	The appeal is control. You can decide where your code, credentials and data live, and describe much of the platform as code that
+	can be reviewed and reproduced. The trade-off is that you take responsibility for operating all of it: provisioning, upgrades,
+	access, backups, recovery and the connections between services.
+</p>
+<p>
+	That trade-off is worthwhile when you need the control, privacy or flexibility of a platform you run yourself—and have the people
+	and time to maintain it. For a small number of pipelines, a laptop or a single VM with a scheduled job may be a better fit.
 </p>
 
 <aside class="callout">
-	<strong>Kubernetes makes this possible, and it makes it big, fast.</strong>
-	Every tool here is one Helm chart away. Then each one needs a database, a secret, a login, an image registry and an order in
-	which to start, and the YAML grows faster than the number of apps. Read <a href="#complexity">Complexity grows fast</a> before
-	you start; for a handful of pipelines, a single VM and a cron job may be all you need.
+	<strong>Kubernetes makes a stack like this possible. It also makes it easy to add more moving parts than you need.</strong>
+	Every tool may be only one Helm chart away, but a working installation still needs databases, secrets, logins, container images
+	and a safe order of operations. The configuration grows quickly as each service is connected to the rest. Read on for what the
+	stack provides, <a href="#one-app">how one application gets deployed</a>, and
+	<a href="#complexity">where the complexity begins to outweigh the benefits</a>.
 </aside>
 
-<figure class="layers" data-thumbnail aria-label="The stack by layer">
+<h2>Following the work through the stack</h2>
+<p>The tools fit into six parts of the journey, from writing code to serving the result:</p>
+
+<figure class="layers" data-thumbnail aria-label="The stack in six parts">
 	{#each LAYERS as layer (layer.name)}
 		<div class="layer">
 			<div class="layer-name">{layer.name}<span>{layer.role}</span></div>
@@ -82,137 +99,182 @@
 
 <h3 id="kubernetes" class="tool"><img src={tool('kubernetes').light} alt="" width="28" height="28" />Kubernetes</h3>
 <p>
-	The common runtime for everything else. The cluster in the demo runs Talos Linux, and apps choose where they run with a
-	<code>node-role</code> label, so stateful services that need high availability, like Postgres and Vault, are kept apart from
-	the rest (<a href="{INFRA}/flux-clusters/dev/cluster.yaml" target="_blank" rel="noopener">cluster.yaml</a>).
+	Kubernetes is the shared runtime for the rest of the stack. The demo cluster runs Talos Linux. Applications use
+	<code>node-role</code> labels to choose where they run, so stateful services that need high availability, such as Postgres and
+	Vault, can be kept separate from other workloads
+	(<a href="{INFRA}/flux-clusters/dev/cluster.yaml" target="_blank" rel="noopener">cluster.yaml</a>).
 </p>
 <p>
-	What Kubernetes buys you is one way to deploy, restart, schedule, network and expose any service, and an API that other tools can
-	drive. That API is what makes the rest of this list declarative.
+	Kubernetes provides a common way to deploy, restart, schedule, network and expose services. It also gives other tools an API for
+	managing them. That API is what makes it possible to describe the rest of the platform declaratively.
 </p>
 
 <h3 id="fluxcd" class="tool"><img src={tool('fluxcd').light} alt="" width="28" height="28" />FluxCD</h3>
 <p>
-	GitOps: the cluster pulls its desired state from a Git branch and keeps applying it. Nothing is deployed with
-	<code>kubectl apply</code> from a laptop; a merge is a deploy, and a revert is a rollback. Flux installs Helm charts
-	(<code>HelmRelease</code>), applies folders of manifests (<code>Kustomization</code>) and, through tofu-controller, runs
-	OpenTofu modules (<code>Terraform</code>) for the things that are not Kubernetes objects: Postgres roles, Vault entries, Harbor
-	projects, Authentik apps.
+	FluxCD applies GitOps to the cluster: it reads the desired state from a Git branch and continually works to make the cluster match
+	it. Deployments don’t come from running <code>kubectl apply</code> on a laptop. A merge changes what Flux applies; reverting that
+	change restores the previous desired state.
 </p>
 <p>
-	Order matters. <a href="{INFRA}/flux-clusters/dev/apps/apps.yaml" target="_blank" rel="noopener">apps.yaml</a> groups the
-	Kustomizations in sync waves and chains them with <code>dependsOn</code>: operators and CRDs before the clusters that use them,
-	Authentik before the apps that register in it, a database before the app that connects to it.
+	Flux installs Helm charts through <code>HelmRelease</code> resources, applies groups of manifests through
+	<code>Kustomization</code> resources and, through tofu-controller, runs OpenTofu modules for infrastructure that isn’t a
+	Kubernetes object. Those modules can create Postgres roles, Vault entries, Harbor projects and Authentik applications.
+</p>
+<p>
+	The order matters. <a href="{INFRA}/flux-clusters/dev/apps/apps.yaml" target="_blank" rel="noopener">apps.yaml</a> groups
+	Kustomizations into sync waves and links them with <code>dependsOn</code>. Operators and custom resource definitions must be ready
+	before the clusters that use them. Authentik must be available before applications register with it. A database must exist before
+	its application connects to it.
 </p>
 
 <h2>Supply chain</h2>
 
 <h3 id="forgejo" class="tool"><img src={tool('forgejo').light} alt="" width="28" height="28" />Forgejo</h3>
 <p>
-	A self-hosted Git forge with pull requests, issues and Actions runners that read GitHub Actions workflows. The pipelines' code
-	lives there, and its runners build their images. (In the demo, Flux itself syncs from a GitHub repository; it can point at Forgejo
-	the same way.) OpenTofu writes repository secrets into it, so a workflow that
-	builds an image gets its registry credentials without anyone copying a token by hand
+	Forgejo is a self-hosted Git forge with pull requests, issues and Actions runners that can run GitHub Actions workflows. The
+	pipeline code lives there, and its runners build the container images.
+</p>
+<p>
+	In this demo, Flux syncs from a GitHub repository. It could be pointed at Forgejo in the same way. OpenTofu also writes repository
+	secrets to Forgejo, so a workflow can access its registry credentials without anyone copying a token by hand
 	(<a href="{APPS}/dagster/dagster-docker-registry" target="_blank" rel="noopener">dagster-docker-registry</a>).
 </p>
 
 <h3 id="harbor" class="tool"><img src={tool('harbor').light} alt="" width="28" height="28" />Harbor</h3>
 <p>
-	The container registry. Each app that ships its own image (Dagster's user code, Evidence, marimo and two more) gets a Harbor project and two
-	robot accounts, push-only for CI and pull-only for the cluster, created by OpenTofu and stored in Vault. Harbor adds what a plain
-	registry lacks: vulnerability scanning, retention rules and per-project access.
+	Harbor is the container registry. Applications that build their own images—Dagster’s user code, Evidence, marimo and two
+	others—get a Harbor project and two robot accounts. One account can push images from CI; the other can pull images into the
+	cluster. OpenTofu creates the accounts, and their credentials are stored in Vault.
+</p>
+<p>
+	Harbor adds features that a plain registry lacks, including vulnerability scanning, retention rules and access controls for
+	individual projects.
 </p>
 
 <h2>Access and secrets</h2>
 
 <h3 id="authentik" class="tool"><img src={tool('authentik').light} alt="" width="28" height="28" />Authentik</h3>
 <p>
-	One login for every app. Apps that speak OIDC (Lightdash, marimo) get an OIDC provider; apps with no login of their own get a
-	proxy, and the rest a tile on the Authentik dashboard behind the VPN. Dagster OSS is the second kind: Traefik sends every request to an Authentik outpost first, and only
-	signed-in users reach the UI (<a href="{APPS}/dagster/dagster-authentik-app" target="_blank" rel="noopener">dagster-authentik-app</a>).
-	Eleven of the 21 apps register themselves in Authentik this way, from code.
+	Authentik gives users one login for the applications in the stack. Apps that support OpenID Connect (OIDC), such as Lightdash and
+	marimo, get an OIDC provider. Apps without their own login can sit behind an Authentik proxy. Other tools appear as tiles on the
+	Authentik dashboard and are accessible only through the VPN.
+</p>
+<p>
+	Dagster OSS is protected by the proxy. Traefik sends every request through an Authentik outpost first, so only signed-in users can
+	reach the interface (<a href="{APPS}/dagster/dagster-authentik-app" target="_blank" rel="noopener">dagster-authentik-app</a>). In
+	total, 11 of the 21 applications register themselves in Authentik through configuration in the repository.
 </p>
 
 <h3 id="headscale" class="tool"><img src={tool('headscale').light} alt="" width="28" height="28" />Headscale</h3>
 <p>
-	An open-source control server for Tailscale clients: a private WireGuard network you run yourself. The internal tools are not on
-	the public load balancer at all. Their ingresses use an internal entrypoint that is only reachable from inside the VPN, so
-	Dagster, dbt docs and the notebooks are invisible to the internet, and Authentik is a second door rather than the only one.
+	Headscale is an open-source control server for Tailscale clients. It provides a private WireGuard network that you operate
+	yourself.
+</p>
+<p>
+	The internal tools aren’t exposed through the public load balancer. Their ingresses use an internal entry point that is reachable
+	only from inside the VPN. Dagster, dbt documentation and the notebooks are therefore invisible to the public internet. Authentik
+	adds a second layer of access control; it isn’t the only barrier.
 </p>
 
 <h3 id="vault" class="tool"><img src={tool('vault').light} alt="" width="28" height="28" />Vault</h3>
 <p>
-	Where every credential lives. OpenTofu generates passwords and writes them to Vault; External Secrets reads them and renders
-	Kubernetes Secrets in the namespace that needs them. No secret is in Git, which is why the infra folder can be public: 107
-	ExternalSecrets in the copy, and not one value. The cost is a bootstrap step: Vault has to be initialised and unsealed before
-	anything that depends on it, which is most things (<a href="{INFRA}/flux-clusters/dev/cluster-create.sh" target="_blank" rel="noopener">cluster-create.sh</a>,
-	step 3).
+	Vault is where the stack’s credentials live. OpenTofu generates passwords and writes them to Vault. External Secrets reads the
+	values and creates Kubernetes Secrets in the namespaces that need them.
+</p>
+<p>
+	No secret value is committed to Git. That’s why the copied <a href={INFRA} target="_blank" rel="noopener">infra folder</a> can be
+	public: its 107 ExternalSecrets refer to Vault paths, but contain none of the secret values.
+</p>
+<p>
+	The arrangement has a bootstrap cost. Vault must be initialized and manually unsealed before most of the services that depend on
+	it can start. The cluster creation script handles this step
+	(<a href="{INFRA}/flux-clusters/dev/cluster-create.sh" target="_blank" rel="noopener">cluster-create.sh</a>, step 3).
 </p>
 
 <h2>Data</h2>
 
 <h3 id="dagster" class="tool"><img src={tool('dagster').light} alt="" width="28" height="28" />Dagster</h3>
 <p>
-	The orchestrator. It models pipelines as assets (tables, files) rather than tasks, so it knows what depends on what and what is
-	stale. On the cluster it is a Helm chart with its run history in the shared Postgres and the pipeline code in an image from Harbor.
-	The European AI adoption page on this site is built by a Dagster job that caches the raw data, then runs dbt into a DuckLake.
+	Dagster orchestrates the data work. It models pipelines as assets—such as tables and files—rather than as a list of tasks. That
+	makes dependencies visible and helps identify which outputs are stale.
+</p>
+<p>
+	In this cluster, Dagster runs from a Helm chart, stores its run history in shared Postgres, and loads pipeline code from an image
+	in Harbor. One Dagster job builds the European AI adoption page on this site: it caches the raw data, then uses dbt to transform it
+	into DuckLake.
 </p>
 
 <h3 id="dbt" class="tool"><img src={tool('dbt').light} alt="" width="28" height="28" />dbt</h3>
 <p>
-	The transformations: SQL models in Git, with tests and documentation next to them, run in dependency order. Here dbt runs on
-	DuckDB, so a model is a query over Parquet or a lake table, and the same project runs on a laptop, in CI and on the cluster.
-	Every dashboard on this site with dbt in its stack reads the marts of a dbt project in
-	<a href="{REPO}/tree/main/dbt" target="_blank" rel="noopener">dbt/</a>.
+	dbt defines transformations as SQL models in Git, with tests and documentation alongside them. It runs the models in dependency
+	order.
+</p>
+<p>
+	Here, dbt runs on DuckDB. A model can query Parquet files or tables in a lake, and the same project can run on a laptop, in CI or
+	on the cluster. Every dashboard on this site that includes dbt in its stack reads from the marts in the
+	<a href="{REPO}/tree/main/dbt" target="_blank" rel="noopener">dbt/</a> project.
 </p>
 
 <h3 id="ducklake" class="tool"><img src={tool('ducklake').light} alt="" width="28" height="28" />DuckLake</h3>
 <p>
-	A lakehouse format with the catalog in a SQL database instead of in metadata files: tables, snapshots and schema changes are rows
-	in Postgres, the data is Parquet in object storage. It is a DuckDB extension, not a server, so there is nothing to run. Setting
-	it up on the cluster is a database, a bucket and a Job that attaches the lake once and checks it can write and read back
-	(<a href="{APPS}/ducklake/ducklake-config/init-job.yaml" target="_blank" rel="noopener">init-job.yaml</a>). One rule from that
-	file: pin the same DuckDB version in every client, because a newer extension can migrate the catalog and lock older ones out.
+	DuckLake is a lakehouse format that keeps its catalog in a SQL database instead of in metadata files. Table definitions, snapshots
+	and schema changes are stored as rows in Postgres; the underlying data is stored as Parquet in object storage.
+</p>
+<p>
+	DuckLake is a DuckDB extension, not a server, so there’s no service to run. In this cluster, setup consists of a database, a
+	bucket and a Job that attaches the lake and checks that it can write data and read it back
+	(<a href="{APPS}/ducklake/ducklake-config/init-job.yaml" target="_blank" rel="noopener">init-job.yaml</a>).
+</p>
+<p>
+	There’s one important rule in that setup: pin the same DuckDB version in every client. A newer extension can migrate the catalog
+	in a way that prevents older clients from using it.
 </p>
 
 <h2>Serve and build</h2>
 
 <h3 id="html" class="tool"><img src={tool('html').light} alt="" width="28" height="28" />Static HTML</h3>
 <p>
-	The last mile is files. SQL runs at build time and writes small JSON files, and the pages are prerendered HTML with ECharts.
-	There is no BI server to run, patch or log in to, and any web server or CDN can host the result. This site is built that way; the
-	<a href="../static-bi/">Static BI as Code</a> comparison measures it against Evidence, Observable and marimo.
+	The last step is serving files. SQL runs at build time and writes small JSON files. The pages are prerendered as HTML and use
+	ECharts for their visualizations.
+</p>
+<p>
+	There’s no BI server to run, patch or log in to. Any web server or CDN can host the finished site. This site is built that way,
+	and the <a href="../static-bi/">Static BI as Code</a> comparison evaluates that approach alongside Evidence, Observable and marimo.
 </p>
 
 <h3 id="claude-code" class="tool"><img src={tool('claude-code').light} alt="" width="28" height="28" />Claude Code</h3>
 <p>
-	The agent that writes and changes it. A stack that is all text (manifests, OpenTofu, SQL, Svelte) is one an agent can read
-	whole, change, and check from a terminal: <code>flux</code>, <code>kubectl</code>, <code>tofu plan</code>, <code>dbt build</code>
-	and a site build all run there. The comments in the infra folder are written for the next reader, human or agent: why a value is
-	what it is, and what breaks if it changes. That is what keeps a large repository workable.
+	Claude Code helps write and change the stack. Because the configuration is text—manifests, OpenTofu, SQL and Svelte—an agent can
+	read it, make changes and run checks from a terminal. Those checks include <code>flux</code>, <code>kubectl</code>,
+	<code>tofu plan</code>, <code>dbt build</code> and a site build.
+</p>
+<p>
+	The comments in the infra folder are written for the next person or agent who reads the code. They explain why a value is set as
+	it is and what could break if it changes. That context helps make a large repository workable for both people and coding agents.
 </p>
 
-<h2>One app, end to end</h2>
+<h2 id="one-app">One application, end to end</h2>
 <p>
-	What it takes to add Dagster to the cluster. The folders reconcile in this order
-	(<a href="{APPS}/dagster" target="_blank" rel="noopener">flux-apps/dagster</a>), and each step depends on the one before it:
+	Here’s what it takes to add Dagster to the cluster. Its folders reconcile in sequence under
+	<a href="{APPS}/dagster" target="_blank" rel="noopener">flux-apps/dagster</a>, with each step depending on the one before it:
 </p>
 <ol class="steps">
 	{#each DAGSTER as step (step.dir)}
-		<li><a href="{APPS}/dagster/{step.dir}" target="_blank" rel="noopener"><code>{step.dir}</code></a> {step.what}</li>
+		<li><a href="{APPS}/dagster/{step.dir}" target="_blank" rel="noopener"><code>{step.dir}</code></a> — {step.what}</li>
 	{/each}
 </ol>
 <p>
-	Five of the twelve tools take part in deploying one orchestrator, before it runs a single asset. Every other app in the folder
-	follows the same pattern, which is what makes it repeatable, and also what makes it large.
+	Five of the twelve tools take part in deploying one orchestrator, before it runs a single asset. Every other application in the
+	folder follows the same pattern. That consistency makes deployments repeatable, and it also makes the setup large.
 </p>
 
 <h2 id="complexity">Complexity grows fast</h2>
 <p>
-	A Helm chart installs an app. Running it well takes the rest: a database role, a secret in Vault and its ExternalSecret, an
-	Authentik app, a Harbor project, an ingress, a node to land on, and a place in the dependency order. Multiply by the number of
-	apps:
+	A Helm chart gets an application installed. Running it well requires the connections around it: a database role, a secret in
+	Vault and its ExternalSecret, an Authentik application, a Harbor project, an ingress, a suitable node and a place in the deployment
+	order.
 </p>
+<p>Multiply those requirements across the applications in the stack:</p>
 <div class="counts">
 	{#each COUNTS as c (c.what)}
 		<div class="count">
@@ -222,51 +284,41 @@
 		</div>
 	{/each}
 </div>
-<p>The cost shows up in a few places:</p>
+<p>The cost shows up in several ways:</p>
 <ul class="list">
 	<li>
-		<strong>Bootstrap order.</strong> Vault needs storage and a manual unseal, and almost every app needs Vault. A cluster rebuilt
-		from scratch has to come up in the right order, and the create script exists because it does not do that on its own.
+		<strong>Bootstrap order.</strong> Vault needs storage and a manual unseal, while almost every application depends on it.
+		Rebuilding the cluster requires bringing things up in the right order. The creation script exists because the cluster doesn’t
+		do that by itself.
 	</li>
 	<li>
-		<strong>Upgrades are yours.</strong> Twenty-odd charts, each with its own release cycle, CRD changes and breaking values.
-		Version ranges like <code>&gt;=1.9.0 &lt;2.0.0</code> save work until a minor release changes a default.
+		<strong>Upgrades are your responsibility.</strong> More than twenty charts each have their own release cycle, custom resource
+		definition changes and breaking configuration updates. Version ranges such as <code>&gt;=1.9.0 &lt;2.0.0</code> save
+		maintenance until a minor release changes a default.
 	</li>
 	<li>
-		<strong>Failures cross layers.</strong> A page that does not load can be DNS, a certificate, the VPN, the forward-auth outpost,
-		an expired robot token or a pod on a full node. Debugging needs the whole picture.
+		<strong>Failures cross layers.</strong> A page that won’t load could be affected by DNS, a certificate, the VPN, the
+		forward-auth outpost, an expired robot token or a pod on a full node. Troubleshooting requires understanding how the layers fit
+		together.
 	</li>
 	<li>
-		<strong>State is the hard part.</strong> Postgres, Vault and the object store need backups that are restored and tested, not just
-		taken. The ClickHouse folder alone has separate backup, restore and validation apps.
+		<strong>State needs careful handling.</strong> Postgres, Vault and the object store need backups that are restored and tested,
+		not merely created. Even the ClickHouse folder has separate backup, restore and validation applications.
 	</li>
 </ul>
-
-<h2>Starting smaller</h2>
-<p>
-	Most of the value is in the top half of the stack, and it does not need the bottom half. The public pages on this site use the
-	same dbt projects, Dagster job and DuckLake, but run on managed pieces: the job on a GitHub Actions runner, the lake catalog in
-	Neon Postgres, the files in a Hugging Face bucket, the site on Cloudflare Pages. Moving onto the cluster later changes where things
-	run, not how they are written. A reasonable order:
-</p>
-<ol class="list">
-	<li><strong>dbt on DuckDB, and static HTML.</strong> A laptop and a static host. This already gives you tested SQL in Git and pages anyone can open.</li>
-	<li><strong>Dagster and DuckLake</strong> when there are schedules and more than one pipeline, still on managed Postgres and object storage.</li>
-	<li>
-		<strong>Kubernetes, Flux, Vault, Authentik, Headscale, Forgejo and Harbor</strong> when you need private data, many users or
-		data that must stay on your own servers, and someone has time to run them.
-	</li>
-</ol>
 
 <h2>Method and caveats</h2>
 <ul class="list">
 	<li>
-		The infra folder is a copy for reading, not for applying: no cluster reconciles from this repo. Names, domains and buckets are
-		placeholders, and the platform apps (Vault, Authentik, Harbor, Forgejo, the VPN) were not copied, so their own configuration is
-		described here rather than linked.
+		The <a href={INFRA} target="_blank" rel="noopener">infra folder</a> is a copy for reading, not for applying. No cluster
+		reconciles from this repository. Names, domains and bucket names are placeholders. The platform applications—Vault, Authentik,
+		Harbor, Forgejo and the VPN—weren’t copied, so their configurations are described here rather than linked.
 	</li>
-	<li>Counts are of <code>infra/flux-apps</code> and <code>infra/flux-clusters</code> on 3 December 2026.</li>
-	<li>The author runs this cluster; read the trade-offs as experience from one setup, not a benchmark.</li>
+	<li>The counts come from <code>infra/flux-apps</code> and <code>infra/flux-clusters</code> as of 3 December 2026.</li>
+	<li>
+		I run this cluster, so the trade-offs described here come from one setup and my experience operating it. Treat them as a
+		practical account, not a benchmark.
+	</li>
 </ul>
 
 <style>
