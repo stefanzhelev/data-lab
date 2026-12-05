@@ -2,3 +2,5 @@
 # DAGSTER_HOME holds local scratch (compute-log staging, .telemetry, ...): keep only the config.
 dagster_home/*
 !dagster_home/dagster.yaml
+# dagster dev without DAGSTER_HOME makes a throwaway home here: cd into dagster/ with direnv (.envrc) sets it.
+.tmp_dagster_home_*/

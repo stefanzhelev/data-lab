@@ -6,7 +6,7 @@
 -->
 <script>
 	import { galleryHref, sourceUrl } from './cards.js';
-	import { STACK } from './stack.js';
+	import { STACK, ordered } from './stack.js';
 
 	/** @type {{card: import('./cards.js').Card}} */
 	let { card } = $props();
@@ -18,7 +18,7 @@
 			year: 'numeric',
 			timeZone: 'UTC'
 		});
-	const tools = $derived(card.stack.filter((key) => STACK[key]).map((key) => ({ key, ...STACK[key] })));
+	const tools = $derived(ordered(card.stack).filter((key) => STACK[key]).map((key) => ({ key, ...STACK[key] })));
 </script>
 
 <div class="page-meta">

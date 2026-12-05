@@ -57,6 +57,6 @@ data_lab:
           alias: lake
           is_ducklake: true
           options:
-            data_path: "s3://{{ env_var('DATALAB_S3_CURATED_BUCKET', 'data-lab-curated') }}/eurostat-ai-adoption/lake/"
+            data_path: "s3://{{ env_var('DATALAB_S3_CURATED_BUCKET', 'data-lab-curated') }}/eurostat-ai-adoption/"
             metadata_schema: eurostat_ai_adoption
             meta_secret: neon_ducklake

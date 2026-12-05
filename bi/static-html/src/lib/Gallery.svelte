@@ -13,13 +13,12 @@
 	import { afterNavigate, replaceState } from '$app/navigation';
 	import GalleryCard from './GalleryCard.svelte';
 	import PillRow from './PillRow.svelte';
-	import { STACK } from './stack.js';
+	import { FEATURED, STACK } from './stack.js';
 
 	/** @type {{items: import('./cards.js').Card[]}} */
 	let { items } = $props();
 
-	// The technologies shown on the filter line, in this order; the others are in its More menu.
-	const FEATURED = ['claude-code', 'html', 'dbt', 'ducklake', 'dagster'];
+	// FEATURED (stack.js) are the technologies shown on the filter line, in that order; the others are in its More menu.
 	const featured = (/** @type {string} */ key) => {
 		const i = FEATURED.indexOf(key);
 		return i < 0 ? FEATURED.length : i;

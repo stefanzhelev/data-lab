@@ -13,8 +13,9 @@ vars:
   # each with one folder per data source, named like its models/ folder: DATALAB_S3_RAW_BUCKET
   # (default data-lab-raw) holds the raw caches scripts/*_cache_raw.py take (<source>/<snapshot or
   # commit>/...), DATALAB_S3_CURATED_BUCKET (default data-lab-curated) the mart parquet (<source>/mart/)
-  # and a DuckLake's data files (<source>/lake/). They're read with env_var() where they're used (the
-  # sources' external_location, macros/export_mart_parquet.sql, profiles.yml): vars here aren't rendered.
+  # and a DuckLake's data files (<source>/<schema>/<table>/, e.g. eurostat-ai-adoption/euai/). They're
+  # read with env_var() where they're used (the sources' external_location, macros/export_mart_parquet.sql,
+  # profiles.yml): vars here aren't rendered.
   # Anthropic Economic Index (models/anthropic-economic-index/): the dataset commit the raw cache was
   # taken at. Change it together with COMMIT in scripts/aei_cache_raw.py.
   aei_commit: 4e5f69fab13a9c3f7d0dcc31a6f893a9818738f6

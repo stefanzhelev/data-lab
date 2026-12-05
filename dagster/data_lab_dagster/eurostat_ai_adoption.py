@@ -7,7 +7,7 @@ Two steps, one job (eurostat_ai_adoption_job):
    Its asset keys are the dbt sources' ([euai_raw, <table>]), so the dbt models depend on it.
 2. the dbt models in dbt/models/eurostat-ai-adoption/, built with `--target lake`: every table goes
    to the DuckLake `lake` (catalog in the Neon database ducklake, schema eurostat_ai_adoption; data
-   under s3://data-lab-curated/eurostat-ai-adoption/lake/), and the marts are also copied to
+   under s3://data-lab-curated/eurostat-ai-adoption/), and the marts are also copied to
    s3://data-lab-curated/eurostat-ai-adoption/mart/<name>.parquet.
 
 The snapshot is the date the run was created (UTC), so both steps agree on it, even past midnight. Tag

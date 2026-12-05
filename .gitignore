@@ -18,6 +18,8 @@ infra/backend.hcl
 # Local
 .env
 .envrc
+# dagster/.envrc holds no secrets: it maps .env's DAGSTER_S3_* to AWS_* for Dagster.
+!dagster/.envrc
 .DS_Store
 .vscode/
 

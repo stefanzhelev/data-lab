@@ -13,7 +13,7 @@ Jobs (`data_lab_dagster/definitions.py`):
 - `eurostat_ai_adoption_job` (`data_lab_dagster/eurostat_ai_adoption.py`): caches Eurostat's AI
   adoption datasets in `s3://data-lab-raw/eurostat-ai-adoption/<run date>/`, then builds
   `dbt/models/eurostat-ai-adoption/` with `--target lake` into a DuckLake (catalog in the Neon database
-  `ducklake`, data in `s3://data-lab-curated/eurostat-ai-adoption/lake/`) and copies the marts to parquet
+  `ducklake`, data in `s3://data-lab-curated/eurostat-ai-adoption/`) and copies the marts to parquet
   under `s3://data-lab-curated/eurostat-ai-adoption/mart/`; see
   [its README](../dbt/models/eurostat-ai-adoption/README.md)
 
@@ -22,9 +22,8 @@ Jobs (`data_lab_dagster/definitions.py`):
 ```sh
 source .venv/bin/activate
 uv sync --group dagster                  # once
-cp dagster/.env.example dagster/.env     # then fill in the placeholders
-set -a; source .env; source dagster/.env; set +a   # .env: DATALAB_S3_* and DUCKLAKE_DB_* for eurostat_ai_adoption_job
-export DAGSTER_HOME=$PWD/dagster/dagster_home AWS_CONFIG_FILE=$PWD/dagster/aws_config
+cp .env.example .env                     # then fill in the placeholders (DAGSTER_* and the rest)
+direnv allow dagster                     # once: in dagster/, direnv loads .env and dagster/.envrc
 
 (cd dbt && dbt parse --profiles-dir .)   # the manifest dbt_job loads
 cd dagster
@@ -33,6 +32,10 @@ dagster job execute -m data_lab_dagster.definitions -j dbt_job
 dagster job execute -m data_lab_dagster.definitions -j eurostat_ai_adoption_job
 dagster dev -m data_lab_dagster.definitions   # UI at http://localhost:3000, history from Neon
 ```
+
+`dagster/.envrc` sets `DAGSTER_HOME`, `AWS_CONFIG_FILE` and the `AWS_*` keys for the logs bucket
+whenever you are in `dagster/` (without direnv, export them yourself as that file does). Without `DAGSTER_HOME`,
+`dagster dev` keeps runs in a throwaway `.tmp_dagster_home_*` folder, so they are gone after a restart.
 
 Run the commands from `dagster/`, not the repo root, so the `dagster/` and `dbt/` folders aren't
 picked up as Python packages named `dagster` and `dbt`.

@@ -76,6 +76,20 @@ function monogram(letter, color) {
 	);
 }
 
+/**
+ * The order the main technologies are listed in everywhere: the home page's technology filter, the
+ * gallery cards' icons and the line under a page's title. Other tools go between these and Claude Code,
+ * in their card order, so Claude Code is always last.
+ */
+export const FEATURED = ['dagster', 'dbt', 'ducklake', 'html', 'claude-code'];
+
+/** A card's stack keys in FEATURED order, the other tools before Claude Code, keeping their order. @param {string[]} keys */
+export function ordered(keys) {
+	const last = FEATURED.indexOf('claude-code');
+	const rank = (/** @type {string} */ k) => (FEATURED.includes(k) ? FEATURED.indexOf(k) + (k === 'claude-code' ? 1 : 0) : last + 0.5);
+	return [...keys].sort((a, b) => rank(a) - rank(b));
+}
+
 /** The STACK entry for a key; throws on unknown keys so a typo in cards.js shows up. @param {string} key */
 export function tool(key) {
 	if (!STACK[key]) throw new Error(`unknown stack "${key}"; known: ${Object.keys(STACK).join(', ')}`);

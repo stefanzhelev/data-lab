@@ -20,7 +20,7 @@ export const cards = [
 		href: '/energy/electricity-transition/',
 		published: '2026-12-01',
 		topic: 'Energy',
-		stack: ['claude-code', 'html'],
+		stack: ['html', 'claude-code'],
 		description: 'Who is moving off fossil electricity? OWID energy data in six charts.'
 	},
 	{
@@ -28,7 +28,7 @@ export const cards = [
 		href: '/energy/eurostat/',
 		published: '2026-12-01',
 		topic: 'Energy',
-		stack: ['claude-code', 'html'],
+		stack: ['html', 'claude-code'],
 		description: 'The EU energy system in fourteen sections, from supply and imports to prices, on Eurostat data.'
 	},
 	{
@@ -36,7 +36,7 @@ export const cards = [
 		href: '/ai/anthropic-economic-index/',
 		published: '2026-12-02',
 		topic: 'AI',
-		stack: ['claude-code', 'html', 'dbt'],
+		stack: ['dbt', 'html', 'claude-code'],
 		description:
 			'How people use Claude: use cases, automation, countries and tasks across five periods of Anthropic’s Economic Index, built with dbt.'
 	},
@@ -45,7 +45,7 @@ export const cards = [
 		href: '/ai/ai-data-centers/',
 		published: '2026-12-02',
 		topic: 'AI',
-		stack: ['claude-code', 'html', 'dbt'],
+		stack: ['dbt', 'html', 'claude-code'],
 		description:
 			'How fast AI compute is being built: power, chips and cost of the largest AI data centers, built and planned, on Epoch AI data with dbt.'
 	},
@@ -54,7 +54,7 @@ export const cards = [
 		href: '/ai/european-ai-adoption-gap/',
 		published: '2026-12-03',
 		topic: 'AI',
-		stack: ['claude-code', 'html', 'dbt', 'ducklake', 'dagster'],
+		stack: ['dagster', 'dbt', 'ducklake', 'html', 'claude-code'],
 		description:
 			'How far AI has spread in Europe: enterprises by country, size and sector, and people using generative AI, on Eurostat data with Dagster, dbt and DuckLake.'
 	},
@@ -63,7 +63,7 @@ export const cards = [
 		href: '/fintech/financial-access/',
 		published: '2026-12-03',
 		topic: 'Fintech',
-		stack: ['claude-code', 'html', 'dbt'],
+		stack: ['dbt', 'html', 'claude-code'],
 		description:
 			'Who can reach a bank: branches, ATMs, accounts, mobile money and the gender gap in about 190 countries, on the IMF’s Financial Access Survey with dbt.'
 	},
@@ -72,7 +72,7 @@ export const cards = [
 		href: '/fintech/global-findex/',
 		published: '2026-12-03',
 		topic: 'Fintech',
-		stack: ['claude-code', 'html', 'dbt'],
+		stack: ['dbt', 'html', 'claude-code'],
 		description:
 			'Who has an account, and how adults pay, save, borrow and cope with emergencies in about 140 economies, on the World Bank’s Global Findex 2025 with dbt.'
 	},
@@ -81,7 +81,7 @@ export const cards = [
 		href: '/fintech/cashless-payments/',
 		published: '2026-12-03',
 		topic: 'Fintech',
-		stack: ['claude-code', 'html', 'dbt'],
+		stack: ['dbt', 'html', 'claude-code'],
 		description:
 			'How people pay in 26 economies: cards, credit transfers, fast payments, cheques and cash, on the BIS’s CPMI payment statistics with dbt.'
 	},
@@ -90,7 +90,7 @@ export const cards = [
 		href: '/data-stack/self-hosted-data-stack/',
 		published: '2026-12-03',
 		topic: 'Data Engineering',
-		stack: ['claude-code', 'html', 'kubernetes', 'fluxcd', 'harbor', 'forgejo', 'authentik', 'headscale', 'vault', 'dagster', 'dbt', 'ducklake'],
+		stack: ['dagster', 'dbt', 'ducklake', 'html', 'kubernetes', 'fluxcd', 'harbor', 'forgejo', 'authentik', 'headscale', 'vault', 'claude-code'],
 		description:
 			'Twelve open tools for a data platform you run yourself, from Kubernetes and Flux to Dagster, dbt, DuckLake and static pages, and where the complexity hides.',
 		source: 'infra'
@@ -100,7 +100,7 @@ export const cards = [
 		href: '/data-stack/static-bi/',
 		published: '2026-12-02',
 		topic: 'Data Engineering',
-		stack: ['claude-code', 'html', 'evidence', 'observable', 'marimo'],
+		stack: ['html', 'evidence', 'observable', 'marimo', 'claude-code'],
 		description:
 			'Evidence, Observable, marimo and static HTML build the same dashboard: build, agents, Git, deployment, interactivity and load time compared.'
 	}
