@@ -2,9 +2,10 @@ name: Dagster
 
 # Runs a Dagster job on a throwaway runner against the same external services as a local run:
 # run history in Neon Postgres, step stdout/stderr in the Hugging Face S3 logs bucket.
-# Config: dagster/dagster_home/dagster.yaml. Secrets: see dagster/.env.example, one secret per variable.
+# Config: dagster/dagster_home/dagster.yaml. Secrets: the DAGSTER_* variables in .env.example, one secret per variable.
 # eurostat_ai_adoption_job also reads data-lab-raw, writes data-lab-curated (DATALAB_S3_*) and keeps its
 # DuckLake catalog in Neon (DUCKLAKE_DB_*).
+# Also called by the per-job workflows (eurostat-ai-adoption.yml), with secrets: inherit.
 
 on:
   workflow_dispatch:
@@ -14,6 +15,16 @@ on:
         type: choice
         options: [smoke_job, dbt_job, eurostat_ai_adoption_job]
         default: smoke_job
+  workflow_call:
+    inputs:
+      job:
+        description: Dagster job to execute
+        type: string
+        required: true
+      tags:
+        description: Run tags, a JSON object (e.g. {"euai_snapshot":"2026-12-05"})
+        type: string
+        default: '{}'
 
 permissions:
   contents: read
@@ -58,4 +69,8 @@ jobs:
         run: uv run dbt parse --profiles-dir .
       - name: Execute ${{ inputs.job }}
         working-directory: dagster
-        run: uv run dagster job execute -m data_lab_dagster.definitions -j "${{ inputs.job }}"
+        # Inputs through env, not pasted into the script.
+        env:
+          JOB: ${{ inputs.job }}
+          TAGS: ${{ inputs.tags || '{}' }}
+        run: uv run dagster job execute -m data_lab_dagster.definitions -j "$JOB" --tags "$TAGS"
