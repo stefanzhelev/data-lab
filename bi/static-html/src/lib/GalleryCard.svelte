@@ -2,12 +2,12 @@
 	pill and its stack as icons on the same line (names on hover). -->
 <script>
 	import { link, thumbnail } from './cards.js';
-	import { tool } from './stack.js';
+	import { ordered, tool } from './stack.js';
 
 	/** @type {{title: string, href: string, description?: string, topic?: string, stack?: string[]}} */
 	let { title, href, description = '', topic, stack = [] } = $props();
 	const image = $derived(thumbnail(href));
-	const tools = $derived(stack.map(tool));
+	const tools = $derived(ordered(stack).map(tool));
 </script>
 
 <article class="card">
