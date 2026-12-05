@@ -4,16 +4,17 @@ One Dagster setup, run from your laptop and from GitHub Actions, both writing to
 external services:
 
 - **Neon Postgres**: run history, event logs, schedules (`storage:` in `dagster_home/dagster.yaml`)
-- **Hugging Face S3 bucket**: each step's stdout/stderr under `logs/` (`compute_logs:`)
+- **Hugging Face S3 logs bucket** (`DAGSTER_S3_BUCKET`): each step's stdout/stderr under `logs/` (`compute_logs:`)
 
 Jobs (`data_lab_dagster/definitions.py`):
 
 - `smoke_job`: one op that logs a message and prints to stdout and stderr
 - `dbt_job`: `dbt build` of the project in `../dbt` (two DuckDB models and their tests), as assets
 - `eurostat_ai_adoption_job` (`data_lab_dagster/eurostat_ai_adoption.py`): caches Eurostat's AI
-  adoption datasets in `s3://data-lab/eurostat-ai-adoption/raw/<run date>/`, then builds
+  adoption datasets in `s3://data-lab-raw/eurostat-ai-adoption/<run date>/`, then builds
   `dbt/models/eurostat-ai-adoption/` with `--target lake` into a DuckLake (catalog in the Neon database
-  `ducklake`, data in the bucket) and copies the marts to parquet; see
+  `ducklake`, data in `s3://data-lab-curated/eurostat-ai-adoption/lake/`) and copies the marts to parquet
+  under `s3://data-lab-curated/eurostat-ai-adoption/mart/`; see
   [its README](../dbt/models/eurostat-ai-adoption/README.md)
 
 ## Local run
@@ -22,7 +23,7 @@ Jobs (`data_lab_dagster/definitions.py`):
 source .venv/bin/activate
 uv sync --group dagster                  # once
 cp dagster/.env.example dagster/.env     # then fill in the placeholders
-set -a; source .env; source dagster/.env; set +a   # .env: HF_S3_* and NEON_DAGSTER_* for eurostat_ai_adoption_job
+set -a; source .env; source dagster/.env; set +a   # .env: DATALAB_S3_* and DUCKLAKE_DB_* for eurostat_ai_adoption_job
 export DAGSTER_HOME=$PWD/dagster/dagster_home AWS_CONFIG_FILE=$PWD/dagster/aws_config
 
 (cd dbt && dbt parse --profiles-dir .)   # the manifest dbt_job loads
@@ -41,18 +42,20 @@ the installed Dagster version, run `dagster instance migrate`.
 
 ## GitHub Actions
 
-Add these repository secrets, then run **Actions → Dagster → Run workflow**
-(`.github/workflows/dagster.yml`):
+Add these repository secrets, one per variable in `.env.example` and named the same, then run
+**Actions → Dagster → Run workflow** (`.github/workflows/dagster.yml`):
 
-| Secret | Value |
+| Secrets | Value |
 | --- | --- |
-| `DAGSTER_PG_USERNAME`, `DAGSTER_PG_PASSWORD`, `DAGSTER_PG_HOST`, `DAGSTER_PG_DB` | Neon connection (direct host, not `-pooler`) |
-| `DAGSTER_S3_BUCKET`, `DAGSTER_S3_ENDPOINT_URL`, `DAGSTER_S3_REGION` | HF bucket |
-| `DAGSTER_S3_ACCESS_KEY_ID`, `DAGSTER_S3_SECRET_ACCESS_KEY` | HF S3 keys (become `AWS_ACCESS_KEY_ID` / `AWS_SECRET_ACCESS_KEY`) |
+| `DAGSTER_DB_HOST`, `DAGSTER_DB_NAME`, `DAGSTER_DB_USERNAME`, `DAGSTER_DB_PASSWORD` | Neon connection for Dagster's storage (direct host, not `-pooler`) |
+| `DAGSTER_S3_BUCKET`, `DAGSTER_S3_ENDPOINT`, `DAGSTER_S3_REGION` | HF logs bucket |
+| `DAGSTER_S3_ACCESS_KEY`, `DAGSTER_S3_SECRET_ACCESS_KEY` | HF S3 keys for the logs (the workflow passes them on as `AWS_ACCESS_KEY_ID` / `AWS_SECRET_ACCESS_KEY`) |
+| `DATALAB_S3_ENDPOINT`, `DATALAB_S3_REGION`, `DATALAB_S3_ACCESS_KEY`, `DATALAB_S3_SECRET_ACCESS_KEY` | HF S3 endpoint and keys for the data buckets |
+| `DATALAB_S3_RAW_BUCKET`, `DATALAB_S3_CURATED_BUCKET` | `data-lab-raw`, `data-lab-curated` |
+| `DUCKLAKE_DB_HOST`, `DUCKLAKE_DB_NAME`, `DUCKLAKE_DB_USERNAME`, `DUCKLAKE_DB_PASSWORD` | Neon connection for the DuckLake catalog (database `ducklake`) |
 
-`eurostat_ai_adoption_job` uses the same secrets: the workflow passes them on as the `HF_S3_*` and
-`NEON_DAGSTER_*` variables dbt and the cache script read (the DuckLake catalog is the database `ducklake`
-on the same Neon server).
+The `DATALAB_S3_*` and `DUCKLAKE_DB_*` secrets are only read by `eurostat_ai_adoption_job`. They may
+hold the same keys and Neon user as the `DAGSTER_*` ones; they're separate so either can change alone.
 
 The runner is temporary: the run stays in Neon and the logs stay in the bucket.
 

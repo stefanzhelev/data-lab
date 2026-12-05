@@ -1,9 +1,9 @@
-"""Cache the Eurostat AI adoption datasets, byte for byte, in the Hugging Face S3 bucket.
+"""Cache the Eurostat AI adoption datasets, byte for byte, in the Hugging Face S3 raw bucket.
 
 Eurostat replaces its datasets in place, with no versions, so the cache is keyed by the date it was
 taken (the snapshot), as for Epoch AI's data. Each dataset goes to
-s3://<bucket>/eurostat-ai-adoption/raw/<snapshot>/<dataset>.csv.gz as the API serves it (gzipped
-SDMX-CSV), and the code lists that label their dimensions to .../raw/<snapshot>/codelists/<LIST>.tsv:
+s3://<bucket>/eurostat-ai-adoption/<snapshot>/<dataset>.csv.gz as the API serves it (gzipped
+SDMX-CSV), and the code lists that label their dimensions to .../<snapshot>/codelists/<LIST>.tsv:
 the folder the dbt sources read (dbt/models/eurostat-ai-adoption/sources/). A snapshot already in the
 cache is left as it is. The Dagster job eurostat_ai_adoption_job runs this as its first step.
 
@@ -11,9 +11,9 @@ cache is left as it is. The Dagster job eurostat_ai_adoption_job runs this as it
     uv run --group dbt python dbt/scripts/euai_cache_raw.py --snapshot 2026-12-02  # name it yourself
     uv run --group dbt python dbt/scripts/euai_cache_raw.py --dry-run              # list what would be copied
 
-Reads HF_S3_ENDPOINT, HF_S3_REGION, HF_S3_ACCESS_KEY and HF_S3_SECRET_ACCESS_KEY from the
-environment or the repo's .env; HF_BUCKET overrides the bucket (default data-lab, `hf_bucket` in
-dbt_project.yml). Set `euai_snapshot` in dbt_project.yml to build from a new snapshot outside Dagster.
+Reads DATALAB_S3_ENDPOINT, DATALAB_S3_REGION, DATALAB_S3_ACCESS_KEY and DATALAB_S3_SECRET_ACCESS_KEY from the
+environment or the repo's .env; DATALAB_S3_RAW_BUCKET overrides the bucket (default data-lab-raw, as
+the dbt sources read it). Set `euai_snapshot` in dbt_project.yml to build from a new snapshot outside Dagster.
 """
 
 import argparse
@@ -27,7 +27,7 @@ import boto3
 import certifi
 from botocore.config import Config
 
-PREFIX = "eurostat-ai-adoption/raw"  # the project's folder in the shared bucket
+PREFIX = "eurostat-ai-adoption"  # the project's folder in the raw bucket
 API = "https://ec.europa.eu/eurostat/api/dissemination/sdmx/2.1"
 
 # Enterprises using AI (by size class; by NACE sector) and individuals using generative AI tools.
@@ -66,13 +66,13 @@ def main() -> None:
     dt.date.fromisoformat(args.snapshot)  # fail early on a malformed date
 
     load_dotenv()
-    bucket = os.environ.get("HF_BUCKET", "data-lab")
+    bucket = os.environ.get("DATALAB_S3_RAW_BUCKET", "data-lab-raw")
     s3 = boto3.client(
         "s3",
-        endpoint_url=os.environ["HF_S3_ENDPOINT"],
-        region_name=os.environ["HF_S3_REGION"],
-        aws_access_key_id=os.environ["HF_S3_ACCESS_KEY"],
-        aws_secret_access_key=os.environ["HF_S3_SECRET_ACCESS_KEY"],
+        endpoint_url=os.environ["DATALAB_S3_ENDPOINT"],
+        region_name=os.environ["DATALAB_S3_REGION"],
+        aws_access_key_id=os.environ["DATALAB_S3_ACCESS_KEY"],
+        aws_secret_access_key=os.environ["DATALAB_S3_SECRET_ACCESS_KEY"],
         # The HF S3 API wants path-style URLs and rejects newer boto3 checksum defaults.
         config=Config(
             s3={"addressing_style": "path"},

@@ -2,7 +2,7 @@ version: 2
 
 # The BIS's CPMI payment statistics, comparative tables: sources (as published, typed) -> calc
 # (economies, series, values in plain units, payments by instrument) -> mart (page-ready, also exported
-# to s3://<hf_bucket>/bis-cpmi-payments/mart/<name>.parquet). See README.md here.
+# to s3://<DATALAB_S3_CURATED_BUCKET>/bis-cpmi-payments/mart/<name>.parquet). See README.md here.
 
 models:
   # ── sources ──────────────────────────────────────────────────────────────

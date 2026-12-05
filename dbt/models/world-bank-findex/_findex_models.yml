@@ -2,7 +2,7 @@ version: 2
 
 # The World Bank's Global Findex Database 2025: sources (as published, long) -> calc (economies,
 # the indicators modelled, values by survey round) -> mart (page-ready, also exported to
-# s3://<hf_bucket>/world-bank-findex/mart/<name>.parquet). See README.md here.
+# s3://<DATALAB_S3_CURATED_BUCKET>/world-bank-findex/mart/<name>.parquet). See README.md here.
 
 models:
   # ── sources ──────────────────────────────────────────────────────────────

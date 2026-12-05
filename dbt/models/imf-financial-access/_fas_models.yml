@@ -1,7 +1,7 @@
 version: 2
 
 # IMF Financial Access Survey: sources (as published) -> calc (countries, the metrics modelled, their
-# values) -> mart (page-ready, also exported to s3://<hf_bucket>/imf-financial-access/mart/<name>.parquet).
+# values) -> mart (page-ready, also exported to s3://<DATALAB_S3_CURATED_BUCKET>/imf-financial-access/mart/<name>.parquet).
 # See README.md here.
 
 models:

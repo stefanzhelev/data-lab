@@ -1,4 +1,4 @@
-"""Cache the BIS's CPMI payment statistics (the CPMI_CT topic) in the Hugging Face S3 bucket.
+"""Cache the BIS's CPMI payment statistics (the CPMI_CT topic) in the Hugging Face S3 raw bucket.
 
 The BIS publishes the statistics of the Committee on Payments and Market Infrastructures (the "Red
 Book" data, data.bis.org/topics/CPMI_CT) as five datasets, each a bulk download of one zipped CSV
@@ -6,7 +6,7 @@ Book" data, data.bis.org/topics/CPMI_CT) as five datasets, each a bulk download 
 when the BIS updates them, so the cache is keyed by the date it was taken (the snapshot), as for the
 IMF's, the World Bank's, Epoch AI's and Eurostat's data:
 
-- s3://<bucket>/bis-cpmi-payments/raw/<snapshot>/ct1.csv.gz: WS_CPMI_CT1, the comparative tables
+- s3://<bucket>/bis-cpmi-payments/<snapshot>/ct1.csv.gz: WS_CPMI_CT1, the comparative tables
   (indicators made comparable across countries: in USD, per inhabitant, in % of GDP, shares, growth),
   the dataset the dbt models read.
 - .../cashless.csv.gz, devices.csv.gz, institut.csv.gz, macro.csv.gz: WS_CPMI_CASHLESS, _DEVICES,
@@ -20,9 +20,9 @@ the cache is left as it is.
     uv run --group dbt python dbt/scripts/cpmi_cache_raw.py --snapshot 2026-12-03  # name it yourself
     uv run --group dbt python dbt/scripts/cpmi_cache_raw.py --dry-run              # list what would be copied
 
-Reads HF_S3_ENDPOINT, HF_S3_REGION, HF_S3_ACCESS_KEY and HF_S3_SECRET_ACCESS_KEY from the
-environment or the repo's .env; HF_BUCKET overrides the bucket (default data-lab, `hf_bucket` in
-dbt_project.yml). Then set `cpmi_snapshot` in dbt_project.yml to the new snapshot.
+Reads DATALAB_S3_ENDPOINT, DATALAB_S3_REGION, DATALAB_S3_ACCESS_KEY and DATALAB_S3_SECRET_ACCESS_KEY from the
+environment or the repo's .env; DATALAB_S3_RAW_BUCKET overrides the bucket (default data-lab-raw, as
+the dbt sources read it). Then set `cpmi_snapshot` in dbt_project.yml to the new snapshot.
 """
 
 import argparse
@@ -39,7 +39,7 @@ import boto3
 import certifi
 from botocore.config import Config
 
-PREFIX = "bis-cpmi-payments/raw"  # the project's folder in the shared bucket
+PREFIX = "bis-cpmi-payments"  # the project's folder in the raw bucket
 BULK = "https://data.bis.org/static/bulk"
 # The datasets of the CPMI_CT topic (data.bis.org/topics/CPMI_CT/data).
 DATASETS = ["CT1", "CASHLESS", "DEVICES", "INSTITUT", "MACRO"]
@@ -77,13 +77,13 @@ def main() -> None:
     dt.date.fromisoformat(args.snapshot)  # fail early on a malformed date
 
     load_dotenv()
-    bucket = os.environ.get("HF_BUCKET", "data-lab")
+    bucket = os.environ.get("DATALAB_S3_RAW_BUCKET", "data-lab-raw")
     s3 = boto3.client(
         "s3",
-        endpoint_url=os.environ["HF_S3_ENDPOINT"],
-        region_name=os.environ["HF_S3_REGION"],
-        aws_access_key_id=os.environ["HF_S3_ACCESS_KEY"],
-        aws_secret_access_key=os.environ["HF_S3_SECRET_ACCESS_KEY"],
+        endpoint_url=os.environ["DATALAB_S3_ENDPOINT"],
+        region_name=os.environ["DATALAB_S3_REGION"],
+        aws_access_key_id=os.environ["DATALAB_S3_ACCESS_KEY"],
+        aws_secret_access_key=os.environ["DATALAB_S3_SECRET_ACCESS_KEY"],
         # The HF S3 API wants path-style URLs and rejects newer boto3 checksum defaults.
         config=Config(
             s3={"addressing_style": "path"},

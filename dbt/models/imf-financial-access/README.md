@@ -9,12 +9,12 @@ IMF, Financial Access Survey; reuse is subject to the IMF's
 
 - **Raw cache**: `dbt/scripts/fas_cache_raw.py` copies the whole dataset (the SDMX 2.1 API's CSV, ~120 MB,
   gzipped to ~4 MB) and the code lists of its dimensions (SDMX-JSON) to
-  `s3://data-lab/imf-financial-access/raw/<snapshot>/`. The IMF replaces the dataset in place, so a
+  `s3://data-lab-raw/imf-financial-access/<snapshot>/`. The IMF replaces the dataset in place, so a
   snapshot is named by the date it was taken, and `fas_snapshot` in `dbt_project.yml` picks one.
 - **sources → calc → mart**: sources type the files as published; calc names the countries (short
   names for charts), picks the ~30 metrics modelled from FAS's ~190 published series (`fas_calc_metrics`: the
   headline series the IMF normalises per adults, per area or by GDP, so countries compare) and flags
-  implausible values; the marts are written to `s3://data-lab/imf-financial-access/mart/<name>.parquet`
+  implausible values; the marts are written to `s3://data-lab-curated/imf-financial-access/mart/<name>.parquet`
   by a post-hook.
 
 | Mart | Grain |
@@ -30,7 +30,7 @@ people: one person can hold several, so values above 1,000 are common. "Commerci
 deposit-taking corporations except the central bank. A few values are scaling errors in the source
 (loans of trillions of % of GDP in Venezuela, mobile money transactions of 400,000% of GDP in Bhutan):
 values above a metric's `max_plausible` are flagged in `fas_calc_metric_values` and left out of the marts
-(72 of ~50,000 in the 2026-12-03 snapshot; a test fails past 1%).
+(72 of ~50,000 in the 2026-12-05 snapshot; a test fails past 1%).
 
 ```sh
 # build only these models (from the repo root; the S3 credentials come from .env)

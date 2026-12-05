@@ -10,7 +10,7 @@ growth rates. Source: BIS, CPMI payment statistics.
 
 - **Raw cache**: `dbt/scripts/cpmi_cache_raw.py` copies the topic's five bulk downloads (zipped "flat"
   CSVs: the comparative tables `WS_CPMI_CT1`, and `CASHLESS`, `DEVICES`, `INSTITUT` and `MACRO`, the
-  series they are computed from in local currency) to `s3://data-lab/bis-cpmi-payments/raw/<snapshot>/`,
+  series they are computed from in local currency) to `s3://data-lab-raw/bis-cpmi-payments/<snapshot>/`,
   each zip's CSV gzipped (~42 MB of CSV, ~1.4 MB gzipped). The BIS replaces the files in place, so a
   snapshot is named by the date it was taken, and `cpmi_snapshot` in `dbt_project.yml` picks one.
 - **sources → calc → mart**: the models read the comparative tables (the other four are cached, not yet
@@ -18,7 +18,7 @@ growth rates. Source: BIS, CPMI payment statistics.
   each of the ~310 series by its codes (`M.N.Q.B.Z.Z.Z`: cashless payments, number, per inhabitant,
   credit transfers), scales values published in thousands, millions or billions to plain units, and pivots
   cashless payments by instrument (`cpmi_calc_instruments`); the marts are written to
-  `s3://data-lab/bis-cpmi-payments/mart/<name>.parquet` by a post-hook.
+  `s3://data-lab-curated/bis-cpmi-payments/mart/<name>.parquet` by a post-hook.
 
 | Mart | Grain |
 |---|---|

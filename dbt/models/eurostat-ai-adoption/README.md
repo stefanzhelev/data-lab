@@ -13,16 +13,16 @@ AI has spread in Europe, from the EU's ICT usage surveys:
 Unlike the other pipelines here, this one runs in **Dagster** and builds into a **DuckLake**:
 
 - **Raw cache**: `dbt/scripts/euai_cache_raw.py` copies the datasets (gzipped SDMX-CSV, as the API
-  serves them) and the code lists that label them to `s3://data-lab/eurostat-ai-adoption/raw/<snapshot>/`.
+  serves them) and the code lists that label them to `s3://data-lab-raw/eurostat-ai-adoption/<snapshot>/`.
   Eurostat replaces its datasets in place, so a snapshot is named by the date it was taken.
 - **DuckLake**: on `--target lake` (`dbt/profiles.yml`) every model is a table in the DuckLake `lake`:
   its catalog in the Neon Postgres database `ducklake`, schema `eurostat_ai_adoption`, its data files
-  under `s3://data-lab/eurostat-ai-adoption/lake/`. On the default `dev` target the same models build
+  under `s3://data-lab-curated/eurostat-ai-adoption/lake/`. On the default `dev` target the same models build
   in memory, so nothing needs Neon.
 - **sources → calc → mart**: sources type the files as published; calc stacks the two enterprise
   datasets (they overlap on all sectors × 10+ employees, with equal values), names the countries and
   marks the EU's 27 members, and shortens the labels; the marts are also copied to
-  `s3://data-lab/eurostat-ai-adoption/mart/<name>.parquet` by a post-hook.
+  `s3://data-lab-curated/eurostat-ai-adoption/mart/<name>.parquet` by a post-hook.
 - **Dagster** (`dagster/data_lab_dagster/eurostat_ai_adoption.py`): `eurostat_ai_adoption_job` runs the
   cache script (asset `euai_raw`, keyed like the dbt source) and then `dbt build --target lake` with the
   run's date as `euai_snapshot`. A run tagged `euai_snapshot=YYYY-MM-DD` rebuilds an earlier snapshot.

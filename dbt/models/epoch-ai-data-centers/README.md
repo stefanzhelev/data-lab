@@ -6,13 +6,13 @@ H100 equivalents and cost, built from satellite imagery, permits and company sta
 run past today into announced plans.
 
 - **Raw cache**: `dbt/scripts/aidc_cache_raw.py` copies the "All datasets" ZIP, and each file in it, to
-  `s3://data-lab/epoch-ai-data-centers/raw/<snapshot>/`. Epoch replaces its files in place with no versions, so
+  `s3://data-lab-raw/epoch-ai-data-centers/<snapshot>/`. Epoch replaces its files in place with no versions, so
   a snapshot is named by the date it was taken, and `aidc_snapshot` in `dbt_project.yml` picks one.
 - **The snapshot date is "today"**: timeline rows after it are `is_planned`; the row in force on it gives
   each site's `current_*` figures, which a test checks against Epoch's own "current" columns.
 - **sources → calc → mart**: sources keep the files as published (snake_case, confidence tags such as
   `#likely` split off); calc turns each timeline into steps and samples them at month ends; the marts are
-  written to `s3://data-lab/epoch-ai-data-centers/mart/<name>.parquet` by a post-hook.
+  written to `s3://data-lab-curated/epoch-ai-data-centers/mart/<name>.parquet` by a post-hook.
 
 | Mart | Grain |
 |---|---|

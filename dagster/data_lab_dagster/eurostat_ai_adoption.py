@@ -3,18 +3,20 @@
 Two steps, one job (eurostat_ai_adoption_job):
 
 1. euai_raw: dbt/scripts/euai_cache_raw.py copies the three datasets and their code lists, byte for
-   byte, to s3://data-lab/eurostat-ai-adoption/raw/<snapshot>/ (a snapshot already cached is kept).
+   byte, to s3://data-lab-raw/eurostat-ai-adoption/<snapshot>/ (a snapshot already cached is kept).
    Its asset keys are the dbt sources' ([euai_raw, <table>]), so the dbt models depend on it.
 2. the dbt models in dbt/models/eurostat-ai-adoption/, built with `--target lake`: every table goes
    to the DuckLake `lake` (catalog in the Neon database ducklake, schema eurostat_ai_adoption; data
-   under s3://data-lab/eurostat-ai-adoption/lake/), and the marts are also copied to
-   s3://data-lab/eurostat-ai-adoption/mart/<name>.parquet.
+   under s3://data-lab-curated/eurostat-ai-adoption/lake/), and the marts are also copied to
+   s3://data-lab-curated/eurostat-ai-adoption/mart/<name>.parquet.
 
 The snapshot is the date the run was created (UTC), so both steps agree on it, even past midnight. Tag
 a run with euai_snapshot=YYYY-MM-DD to rebuild from an earlier snapshot instead.
 
-Needs HF_S3_ENDPOINT, HF_S3_REGION, HF_S3_ACCESS_KEY, HF_S3_SECRET_ACCESS_KEY (the bucket) and
-NEON_DAGSTER_HOSTNAME, NEON_DAGSTER_USERNAME, NEON_DAGSTER_PASSWORD (the catalog): see ../README.md.
+Needs DATALAB_S3_ENDPOINT, DATALAB_S3_REGION, DATALAB_S3_ACCESS_KEY, DATALAB_S3_SECRET_ACCESS_KEY (the
+buckets; DATALAB_S3_RAW_BUCKET and DATALAB_S3_CURATED_BUCKET override data-lab-raw and data-lab-curated) and
+DUCKLAKE_DB_HOST, DUCKLAKE_DB_USERNAME, DUCKLAKE_DB_PASSWORD (the catalog; DUCKLAKE_DB_NAME overrides
+ducklake): see ../README.md.
 """
 
 import datetime as dt

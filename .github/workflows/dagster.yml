@@ -1,10 +1,10 @@
 name: Dagster
 
 # Runs a Dagster job on a throwaway runner against the same external services as a local run:
-# run history in Neon Postgres, step stdout/stderr in the Hugging Face S3 bucket.
-# Config: dagster/dagster_home/dagster.yaml. Secrets: see dagster/.env.example.
-# eurostat_ai_adoption_job also reads and writes the data-lab bucket and the DuckLake catalog in Neon
-# (database ducklake): the same accounts as above, under the names dbt and its scripts read.
+# run history in Neon Postgres, step stdout/stderr in the Hugging Face S3 logs bucket.
+# Config: dagster/dagster_home/dagster.yaml. Secrets: see dagster/.env.example, one secret per variable.
+# eurostat_ai_adoption_job also reads data-lab-raw, writes data-lab-curated (DATALAB_S3_*) and keeps its
+# DuckLake catalog in Neon (DUCKLAKE_DB_*).
 
 on:
   workflow_dispatch:
@@ -24,22 +24,28 @@ jobs:
     env:
       DAGSTER_HOME: ${{ github.workspace }}/dagster/dagster_home
       AWS_CONFIG_FILE: ${{ github.workspace }}/dagster/aws_config
-      DAGSTER_PG_USERNAME: ${{ secrets.DAGSTER_PG_USERNAME }}
-      DAGSTER_PG_PASSWORD: ${{ secrets.DAGSTER_PG_PASSWORD }}
-      DAGSTER_PG_HOST: ${{ secrets.DAGSTER_PG_HOST }}
-      DAGSTER_PG_DB: ${{ secrets.DAGSTER_PG_DB }}
+      DAGSTER_DB_HOST: ${{ secrets.DAGSTER_DB_HOST }}
+      DAGSTER_DB_NAME: ${{ secrets.DAGSTER_DB_NAME }}
+      DAGSTER_DB_USERNAME: ${{ secrets.DAGSTER_DB_USERNAME }}
+      DAGSTER_DB_PASSWORD: ${{ secrets.DAGSTER_DB_PASSWORD }}
       DAGSTER_S3_BUCKET: ${{ secrets.DAGSTER_S3_BUCKET }}
-      DAGSTER_S3_ENDPOINT_URL: ${{ secrets.DAGSTER_S3_ENDPOINT_URL }}
+      DAGSTER_S3_ENDPOINT: ${{ secrets.DAGSTER_S3_ENDPOINT }}
       DAGSTER_S3_REGION: ${{ secrets.DAGSTER_S3_REGION }}
-      AWS_ACCESS_KEY_ID: ${{ secrets.DAGSTER_S3_ACCESS_KEY_ID }}
+      DAGSTER_S3_ACCESS_KEY: ${{ secrets.DAGSTER_S3_ACCESS_KEY }}
+      DAGSTER_S3_SECRET_ACCESS_KEY: ${{ secrets.DAGSTER_S3_SECRET_ACCESS_KEY }}
+      DATALAB_S3_ENDPOINT: ${{ secrets.DATALAB_S3_ENDPOINT }}
+      DATALAB_S3_REGION: ${{ secrets.DATALAB_S3_REGION }}
+      DATALAB_S3_ACCESS_KEY: ${{ secrets.DATALAB_S3_ACCESS_KEY }}
+      DATALAB_S3_SECRET_ACCESS_KEY: ${{ secrets.DATALAB_S3_SECRET_ACCESS_KEY }}
+      DATALAB_S3_RAW_BUCKET: ${{ secrets.DATALAB_S3_RAW_BUCKET }}
+      DATALAB_S3_CURATED_BUCKET: ${{ secrets.DATALAB_S3_CURATED_BUCKET }}
+      DUCKLAKE_DB_HOST: ${{ secrets.DUCKLAKE_DB_HOST }}
+      DUCKLAKE_DB_NAME: ${{ secrets.DUCKLAKE_DB_NAME }}
+      DUCKLAKE_DB_USERNAME: ${{ secrets.DUCKLAKE_DB_USERNAME }}
+      DUCKLAKE_DB_PASSWORD: ${{ secrets.DUCKLAKE_DB_PASSWORD }}
+      # The compute log manager has no credential settings: boto3 reads only the AWS_* names.
+      AWS_ACCESS_KEY_ID: ${{ secrets.DAGSTER_S3_ACCESS_KEY }}
       AWS_SECRET_ACCESS_KEY: ${{ secrets.DAGSTER_S3_SECRET_ACCESS_KEY }}
-      HF_S3_ENDPOINT: ${{ secrets.DAGSTER_S3_ENDPOINT_URL }}
-      HF_S3_REGION: ${{ secrets.DAGSTER_S3_REGION }}
-      HF_S3_ACCESS_KEY: ${{ secrets.DAGSTER_S3_ACCESS_KEY_ID }}
-      HF_S3_SECRET_ACCESS_KEY: ${{ secrets.DAGSTER_S3_SECRET_ACCESS_KEY }}
-      NEON_DAGSTER_HOSTNAME: ${{ secrets.DAGSTER_PG_HOST }}
-      NEON_DAGSTER_USERNAME: ${{ secrets.DAGSTER_PG_USERNAME }}
-      NEON_DAGSTER_PASSWORD: ${{ secrets.DAGSTER_PG_PASSWORD }}
     steps:
       - uses: actions/checkout@v6
         with:
