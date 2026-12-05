@@ -39,7 +39,7 @@ def smoke_job():
 
 
 # The Anthropic Economic Index and Epoch AI data center models read and write the Hugging Face S3
-# bucket and run with dbt alone (their README.md under dbt/models/), and the Eurostat AI adoption
+# buckets data-lab-raw and data-lab-curated and run with dbt alone (their README.md under dbt/models/), and the Eurostat AI adoption
 # models have their own job, so they're all left out of the smoke test.
 @dbt_assets(
     manifest=dbt_project.manifest_path,

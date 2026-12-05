@@ -1,12 +1,12 @@
--- Runs first: the key to the Hugging Face S3 bucket the dbt marts are written to
--- (dbt/models/imf-financial-access/, s3://data-lab/imf-financial-access/mart/). The placeholders are
+-- Runs first: the key to the Hugging Face S3 bucket data-lab-curated, where the dbt marts are written
+-- (dbt/models/imf-financial-access/, s3://data-lab-curated/imf-financial-access/mart/). The placeholders are
 -- filled in from the environment or the repo's .env by scripts/sources.mjs.
 CREATE SECRET hf_s3 (
     TYPE s3,
-    KEY_ID '${HF_S3_ACCESS_KEY}',
-    SECRET '${HF_S3_SECRET_ACCESS_KEY}',
-    REGION '${HF_S3_REGION}',
-    ENDPOINT regexp_replace('${HF_S3_ENDPOINT}', '^https?://', ''),  -- host only
+    KEY_ID '${DATALAB_S3_ACCESS_KEY}',
+    SECRET '${DATALAB_S3_SECRET_ACCESS_KEY}',
+    REGION '${DATALAB_S3_REGION}',
+    ENDPOINT regexp_replace('${DATALAB_S3_ENDPOINT}', '^https?://', ''),  -- host only
     URL_STYLE 'path',
-    SCOPE 's3://data-lab/imf-financial-access/'
+    SCOPE 's3://data-lab-curated/imf-financial-access/'
 );

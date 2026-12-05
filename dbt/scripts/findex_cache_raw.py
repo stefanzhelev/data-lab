@@ -1,13 +1,13 @@
-"""Cache the World Bank's Global Findex Database 2025 and its glossary in the Hugging Face S3 bucket.
+"""Cache the World Bank's Global Findex Database 2025 and its glossary in the Hugging Face S3 raw bucket.
 
 The World Bank publishes the country-level database as files on its download page
 (worldbank.org/en/publication/globalfindex/download-data) and can replace them in place, so the cache
 is keyed by the date it was taken (the snapshot), as for the IMF's, Epoch AI's and Eurostat's data:
 
-- s3://<bucket>/world-bank-findex/raw/<snapshot>/findex.csv.gz: GlobalFindexDatabase2025.csv, one row
+- s3://<bucket>/world-bank-findex/<snapshot>/findex.csv.gz: GlobalFindexDatabase2025.csv, one row
   per economy (country, region, income group or the world), survey year and population group, one
   column per indicator; gzipped here (~18 MB of CSV, ~4 MB gzipped).
-- .../raw/<snapshot>/glossary.xlsx: GlobalFindex2025-glossary.xlsx, the indicators' names and
+- .../<snapshot>/glossary.xlsx: GlobalFindex2025-glossary.xlsx, the indicators' names and
   definitions, as served, and glossary.csv, the same sheet as CSV (made here with DuckDB's excel
   extension): the dbt source reads the CSV, since DuckDB's read_xlsx hangs on an s3:// path.
 
@@ -18,9 +18,9 @@ in the cache is left as it is.
     uv run --group dbt python dbt/scripts/findex_cache_raw.py --snapshot 2026-12-03  # name it yourself
     uv run --group dbt python dbt/scripts/findex_cache_raw.py --dry-run              # list what would be copied
 
-Reads HF_S3_ENDPOINT, HF_S3_REGION, HF_S3_ACCESS_KEY and HF_S3_SECRET_ACCESS_KEY from the
-environment or the repo's .env; HF_BUCKET overrides the bucket (default data-lab, `hf_bucket` in
-dbt_project.yml). Then set `findex_snapshot` in dbt_project.yml to the new snapshot.
+Reads DATALAB_S3_ENDPOINT, DATALAB_S3_REGION, DATALAB_S3_ACCESS_KEY and DATALAB_S3_SECRET_ACCESS_KEY from the
+environment or the repo's .env; DATALAB_S3_RAW_BUCKET overrides the bucket (default data-lab-raw, as
+the dbt sources read it). Then set `findex_snapshot` in dbt_project.yml to the new snapshot.
 """
 
 import argparse
@@ -37,7 +37,7 @@ import certifi
 import duckdb
 from botocore.config import Config
 
-PREFIX = "world-bank-findex/raw"  # the project's folder in the shared bucket
+PREFIX = "world-bank-findex"  # the project's folder in the raw bucket
 # The files the download page links to (the 2025 edition's folder on thedocs.worldbank.org).
 BASE = "https://thedocs.worldbank.org/en/doc/be6615202d1f08a25855c8ac2d615122-0050012025/related"
 HEADERS = {"User-Agent": "data-lab-cache/1.0"}
@@ -83,13 +83,13 @@ def main() -> None:
     dt.date.fromisoformat(args.snapshot)  # fail early on a malformed date
 
     load_dotenv()
-    bucket = os.environ.get("HF_BUCKET", "data-lab")
+    bucket = os.environ.get("DATALAB_S3_RAW_BUCKET", "data-lab-raw")
     s3 = boto3.client(
         "s3",
-        endpoint_url=os.environ["HF_S3_ENDPOINT"],
-        region_name=os.environ["HF_S3_REGION"],
-        aws_access_key_id=os.environ["HF_S3_ACCESS_KEY"],
-        aws_secret_access_key=os.environ["HF_S3_SECRET_ACCESS_KEY"],
+        endpoint_url=os.environ["DATALAB_S3_ENDPOINT"],
+        region_name=os.environ["DATALAB_S3_REGION"],
+        aws_access_key_id=os.environ["DATALAB_S3_ACCESS_KEY"],
+        aws_secret_access_key=os.environ["DATALAB_S3_SECRET_ACCESS_KEY"],
         # The HF S3 API wants path-style URLs and rejects newer boto3 checksum defaults.
         config=Config(
             s3={"addressing_style": "path"},

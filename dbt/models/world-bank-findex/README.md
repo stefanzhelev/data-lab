@@ -11,14 +11,14 @@ The Global Findex Database 2025 ([CC BY 4.0](https://creativecommons.org/license
 - **Raw cache**: `dbt/scripts/findex_cache_raw.py` copies the country-level CSV from the
   [download page](https://www.worldbank.org/en/publication/globalfindex/download-data) (~18 MB, gzipped to
   ~4 MB) and the glossary (xlsx, plus a CSV copy the script makes, since DuckDB's `read_xlsx` hangs on an
-  `s3://` path) to `s3://data-lab/world-bank-findex/raw/<snapshot>/`. The World Bank can replace the
+  `s3://` path) to `s3://data-lab-raw/world-bank-findex/<snapshot>/`. The World Bank can replace the
   files in place, so a snapshot is named by the date it was taken, and `findex_snapshot` in
   `dbt_project.yml` picks one.
 - **sources → calc → mart**: sources unpivot the CSV's ~430 indicator columns to one row per economy,
   year, population group and indicator, and read the glossary; calc names the economies (short names for
   charts, the World Bank's aggregates told apart from countries), puts the 2022 fieldwork in the 2021
   round, keeps the indicators the glossary describes and picks the ~30 headline ones the marts carry
-  (`findex_calc_indicators`); the marts are written to `s3://data-lab/world-bank-findex/mart/<name>.parquet`
+  (`findex_calc_indicators`); the marts are written to `s3://data-lab-curated/world-bank-findex/mart/<name>.parquet`
   by a post-hook.
 
 | Mart | Grain |

@@ -2,7 +2,7 @@ version: 2
 
 # The raw cache of the IMF Financial Access Survey (data.imf.org/en/datasets/IMF.STA:FAS) and the code
 # lists that label it, copied from the IMF's SDMX API by dbt/scripts/fas_cache_raw.py to
-# s3://<hf_bucket>/imf-financial-access/raw/<fas_snapshot>/. Source: IMF, Financial Access Survey
+# s3://<DATALAB_S3_RAW_BUCKET>/imf-financial-access/<fas_snapshot>/. Source: IMF, Financial Access Survey
 # (reuse subject to the IMF's copyright and usage terms). Every column is read as text; the source
 # models type them.
 
@@ -17,8 +17,8 @@ sources:
           (number, per 1,000 adults, per 100,000 adults, per 1,000 km², % of GDP, domestic currency).
           Rows with no OBS_VALUE are series or years the IMF lists but doesn't publish.
         meta:
-          external_location: "read_csv('s3://{{ var('hf_bucket') }}/imf-financial-access/raw/{{ var('fas_snapshot') }}/fas.csv.gz', all_varchar = true)"
+          external_location: "read_csv('s3://{{ env_var('DATALAB_S3_RAW_BUCKET', 'data-lab-raw') }}/imf-financial-access/{{ var('fas_snapshot') }}/fas.csv.gz', all_varchar = true)"
       - name: codelists
         description: The code lists of the dimensions (CL_COUNTRY, CL_FAS_INDICATOR, CL_SECTOR, CL_SEX, CL_FAS_TYPE_OF_TRANSFORMATION), one SDMX-JSON structure message each.
         meta:
-          external_location: "read_json('s3://{{ var('hf_bucket') }}/imf-financial-access/raw/{{ var('fas_snapshot') }}/codelists/*.json', filename = true, union_by_name = true, maximum_object_size = 67108864)"
+          external_location: "read_json('s3://{{ env_var('DATALAB_S3_RAW_BUCKET', 'data-lab-raw') }}/imf-financial-access/{{ var('fas_snapshot') }}/codelists/*.json', filename = true, union_by_name = true, maximum_object_size = 67108864)"

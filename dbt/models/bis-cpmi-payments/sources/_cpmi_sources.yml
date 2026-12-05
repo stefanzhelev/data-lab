@@ -2,7 +2,7 @@ version: 2
 
 # The raw cache of the BIS's CPMI payment statistics (the "Red Book", data.bis.org/topics/CPMI_CT),
 # the five bulk downloads of the topic, copied by dbt/scripts/cpmi_cache_raw.py to
-# s3://<hf_bucket>/bis-cpmi-payments/raw/<cpmi_snapshot>/ (each zip's CSV, gzipped). Source: BIS, CPMI
+# s3://<DATALAB_S3_RAW_BUCKET>/bis-cpmi-payments/<cpmi_snapshot>/ (each zip's CSV, gzipped). Source: BIS, CPMI
 # payment statistics. Every column is read as text: the "flat" CSV writes each coded column as
 # "CODE: Label" (cpmi_code / cpmi_label in macros/cpmi_dim.sql split them), "NaN" where a value is missing.
 # The models read the comparative tables (ct1); the other four are the series they are computed from,
@@ -20,20 +20,20 @@ sources:
           per inhabitant, in % of GDP, a share, annual growth) and breakdown (payment instrument,
           withdrawal, terminal or card type). The column TABLE names the table of the BIS's publication.
         meta:
-          external_location: "read_csv('s3://{{ var('hf_bucket') }}/bis-cpmi-payments/raw/{{ var('cpmi_snapshot') }}/ct1.csv.gz', all_varchar = true)"
+          external_location: "read_csv('s3://{{ env_var('DATALAB_S3_RAW_BUCKET', 'data-lab-raw') }}/bis-cpmi-payments/{{ var('cpmi_snapshot') }}/ct1.csv.gz', all_varchar = true)"
       - name: cashless
         description: WS_CPMI_CASHLESS, cashless payments by instrument, in number and in local currency (not modelled yet).
         meta:
-          external_location: "read_csv('s3://{{ var('hf_bucket') }}/bis-cpmi-payments/raw/{{ var('cpmi_snapshot') }}/cashless.csv.gz', all_varchar = true)"
+          external_location: "read_csv('s3://{{ env_var('DATALAB_S3_RAW_BUCKET', 'data-lab-raw') }}/bis-cpmi-payments/{{ var('cpmi_snapshot') }}/cashless.csv.gz', all_varchar = true)"
       - name: devices
         description: WS_CPMI_DEVICES, cards and terminals by type (not modelled yet).
         meta:
-          external_location: "read_csv('s3://{{ var('hf_bucket') }}/bis-cpmi-payments/raw/{{ var('cpmi_snapshot') }}/devices.csv.gz', all_varchar = true)"
+          external_location: "read_csv('s3://{{ env_var('DATALAB_S3_RAW_BUCKET', 'data-lab-raw') }}/bis-cpmi-payments/{{ var('cpmi_snapshot') }}/devices.csv.gz', all_varchar = true)"
       - name: institut
         description: WS_CPMI_INSTITUT, payment service providers, their branches and accounts (not modelled yet).
         meta:
-          external_location: "read_csv('s3://{{ var('hf_bucket') }}/bis-cpmi-payments/raw/{{ var('cpmi_snapshot') }}/institut.csv.gz', all_varchar = true)"
+          external_location: "read_csv('s3://{{ env_var('DATALAB_S3_RAW_BUCKET', 'data-lab-raw') }}/bis-cpmi-payments/{{ var('cpmi_snapshot') }}/institut.csv.gz', all_varchar = true)"
       - name: macro
         description: WS_CPMI_MACRO, population, GDP, exchange rates and money supply (not modelled yet).
         meta:
-          external_location: "read_csv('s3://{{ var('hf_bucket') }}/bis-cpmi-payments/raw/{{ var('cpmi_snapshot') }}/macro.csv.gz', all_varchar = true)"
+          external_location: "read_csv('s3://{{ env_var('DATALAB_S3_RAW_BUCKET', 'data-lab-raw') }}/bis-cpmi-payments/{{ var('cpmi_snapshot') }}/macro.csv.gz', all_varchar = true)"

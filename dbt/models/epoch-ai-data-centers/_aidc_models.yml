@@ -1,7 +1,7 @@
 version: 2
 
 # Epoch AI, AI data centers: sources (as published) -> calc (timelines as steps, month-end series) ->
-# mart (page-ready, also exported to s3://<hf_bucket>/epoch-ai-data-centers/mart/<name>.parquet). See README.md here.
+# mart (page-ready, also exported to s3://<DATALAB_S3_CURATED_BUCKET>/epoch-ai-data-centers/mart/<name>.parquet). See README.md here.
 
 models:
   # ── sources ──────────────────────────────────────────────────────────────

@@ -9,31 +9,32 @@ target-path: target
 clean-targets: [target]
 
 vars:
-  # The Hugging Face S3 bucket the S3-backed pipelines share: one folder per data source, named like its
-  # models/ folder (anthropic-economic-index/, bis-cpmi-payments/, epoch-ai-data-centers/,
-  # eurostat-ai-adoption/, imf-financial-access/, world-bank-findex/), with the raw cache under raw/ and the mart parquet under mart/ (and a
-  # DuckLake's data files under lake/).
-  hf_bucket: data-lab
+  # The S3-backed pipelines share two Hugging Face S3 buckets (same endpoint and keys, DATALAB_S3_*),
+  # each with one folder per data source, named like its models/ folder: DATALAB_S3_RAW_BUCKET
+  # (default data-lab-raw) holds the raw caches scripts/*_cache_raw.py take (<source>/<snapshot or
+  # commit>/...), DATALAB_S3_CURATED_BUCKET (default data-lab-curated) the mart parquet (<source>/mart/)
+  # and a DuckLake's data files (<source>/lake/). They're read with env_var() where they're used (the
+  # sources' external_location, macros/export_mart_parquet.sql, profiles.yml): vars here aren't rendered.
   # Anthropic Economic Index (models/anthropic-economic-index/): the dataset commit the raw cache was
   # taken at. Change it together with COMMIT in scripts/aei_cache_raw.py.
   aei_commit: 4e5f69fab13a9c3f7d0dcc31a6f893a9818738f6
   # Epoch AI, AI data centers (models/epoch-ai-data-centers/): Epoch's files carry no versions, so the raw
   # cache is keyed by the date it was taken (scripts/aidc_cache_raw.py), and that date is also the models'
   # "today": timeline rows after it are planned capacity, not built.
-  aidc_snapshot: "2026-12-02"
+  aidc_snapshot: "2026-12-05"
   # Eurostat AI adoption (models/eurostat-ai-adoption/): Eurostat also replaces its datasets in place, so
   # its raw cache is keyed by date too (scripts/euai_cache_raw.py). The Dagster job passes the date of
   # its run; this is the snapshot a plain `dbt build` reads.
-  euai_snapshot: "2026-12-02"
+  euai_snapshot: "2026-12-05"
   # IMF Financial Access Survey (models/imf-financial-access/): replaced in place as well, so its raw
   # cache is keyed by date (scripts/fas_cache_raw.py).
-  fas_snapshot: "2026-12-03"
+  fas_snapshot: "2026-12-05"
   # World Bank, Global Findex Database 2025 (models/world-bank-findex/): files on the World Bank's download
   # page, which can be replaced in place, so the raw cache is keyed by date (scripts/findex_cache_raw.py).
-  findex_snapshot: "2026-12-03"
+  findex_snapshot: "2026-12-05"
   # BIS, CPMI payment statistics (models/bis-cpmi-payments/): bulk downloads the BIS replaces in place,
   # so the raw cache is keyed by date (scripts/cpmi_cache_raw.py).
-  cpmi_snapshot: "2026-12-03"
+  cpmi_snapshot: "2026-12-05"
 
 models:
   data_lab:
@@ -41,17 +42,17 @@ models:
     anthropic-economic-index:
       +schema: aei
       mart:
-        # Each mart table is also written to s3://<hf_bucket>/anthropic-economic-index/mart/<name>.parquet
+        # Each mart table is also written to s3://<DATALAB_S3_CURATED_BUCKET>/anthropic-economic-index/mart/<name>.parquet
         +post-hook: "{{ export_mart_parquet('anthropic-economic-index', 'aei_mart_') }}"
     bis-cpmi-payments:
       +schema: cpmi
       mart:
-        # Each mart table is also written to s3://<hf_bucket>/bis-cpmi-payments/mart/<name>.parquet
+        # Each mart table is also written to s3://<DATALAB_S3_CURATED_BUCKET>/bis-cpmi-payments/mart/<name>.parquet
         +post-hook: "{{ export_mart_parquet('bis-cpmi-payments', 'cpmi_mart_') }}"
     epoch-ai-data-centers:
       +schema: aidc
       mart:
-        # Each mart table is also written to s3://<hf_bucket>/epoch-ai-data-centers/mart/<name>.parquet
+        # Each mart table is also written to s3://<DATALAB_S3_CURATED_BUCKET>/epoch-ai-data-centers/mart/<name>.parquet
         +post-hook: "{{ export_mart_parquet('epoch-ai-data-centers', 'aidc_mart_') }}"
     eurostat-ai-adoption:
       +schema: euai
@@ -59,15 +60,15 @@ models:
       # in the in-memory database on dev.
       +database: "{{ 'lake' if target.name == 'lake' else target.database }}"
       mart:
-        # Each mart table is also written to s3://<hf_bucket>/eurostat-ai-adoption/mart/<name>.parquet
+        # Each mart table is also written to s3://<DATALAB_S3_CURATED_BUCKET>/eurostat-ai-adoption/mart/<name>.parquet
         +post-hook: "{{ export_mart_parquet('eurostat-ai-adoption', 'euai_mart_') }}"
     imf-financial-access:
       +schema: fas
       mart:
-        # Each mart table is also written to s3://<hf_bucket>/imf-financial-access/mart/<name>.parquet
+        # Each mart table is also written to s3://<DATALAB_S3_CURATED_BUCKET>/imf-financial-access/mart/<name>.parquet
         +post-hook: "{{ export_mart_parquet('imf-financial-access', 'fas_mart_') }}"
     world-bank-findex:
       +schema: findex
       mart:
-        # Each mart table is also written to s3://<hf_bucket>/world-bank-findex/mart/<name>.parquet
+        # Each mart table is also written to s3://<DATALAB_S3_CURATED_BUCKET>/world-bank-findex/mart/<name>.parquet
         +post-hook: "{{ export_mart_parquet('world-bank-findex', 'findex_mart_') }}"

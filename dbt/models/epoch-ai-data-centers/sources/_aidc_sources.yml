@@ -2,28 +2,28 @@ version: 2
 
 # The raw cache of Epoch AI's "AI data centers" (epoch.ai/data/ai-data-centers): the "All datasets" ZIP,
 # copied byte for byte by dbt/scripts/aidc_cache_raw.py, with each file in it at
-# s3://<hf_bucket>/epoch-ai-data-centers/raw/<aidc_snapshot>/data_centers/<file> (the shared bucket on the HF S3 endpoint).
+# s3://<DATALAB_S3_RAW_BUCKET>/epoch-ai-data-centers/<aidc_snapshot>/data_centers/<file> (the raw bucket on the HF S3 endpoint).
 # Data CC BY 4.0 (Epoch AI, 'AI data centers', epoch.ai). Each table reads one CSV of the cache. The
 # ZIP's chiller and cooling-tower tables (equipment specs used to size sites from imagery) are cached
 # but not modelled.
 
 sources:
   - name: aidc_raw
-    description: Epoch AI's AI data centers files, cached in the Hugging Face S3 bucket at a snapshot date.
+    description: Epoch AI's AI data centers files, cached in the Hugging Face S3 raw bucket at a snapshot date.
     tables:
       - name: data_centers
         description: One row per site (a cluster of buildings with one hardware owner, usually within ~10 km), with Epoch's current figures.
         meta:
-          external_location: "read_csv('s3://{{ var('hf_bucket') }}/epoch-ai-data-centers/raw/{{ var('aidc_snapshot') }}/data_centers/data_centers.csv')"
+          external_location: "read_csv('s3://{{ env_var('DATALAB_S3_RAW_BUCKET', 'data-lab-raw') }}/epoch-ai-data-centers/{{ var('aidc_snapshot') }}/data_centers/data_centers.csv')"
       - name: data_center_timelines
         description: One row per site and dated observation or plan (satellite imagery, permits, statements), with power, compute and cost at that date. Runs past the snapshot into announced plans.
         meta:
-          external_location: "read_csv('s3://{{ var('hf_bucket') }}/epoch-ai-data-centers/raw/{{ var('aidc_snapshot') }}/data_centers/data_center_timelines.csv')"
+          external_location: "read_csv('s3://{{ env_var('DATALAB_S3_RAW_BUCKET', 'data-lab-raw') }}/epoch-ai-data-centers/{{ var('aidc_snapshot') }}/data_centers/data_center_timelines.csv')"
       - name: data_center_chip_quantities
         description: Chips of one type at one site from a date on, disclosed or estimated (usually IT power / power per chip).
         meta:
-          external_location: "read_csv('s3://{{ var('hf_bucket') }}/epoch-ai-data-centers/raw/{{ var('aidc_snapshot') }}/data_centers/data_center_chip_quantities.csv')"
+          external_location: "read_csv('s3://{{ env_var('DATALAB_S3_RAW_BUCKET', 'data-lab-raw') }}/epoch-ai-data-centers/{{ var('aidc_snapshot') }}/data_centers/data_center_chip_quantities.csv')"
       - name: chip_types
         description: AI chip types (from Epoch's AI chip sales dataset) with specs and H100 equivalents per chip.
         meta:
-          external_location: "read_csv('s3://{{ var('hf_bucket') }}/epoch-ai-data-centers/raw/{{ var('aidc_snapshot') }}/data_centers/chip_types.csv')"
+          external_location: "read_csv('s3://{{ env_var('DATALAB_S3_RAW_BUCKET', 'data-lab-raw') }}/epoch-ai-data-centers/{{ var('aidc_snapshot') }}/data_centers/chip_types.csv')"

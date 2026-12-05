@@ -22,7 +22,7 @@ Two dashboards: **Electricity transition** (`/energy/electricity-transition/`, O
 **EU energy report** (`/energy/eurostat/`, 14 sections and 47 charts on Eurostat data), the same as the
 Evidence pages. **Anthropic Economic Index** (`/ai/anthropic-economic-index/`) is on this site only: its
 source reads the parquet marts the dbt project in `dbt/models/anthropic-economic-index/` writes to the
-Hugging Face S3 bucket `data-lab` (under `anthropic-economic-index/`), so `npm run sources` for it needs the `HF_S3_*`
+Hugging Face S3 bucket `data-lab-curated` (under `anthropic-economic-index/mart/`), so `npm run sources` for it needs the `DATALAB_S3_*`
 variables (read from the repo's `.env`). **AI data centers** (`/ai/ai-data-centers/`) is built the same way, from the
 marts of `dbt/models/epoch-ai-data-centers/` (under `epoch-ai-data-centers/` in the same bucket). **The European AI adoption gap** (`/ai/european-ai-adoption-gap/`) reads the marts of
 `dbt/models/eurostat-ai-adoption/` (under `eurostat-ai-adoption/`), which a Dagster job builds into a DuckLake. **Financial access** (`/fintech/financial-access/`) reads the marts of

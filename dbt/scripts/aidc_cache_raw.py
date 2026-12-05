@@ -1,18 +1,18 @@
-"""Cache Epoch AI's "AI data centers" download, byte for byte, in the Hugging Face S3 bucket.
+"""Cache Epoch AI's "AI data centers" download, byte for byte, in the Hugging Face S3 raw bucket.
 
 Epoch AI publishes the dataset as files that are replaced in place, with no versions, so the cache is
 keyed by the date it was taken (the snapshot): the ZIP of all datasets goes to
-s3://<bucket>/epoch-ai-data-centers/raw/<snapshot>/data_centers.zip and each file in it to
-s3://<bucket>/epoch-ai-data-centers/raw/<snapshot>/data_centers/<file>, the folder the dbt sources read
+s3://<bucket>/epoch-ai-data-centers/<snapshot>/data_centers.zip and each file in it to
+s3://<bucket>/epoch-ai-data-centers/<snapshot>/data_centers/<file>, the folder the dbt sources read
 (dbt/models/epoch-ai-data-centers/sources/). A snapshot already in the cache is left as it is.
 
     uv run --group dbt python dbt/scripts/aidc_cache_raw.py                        # snapshot dated today (UTC)
     uv run --group dbt python dbt/scripts/aidc_cache_raw.py --snapshot 2026-12-02  # name it yourself
     uv run --group dbt python dbt/scripts/aidc_cache_raw.py --dry-run              # list what would be copied
 
-Reads HF_S3_ENDPOINT, HF_S3_REGION, HF_S3_ACCESS_KEY and HF_S3_SECRET_ACCESS_KEY from the
-environment or the repo's .env; HF_BUCKET overrides the bucket (default data-lab, `hf_bucket` in
-dbt_project.yml).
+Reads DATALAB_S3_ENDPOINT, DATALAB_S3_REGION, DATALAB_S3_ACCESS_KEY and DATALAB_S3_SECRET_ACCESS_KEY from the
+environment or the repo's .env; DATALAB_S3_RAW_BUCKET overrides the bucket (default data-lab-raw, as
+the dbt sources read it).
 Then set `aidc_snapshot` in dbt_project.yml to the new snapshot: it is also the date the models
 treat as today, splitting observed capacity from planned.
 """
@@ -29,7 +29,7 @@ import boto3
 from botocore.config import Config
 
 URL = "https://epoch.ai/data/data_centers/data_centers.zip"  # "All datasets" on epoch.ai/data/ai-data-centers
-PREFIX = "epoch-ai-data-centers/raw"  # the project's folder in the shared bucket
+PREFIX = "epoch-ai-data-centers"  # the project's folder in the raw bucket
 
 
 def load_dotenv() -> None:
@@ -50,13 +50,13 @@ def main() -> None:
     dt.date.fromisoformat(args.snapshot)  # fail early on a malformed date
 
     load_dotenv()
-    bucket = os.environ.get("HF_BUCKET", "data-lab")
+    bucket = os.environ.get("DATALAB_S3_RAW_BUCKET", "data-lab-raw")
     s3 = boto3.client(
         "s3",
-        endpoint_url=os.environ["HF_S3_ENDPOINT"],
-        region_name=os.environ["HF_S3_REGION"],
-        aws_access_key_id=os.environ["HF_S3_ACCESS_KEY"],
-        aws_secret_access_key=os.environ["HF_S3_SECRET_ACCESS_KEY"],
+        endpoint_url=os.environ["DATALAB_S3_ENDPOINT"],
+        region_name=os.environ["DATALAB_S3_REGION"],
+        aws_access_key_id=os.environ["DATALAB_S3_ACCESS_KEY"],
+        aws_secret_access_key=os.environ["DATALAB_S3_SECRET_ACCESS_KEY"],
         # The HF S3 API wants path-style URLs and rejects newer boto3 checksum defaults.
         config=Config(
             s3={"addressing_style": "path"},
