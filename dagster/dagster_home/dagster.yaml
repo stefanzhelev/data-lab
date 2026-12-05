@@ -1,5 +1,5 @@
 # Dagster instance config, shared by local runs and GitHub Actions (DAGSTER_HOME points here).
-# Every value comes from an environment variable: see dagster/.env.example.
+# Every value comes from an environment variable: see the repo's .env.example.
 
 # Run, event log and schedule storage in Postgres (Neon). Use the direct host, not the -pooler one:
 # Dagster's schema migrations and LISTEN/NOTIFY don't work through PgBouncer.
