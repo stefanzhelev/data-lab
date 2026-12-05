@@ -17,7 +17,7 @@ Unlike the other pipelines here, this one runs in **Dagster** and builds into a 
   Eurostat replaces its datasets in place, so a snapshot is named by the date it was taken.
 - **DuckLake**: on `--target lake` (`dbt/profiles.yml`) every model is a table in the DuckLake `lake`:
   its catalog in the Neon Postgres database `ducklake`, schema `eurostat_ai_adoption`, its data files
-  under `s3://data-lab-curated/eurostat-ai-adoption/lake/`. On the default `dev` target the same models build
+  under `s3://data-lab-curated/eurostat-ai-adoption/`. On the default `dev` target the same models build
   in memory, so nothing needs Neon.
 - **sources → calc → mart**: sources type the files as published; calc stacks the two enterprise
   datasets (they overlap on all sectors × 10+ employees, with equal values), names the countries and
