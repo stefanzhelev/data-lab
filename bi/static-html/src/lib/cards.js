@@ -97,6 +97,15 @@ export const cards = [
 		source: 'infra'
 	},
 	{
+		title: 'Data Observability',
+		href: '/data-stack/data-observability/',
+		published: '2026-12-06',
+		topic: 'Data Engineering',
+		stack: ['dagster', 'dbt', 'ducklake', 'html', 'claude-code'],
+		description:
+			'Dagster’s lineage view as a static page: every asset from raw files to page data, its last materialization, its dbt checks and the latest runs, exported to JSON.'
+	},
+	{
 		title: 'Static BI as Code',
 		href: '/data-stack/static-bi/',
 		published: '2026-12-02',

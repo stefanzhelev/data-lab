@@ -8,7 +8,7 @@ The Evidence dashboards (`bi/evidence`) rebuilt as a static HTML site, made with
 npm ci
 npm run sources -- energy   # run one source's SQL in sources/ with DuckDB -> .data/energy/**/*.json (not in git)
 uv run python scripts/publish_data.py energy   # publish it to R2, where the pages read it
-npm run dev       # http://localhost:5173/, reads the published data
+npm run dev       # http://localhost:5173/, reads .data/ where you have it, else the published data
 npm run build     # static site in build/ (every page prerendered, its data from R2 inlined); npm run preview serves it
 npm run check     # svelte-check (types in JSDoc)
 npm run deploy    # build and deploy this site (the root of stefanzhelev.com) on its own, see below
@@ -34,16 +34,22 @@ publish, but never deploys: run `npm run deploy` when you want the site to show 
 | **Financial access** (`/fintech/financial-access/`) | `imf-financial-access/` | `imf-financial-access/` |
 | **Global Findex** (`/fintech/global-findex/`) | `world-bank-findex/` | `world-bank-findex/` |
 | **Cashless payments** (`/fintech/cashless-payments/`) | `bis-cpmi-payments/` | `bis-cpmi-payments/` |
+| **Data Observability** (`/data-stack/data-observability/`) | none: `dagster/data_lab_dagster/observability.py` writes `.data/data-observability/` | every source's, through Dagster |
 
 `npm run sources` reads the parquet with the `DATALAB_S3_*` variables and `publish_data.py` writes R2 with
 `CLOUDFLARE_ACCOUNT_ID` and `R2_*`, both from the repo's `.env`. To try queries without re-reading the
 marts, `npm run sources -- --cached <source>` reuses the tables the last run cached in
-`.cache/<source>.duckdb` (not in git). `VITE_DATA_URL` points the site at another copy of the data.
+`.cache/<source>.duckdb` (not in git). `npm run dev` serves `/lab-data/` itself (`scripts/lab-data.mjs`, wired in
+`vite.config.js` and `src/hooks.server.js`): a file in `.data/` when you have one, so what you just ran shows without
+publishing it, else R2's. A build always reads R2. `VITE_DATA_URL` points the site at another copy of the data.
 
 The Electricity transition and EU energy pages are also Evidence pages (`bi/evidence`), which still
 read their own sources. **Static BI as code** (`/data-stack/static-bi/`) compares this app with the Evidence,
 Observable and marimo builds of the Electricity transition page; its content and load measurements are in
-`src/routes/data-stack/static-bi/tools.js` (re-measure after upgrading a tool). **The Self-Hosted Data Stack**
+`src/routes/data-stack/static-bi/tools.js` (re-measure after upgrading a tool). **Data Observability** (`/data-stack/data-observability/`) is Dagster's lineage view as a static page: `npm run observability`
+at the repo root exports the asset graph, the latest materializations, check results and runs from the Dagster definitions and
+instance, `npm run publish -- data-observability` publishes them; its graph layout and asset cards are ported from Dagster's UI
+(`graph-layout.js`, `LineageGraph.svelte`, Apache 2.0). **The Self-Hosted Data Stack**
 (`/data-stack/self-hosted-data-stack/`) is an article on the cluster copied into `infra/` (its card's code link
 points there); the counts in it are of `infra/flux-apps` and `infra/flux-clusters`, recount them after copying in a new app.
 
