@@ -25,3 +25,6 @@ vite.config.ts.timestamp-*
 
 # Raw source tables cached by `npm run sources` (scripts/sources.mjs)
 /.cache
+
+# Page data: `npm run sources` writes it here, scripts/publish_data.py publishes it to R2 (not in git)
+/.data

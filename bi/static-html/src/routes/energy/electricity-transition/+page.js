@@ -1,4 +1,4 @@
-// The page's data: the JSON that `npm run sources` wrote from sources/energy/electricity-transition/.
+// The page's data: the JSON that `npm run sources` wrote (and publish_data.py put in R2) from sources/energy/electricity-transition/.
 // (Kit only allows its own exports here, and ones starting with _.)
 // Fetched at build time (prerendering inlines it into the page) and on client-side navigation.
 import { table, tables } from '#lib/data.js';

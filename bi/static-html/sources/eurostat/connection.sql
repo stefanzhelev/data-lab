@@ -1,5 +1,5 @@
--- Runs after the raw tables in tables/ are loaded (copies of bi/evidence/sources/eurostat/, read from
--- the Eurostat API) and before the queries of the EU energy report (energy/eurostat/<section>/).
+-- Runs after the tables in tables/ are loaded (the dbt marts of dbt/models/eurostat-energy/, built from
+-- the raw cache of the Eurostat API) and before the queries of the EU energy report (energy/eurostat/<section>/).
 -- These views are the Evidence page's shared queries (bal_bal, ren_ren, ...): the raw data joined
 -- to the EU-27 country list, with Eurostat codes turned into labels.
 

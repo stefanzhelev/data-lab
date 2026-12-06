@@ -2,7 +2,7 @@
 	import PageTitle from '#lib/PageTitle.svelte';
 	// Electricity transition: the Evidence page (bi/evidence/pages/energy/electricity-transition/)
 	// in SvelteKit + ECharts. Its SQL is in sources/energy/electricity-transition/, one file per
-	// result; this page only draws the JSON (+page.js loads it).
+	// result, on the dbt mart of dbt/models/owid-energy/; this page only draws the JSON (+page.js loads it).
 	import BigValue from '#lib/BigValue.svelte';
 	import Chart from '#lib/Chart.svelte';
 	import DataTable from '#lib/DataTable.svelte';
@@ -48,8 +48,11 @@
 <PageTitle />
 <p>
 	<strong>Who is moving off fossil electricity?</strong> Electricity generation by source for every country since
-	1985, from <a href="https://github.com/owid/energy-data">Our World in Data</a> (CC BY 4.0). The same file
-	(<code>data/input/owid_energy.csv</code>) and the same SQL drive the Evidence and marimo versions of this page.
+	1985, from <a href="https://github.com/owid/energy-data">Our World in Data</a> (CC BY 4.0). A Dagster job caches
+	OWID's dataset by date and builds it with dbt (<a
+		href="https://github.com/stefanzhelev/data-lab/tree/main/dbt/models/owid-energy">dbt/models/owid-energy</a
+	>) into a DuckLake; the Evidence and marimo versions of this page read a fixed copy of it
+	(<code>data/input/owid_energy.csv</code>) with the same SQL.
 </p>
 
 <div class="panel row">
