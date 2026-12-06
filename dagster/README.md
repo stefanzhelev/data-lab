@@ -9,13 +9,51 @@ external services:
 Jobs (`data_lab_dagster/definitions.py`):
 
 - `smoke_job`: one op that logs a message and prints to stdout and stderr
-- `dbt_job`: `dbt build` of the project in `../dbt` (two DuckDB models and their tests), as assets
-- `eurostat_ai_adoption_job` (`data_lab_dagster/eurostat_ai_adoption.py`): caches Eurostat's AI
-  adoption datasets in `s3://data-lab-raw/eurostat-ai-adoption/<run date>/`, then builds
-  `dbt/models/eurostat-ai-adoption/` with `--target lake` into a DuckLake (catalog in the Neon database
-  `ducklake`, data in `s3://data-lab-curated/eurostat-ai-adoption/`) and copies the marts to parquet
-  under `s3://data-lab-curated/eurostat-ai-adoption/mart/`; see
-  [its README](../dbt/models/eurostat-ai-adoption/README.md)
+- `dbt_job`: `dbt build` of the two smoke-test models in `../dbt` and their tests, as assets (group `smoke`)
+- one `<group>_job` per data source, all built by `data_lab_dagster/pipeline.py` from the list `SOURCES`
+
+| Job | dbt models | Page data (`bi/static-html/sources/`) |
+| --- | --- | --- |
+| `anthropic_economic_index_job` | `anthropic-economic-index/` (`aei`) | `anthropic-economic-index/` |
+| `bis_cpmi_payments_job` | `bis-cpmi-payments/` (`cpmi`) | `bis-cpmi-payments/` |
+| `epoch_ai_data_centers_job` | `epoch-ai-data-centers/` (`aidc`) | `epoch-ai-data-centers/` |
+| `eurostat_ai_adoption_job` | `eurostat-ai-adoption/` (`euai`) | `eurostat-ai-adoption/` |
+| `eurostat_energy_job` | `eurostat-energy/` (`euen`) | `eurostat/` (the EU energy report) |
+| `imf_financial_access_job` | `imf-financial-access/` (`fas`) | `imf-financial-access/` |
+| `owid_energy_job` | `owid-energy/` (`energy`) | `energy/` (electricity transition) |
+| `world_bank_findex_job` | `world-bank-findex/` (`findex`) | `world-bank-findex/` |
+
+Every source goes through the same four layers, one asset group per source in the lineage:
+
+1. **raw** (`<prefix>_raw/<table>`): `dbt/scripts/<prefix>_cache_raw.py` copies the source's files,
+   byte for byte, to `s3://data-lab-raw/<folder>/<snapshot>/` (the Anthropic Economic Index: `<commit>/`,
+   pinned as `aei_commit` in `dbt/dbt_project.yml`). Once a file is there, everything after it can be
+   replayed from it.
+2. **lake** (`<prefix>/<model>`): `dbt build --target lake` of `dbt/models/<folder>/` into schema
+   `<prefix>` of the data lab's one DuckLake, `lake` (`dbt/profiles.yml`): its catalog in the Postgres
+   schema `lake` of the Neon database `ducklake`, its data in `s3://data-lab-curated/lake/<prefix>/`.
+   Query it directly from any DuckDB with the lake attached.
+3. **curated** (`<prefix>_curated/<mart>`): each mart copied to
+   `s3://data-lab-curated/<folder>/mart/<mart>.parquet`, readable without DuckLake
+   (`data_lab_dagster/curated.py`, the dbt macro `export_marts` run with `dbt run-operation`). Each file
+   is its own asset, so one can be rewritten alone.
+4. **page data** (`static_html/<pages>`): `npm run sources -- <pages>` turns the parquet into the JSON
+   the static-html pages draw and `bi/static-html/scripts/publish_data.py` replaces `lab-data/<pages>/`
+   in the R2 bucket behind data.stefanzhelev.com with it. The site shows it after its next deploy
+   (`npm run deploy` in `bi/static-html`, by hand; no job deploys).
+
+A step that fails stops its own source's run only. The other sources, and the site, keep that
+source's last good files at every layer, so a deploy never waits for, or is blocked by, a failed
+refresh.
+
+**Snapshots**: a source with a `<prefix>_snapshot` var in `dbt/dbt_project.yml` is replaced in place
+upstream, so its raw cache is keyed by date: the day the run was created (UTC), or the run's
+`snapshot` tag (`--tags '{"snapshot": "2026-12-05"}'`) to rebuild from one already cached.
+
+**A new source**: models in `dbt/models/<folder>/` (prefix and schema `<prefix>`, sources named
+`<prefix>_raw`, marts in `mart/`), its schema and group in `dbt/dbt_project.yml`, a
+`dbt/scripts/<prefix>_cache_raw.py`, its page SQL in `bi/static-html/sources/`, and a `Source(...)`
+line in `definitions.py`.
 
 ## Local run
 
@@ -25,11 +63,13 @@ uv sync --group dagster                  # once
 cp .env.example .env                     # then fill in the placeholders (DAGSTER_* and the rest)
 direnv allow dagster                     # once: in dagster/, direnv loads .env and dagster/.envrc
 
-(cd dbt && dbt parse --profiles-dir .)   # the manifest dbt_job loads
+(cd bi/static-html && npm ci)             # once: Node packages for the page-data step
+(cd dbt && dbt parse --profiles-dir .)   # the manifest the jobs load
 cd dagster
 dagster job execute -m data_lab_dagster.definitions -j smoke_job
 dagster job execute -m data_lab_dagster.definitions -j dbt_job
-dagster job execute -m data_lab_dagster.definitions -j eurostat_ai_adoption_job
+dagster job execute -m data_lab_dagster.definitions -j owid_energy_job
+dagster job execute -m data_lab_dagster.definitions -j eurostat_ai_adoption_job --tags '{"snapshot": "2026-12-05"}'
 dagster dev -m data_lab_dagster.definitions   # UI at http://localhost:3000, history from Neon
 ```
 
@@ -56,9 +96,11 @@ Add these repository secrets, one per variable in `.env.example` and named the s
 | `DATALAB_S3_ENDPOINT`, `DATALAB_S3_REGION`, `DATALAB_S3_ACCESS_KEY`, `DATALAB_S3_SECRET_ACCESS_KEY` | HF S3 endpoint and keys for the data buckets |
 | `DATALAB_S3_RAW_BUCKET`, `DATALAB_S3_CURATED_BUCKET` | `data-lab-raw`, `data-lab-curated` |
 | `DUCKLAKE_DB_HOST`, `DUCKLAKE_DB_NAME`, `DUCKLAKE_DB_USERNAME`, `DUCKLAKE_DB_PASSWORD` | Neon connection for the DuckLake catalog (database `ducklake`) |
+| `CLOUDFLARE_ACCOUNT_ID`, `R2_ACCESS_KEY_ID`, `R2_SECRET_ACCESS_KEY` | R2, for the page-data step (the R2 token `infra/` creates, as in `.env`) |
 
-The `DATALAB_S3_*` and `DUCKLAKE_DB_*` secrets are only read by `eurostat_ai_adoption_job`. They may
-hold the same keys and Neon user as the `DAGSTER_*` ones; they're separate so either can change alone.
+The workflow takes the job and, optionally, a snapshot date. The `DATALAB_S3_*`, `DUCKLAKE_DB_*`,
+`CLOUDFLARE_ACCOUNT_ID` and `R2_*` secrets are only read by the source pipelines. They may hold the
+same keys and Neon user as the `DAGSTER_*` ones; they're separate so either can change alone.
 
 The runner is temporary: the run stays in Neon and the logs stay in the bucket.
 
