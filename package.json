@@ -6,6 +6,7 @@
 		"setup": "uv sync && npm ci --prefix bi/static-html && npm run dbt:parse",
 		"dev": "npm run dev --prefix bi/static-html",
 		"sources": "npm run sources --prefix bi/static-html --",
+		"observability": "direnv exec dagster sh -c 'cd dagster && uv run python -m data_lab_dagster.observability \"$@\"' --",
 		"publish": "uv run python bi/static-html/scripts/publish_data.py",
 		"build": "npm run build --prefix bi/static-html",
 		"check": "npm run check --prefix bi/static-html",

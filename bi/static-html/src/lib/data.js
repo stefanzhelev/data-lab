@@ -2,8 +2,12 @@
 // publishes to the R2 bucket behind data.stefanzhelev.com, under lab-data/<source>/.
 // Every file is a table, {columns: string[], rows: any[][]}.
 
-/** Where the data is: VITE_DATA_URL overrides it (e.g. for a bucket of test data). */
-const DATA_URL = import.meta.env.VITE_DATA_URL || 'https://data.stefanzhelev.com/lab-data';
+/**
+ * Where the data is: R2 in a build; with `npm run dev`, the dev server's /lab-data/, which serves the
+ * local .data/ and falls back to R2 (scripts/lab-data.mjs). VITE_DATA_URL overrides both (e.g. for a
+ * bucket of test data).
+ */
+const DATA_URL = import.meta.env.VITE_DATA_URL || (import.meta.env.DEV ? '/lab-data' : 'https://data.stefanzhelev.com/lab-data');
 
 /**
  * @typedef {{columns: string[], rows: any[][]}} Table

@@ -1,9 +1,25 @@
 import adapter from '@sveltejs/adapter-static';
 import { sveltekit } from '@sveltejs/kit/vite';
 import { defineConfig } from 'vite';
+import { labData } from './scripts/lab-data.mjs';
+
+/** `npm run dev` serves /lab-data/: the local page data in .data/ if any, else R2's (scripts/lab-data.mjs). */
+const localLabData = {
+	name: 'local-lab-data',
+	/** @param {import('vite').ViteDevServer} server */
+	configureServer(server) {
+		server.middlewares.use('/lab-data/', async (req, res) => {
+			const response = await labData((req.url ?? '/').split('?')[0].slice(1));
+			res.statusCode = response.status;
+			response.headers.forEach((value, key) => res.setHeader(key, value));
+			res.end(Buffer.from(await response.arrayBuffer()));
+		});
+	}
+};
 
 export default defineConfig({
 	plugins: [
+		localLabData,
 		sveltekit({
 			compilerOptions: {
 				// Force runes mode for the project, except for libraries. Can be removed in svelte 6.
