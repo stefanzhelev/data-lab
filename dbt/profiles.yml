@@ -6,10 +6,11 @@
 # load it with `set -a; source ../.env; set +a`. Without those variables the models that don't touch S3
 # (the smoke-test ones) still build.
 #
-# `--target lake` is the same database with a DuckLake attached as `lake`: the catalog in the Neon
-# Postgres database DUCKLAKE_DB_NAME (default `ducklake`, one Postgres schema per lake), the data files
-# under the lake's folder in the curated bucket. The Eurostat AI adoption models (models/eurostat-ai-adoption/) build into it on that
-# target and in memory on dev, so dev never needs Neon.
+# `--target lake` is the same database with the data lab's one DuckLake attached as `lake`: its catalog
+# in the Postgres schema `lake` of the Neon database DUCKLAKE_DB_NAME (default `ducklake`), its data
+# files under s3://<DATALAB_S3_CURATED_BUCKET>/lake/<schema>/<table>/. Every source moved to DuckLake is
+# a schema in it (aei, euai, ...): see `+database` in dbt_project.yml. Those models build into the lake
+# on that target and in memory on dev, so dev never needs Neon.
 data_lab:
   target: dev
   outputs:
@@ -53,10 +54,11 @@ data_lab:
           user: "{{ env_var('DUCKLAKE_DB_USERNAME', '') }}"
           password: "{{ env_var('DUCKLAKE_DB_PASSWORD', '') }}"
       attach:
+        # The first attach created the catalog tables in metadata_schema and recorded the data path.
         - path: "ducklake:postgres:"
           alias: lake
           is_ducklake: true
           options:
-            data_path: "s3://{{ env_var('DATALAB_S3_CURATED_BUCKET', 'data-lab-curated') }}/eurostat-ai-adoption/"
-            metadata_schema: eurostat_ai_adoption
+            data_path: "s3://{{ env_var('DATALAB_S3_CURATED_BUCKET', 'data-lab-curated') }}/lake/"
+            metadata_schema: lake
             meta_secret: neon_ducklake

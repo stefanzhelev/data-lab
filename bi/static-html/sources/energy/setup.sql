@@ -1,0 +1,12 @@
+-- Runs first: the key to the Hugging Face S3 bucket data-lab-curated, where the dbt marts are written
+-- (dbt/models/owid-energy/, s3://data-lab-curated/owid-energy/mart/). The placeholders are
+-- filled in from the environment or the repo's .env by scripts/sources.mjs.
+CREATE SECRET hf_s3 (
+    TYPE s3,
+    KEY_ID '${DATALAB_S3_ACCESS_KEY}',
+    SECRET '${DATALAB_S3_SECRET_ACCESS_KEY}',
+    REGION '${DATALAB_S3_REGION}',
+    ENDPOINT regexp_replace('${DATALAB_S3_ENDPOINT}', '^https?://', ''),  -- host only
+    URL_STYLE 'path',
+    SCOPE 's3://data-lab-curated/owid-energy/'
+);

@@ -1,0 +1,159 @@
+version: 2
+
+# The raw cache of the Eurostat API responses the EU energy report reads: the energy datasets (only the
+# series the page uses, as SDMX-CSV), the code lists that label them and the table of contents, copied
+# byte for byte by dbt/scripts/euen_cache_raw.py (the first step of the Dagster job eurostat_energy_job) to
+# s3://<DATALAB_S3_RAW_BUCKET>/eurostat-energy/<euen_snapshot>/. Data: Eurostat, CC BY 4.0.
+
+sources:
+  - name: euen_raw
+    description: Eurostat energy datasets, code lists and table of contents, as the API served them, cached at a snapshot date.
+    tables:
+      - name: codelist_geo
+        description: "Eurostat code list GEO, code and English label (TSV)."
+        meta:
+          external_location: "read_csv('s3://{{ env_var('DATALAB_S3_RAW_BUCKET', 'data-lab-raw') }}/eurostat-energy/{{ var('euen_snapshot') }}/codelists/GEO.tsv', header = false, delim = '\\t', quote = '', names = ['code', 'label'], all_varchar = true)"
+      - name: codelist_nrg_bal
+        description: "Eurostat code list NRG_BAL, code and English label (TSV)."
+        meta:
+          external_location: "read_csv('s3://{{ env_var('DATALAB_S3_RAW_BUCKET', 'data-lab-raw') }}/eurostat-energy/{{ var('euen_snapshot') }}/codelists/NRG_BAL.tsv', header = false, delim = '\\t', quote = '', names = ['code', 'label'], all_varchar = true)"
+      - name: codelist_nrg_prc
+        description: "Eurostat code list NRG_PRC, code and English label (TSV)."
+        meta:
+          external_location: "read_csv('s3://{{ env_var('DATALAB_S3_RAW_BUCKET', 'data-lab-raw') }}/eurostat-energy/{{ var('euen_snapshot') }}/codelists/NRG_PRC.tsv', header = false, delim = '\\t', quote = '', names = ['code', 'label'], all_varchar = true)"
+      - name: codelist_siec
+        description: "Eurostat code list SIEC, code and English label (TSV)."
+        meta:
+          external_location: "read_csv('s3://{{ env_var('DATALAB_S3_RAW_BUCKET', 'data-lab-raw') }}/eurostat-energy/{{ var('euen_snapshot') }}/codelists/SIEC.tsv', header = false, delim = '\\t', quote = '', names = ['code', 'label'], all_varchar = true)"
+      - name: nrg_bal_s
+        description: "Eurostat nrg_bal_s, the series the page uses (SDMX-CSV)."
+        meta:
+          external_location: "read_csv('s3://{{ env_var('DATALAB_S3_RAW_BUCKET', 'data-lab-raw') }}/eurostat-energy/{{ var('euen_snapshot') }}/nrg_bal_s.csv', all_varchar = true)"
+      - name: nrg_cb_cosm
+        description: "Eurostat nrg_cb_cosm, the series the page uses (SDMX-CSV)."
+        meta:
+          external_location: "read_csv('s3://{{ env_var('DATALAB_S3_RAW_BUCKET', 'data-lab-raw') }}/eurostat-energy/{{ var('euen_snapshot') }}/nrg_cb_cosm.csv', all_varchar = true)"
+      - name: nrg_cb_gasm
+        description: "Eurostat nrg_cb_gasm, the series the page uses (SDMX-CSV)."
+        meta:
+          external_location: "read_csv('s3://{{ env_var('DATALAB_S3_RAW_BUCKET', 'data-lab-raw') }}/eurostat-energy/{{ var('euen_snapshot') }}/nrg_cb_gasm.csv', all_varchar = true)"
+      - name: nrg_cb_h2
+        description: "Eurostat nrg_cb_h2, the series the page uses (SDMX-CSV)."
+        meta:
+          external_location: "read_csv('s3://{{ env_var('DATALAB_S3_RAW_BUCKET', 'data-lab-raw') }}/eurostat-energy/{{ var('euen_snapshot') }}/nrg_cb_h2.csv', all_varchar = true)"
+      - name: nrg_cb_oilm
+        description: "Eurostat nrg_cb_oilm, the series the page uses (SDMX-CSV)."
+        meta:
+          external_location: "read_csv('s3://{{ env_var('DATALAB_S3_RAW_BUCKET', 'data-lab-raw') }}/eurostat-energy/{{ var('euen_snapshot') }}/nrg_cb_oilm.csv', all_varchar = true)"
+      - name: nrg_cb_pem
+        description: "Eurostat nrg_cb_pem, the series the page uses (SDMX-CSV)."
+        meta:
+          external_location: "read_csv('s3://{{ env_var('DATALAB_S3_RAW_BUCKET', 'data-lab-raw') }}/eurostat-energy/{{ var('euen_snapshot') }}/nrg_cb_pem.csv', all_varchar = true)"
+      - name: nrg_cb_rw
+        description: "Eurostat nrg_cb_rw, the series the page uses (SDMX-CSV)."
+        meta:
+          external_location: "read_csv('s3://{{ env_var('DATALAB_S3_RAW_BUCKET', 'data-lab-raw') }}/eurostat-energy/{{ var('euen_snapshot') }}/nrg_cb_rw.csv', all_varchar = true)"
+      - name: nrg_cb_sff
+        description: "Eurostat nrg_cb_sff, the series the page uses (SDMX-CSV)."
+        meta:
+          external_location: "read_csv('s3://{{ env_var('DATALAB_S3_RAW_BUCKET', 'data-lab-raw') }}/eurostat-energy/{{ var('euen_snapshot') }}/nrg_cb_sff.csv', all_varchar = true)"
+      - name: nrg_cb_sffm
+        description: "Eurostat nrg_cb_sffm, the series the page uses (SDMX-CSV)."
+        meta:
+          external_location: "read_csv('s3://{{ env_var('DATALAB_S3_RAW_BUCKET', 'data-lab-raw') }}/eurostat-energy/{{ var('euen_snapshot') }}/nrg_cb_sffm.csv', all_varchar = true)"
+      - name: nrg_chdd_a
+        description: "Eurostat nrg_chdd_a, the series the page uses (SDMX-CSV)."
+        meta:
+          external_location: "read_csv('s3://{{ env_var('DATALAB_S3_RAW_BUCKET', 'data-lab-raw') }}/eurostat-energy/{{ var('euen_snapshot') }}/nrg_chdd_a.csv', all_varchar = true)"
+      - name: nrg_chdd_m
+        description: "Eurostat nrg_chdd_m, the series the page uses (SDMX-CSV)."
+        meta:
+          external_location: "read_csv('s3://{{ env_var('DATALAB_S3_RAW_BUCKET', 'data-lab-raw') }}/eurostat-energy/{{ var('euen_snapshot') }}/nrg_chdd_m.csv', all_varchar = true)"
+      - name: nrg_d_hhq
+        description: "Eurostat nrg_d_hhq, the series the page uses (SDMX-CSV)."
+        meta:
+          external_location: "read_csv('s3://{{ env_var('DATALAB_S3_RAW_BUCKET', 'data-lab-raw') }}/eurostat-energy/{{ var('euen_snapshot') }}/nrg_d_hhq.csv', all_varchar = true)"
+      - name: nrg_ind_eff
+        description: "Eurostat nrg_ind_eff, the series the page uses (SDMX-CSV)."
+        meta:
+          external_location: "read_csv('s3://{{ env_var('DATALAB_S3_RAW_BUCKET', 'data-lab-raw') }}/eurostat-energy/{{ var('euen_snapshot') }}/nrg_ind_eff.csv', all_varchar = true)"
+      - name: nrg_ind_ei
+        description: "Eurostat nrg_ind_ei, the series the page uses (SDMX-CSV)."
+        meta:
+          external_location: "read_csv('s3://{{ env_var('DATALAB_S3_RAW_BUCKET', 'data-lab-raw') }}/eurostat-energy/{{ var('euen_snapshot') }}/nrg_ind_ei.csv', all_varchar = true)"
+      - name: nrg_ind_fecf
+        description: "Eurostat nrg_ind_fecf, the series the page uses (SDMX-CSV)."
+        meta:
+          external_location: "read_csv('s3://{{ env_var('DATALAB_S3_RAW_BUCKET', 'data-lab-raw') }}/eurostat-energy/{{ var('euen_snapshot') }}/nrg_ind_fecf.csv', all_varchar = true)"
+      - name: nrg_ind_ffgae
+        description: "Eurostat nrg_ind_ffgae, the series the page uses (SDMX-CSV)."
+        meta:
+          external_location: "read_csv('s3://{{ env_var('DATALAB_S3_RAW_BUCKET', 'data-lab-raw') }}/eurostat-energy/{{ var('euen_snapshot') }}/nrg_ind_ffgae.csv', all_varchar = true)"
+      - name: nrg_ind_id
+        description: "Eurostat nrg_ind_id, the series the page uses (SDMX-CSV)."
+        meta:
+          external_location: "read_csv('s3://{{ env_var('DATALAB_S3_RAW_BUCKET', 'data-lab-raw') }}/eurostat-energy/{{ var('euen_snapshot') }}/nrg_ind_id.csv', all_varchar = true)"
+      - name: nrg_ind_idooil
+        description: "Eurostat nrg_ind_idooil, the series the page uses (SDMX-CSV)."
+        meta:
+          external_location: "read_csv('s3://{{ env_var('DATALAB_S3_RAW_BUCKET', 'data-lab-raw') }}/eurostat-energy/{{ var('euen_snapshot') }}/nrg_ind_idooil.csv', all_varchar = true)"
+      - name: nrg_ind_psth2
+        description: "Eurostat nrg_ind_psth2, the series the page uses (SDMX-CSV)."
+        meta:
+          external_location: "read_csv('s3://{{ env_var('DATALAB_S3_RAW_BUCKET', 'data-lab-raw') }}/eurostat-energy/{{ var('euen_snapshot') }}/nrg_ind_psth2.csv', all_varchar = true)"
+      - name: nrg_ind_ren
+        description: "Eurostat nrg_ind_ren, the series the page uses (SDMX-CSV)."
+        meta:
+          external_location: "read_csv('s3://{{ env_var('DATALAB_S3_RAW_BUCKET', 'data-lab-raw') }}/eurostat-energy/{{ var('euen_snapshot') }}/nrg_ind_ren.csv', all_varchar = true)"
+      - name: nrg_inf_bt
+        description: "Eurostat nrg_inf_bt, the series the page uses (SDMX-CSV)."
+        meta:
+          external_location: "read_csv('s3://{{ env_var('DATALAB_S3_RAW_BUCKET', 'data-lab-raw') }}/eurostat-energy/{{ var('euen_snapshot') }}/nrg_inf_bt.csv', all_varchar = true)"
+      - name: nrg_inf_epc
+        description: "Eurostat nrg_inf_epc, the series the page uses (SDMX-CSV)."
+        meta:
+          external_location: "read_csv('s3://{{ env_var('DATALAB_S3_RAW_BUCKET', 'data-lab-raw') }}/eurostat-energy/{{ var('euen_snapshot') }}/nrg_inf_epc.csv', all_varchar = true)"
+      - name: nrg_inf_epcrw
+        description: "Eurostat nrg_inf_epcrw, the series the page uses (SDMX-CSV)."
+        meta:
+          external_location: "read_csv('s3://{{ env_var('DATALAB_S3_RAW_BUCKET', 'data-lab-raw') }}/eurostat-energy/{{ var('euen_snapshot') }}/nrg_inf_epcrw.csv', all_varchar = true)"
+      - name: nrg_inf_stcs
+        description: "Eurostat nrg_inf_stcs, the series the page uses (SDMX-CSV)."
+        meta:
+          external_location: "read_csv('s3://{{ env_var('DATALAB_S3_RAW_BUCKET', 'data-lab-raw') }}/eurostat-energy/{{ var('euen_snapshot') }}/nrg_inf_stcs.csv', all_varchar = true)"
+      - name: nrg_pc_202
+        description: "Eurostat nrg_pc_202, the series the page uses (SDMX-CSV)."
+        meta:
+          external_location: "read_csv('s3://{{ env_var('DATALAB_S3_RAW_BUCKET', 'data-lab-raw') }}/eurostat-energy/{{ var('euen_snapshot') }}/nrg_pc_202.csv', all_varchar = true)"
+      - name: nrg_pc_202_c
+        description: "Eurostat nrg_pc_202_c, the series the page uses (SDMX-CSV)."
+        meta:
+          external_location: "read_csv('s3://{{ env_var('DATALAB_S3_RAW_BUCKET', 'data-lab-raw') }}/eurostat-energy/{{ var('euen_snapshot') }}/nrg_pc_202_c.csv', all_varchar = true)"
+      - name: nrg_pc_203
+        description: "Eurostat nrg_pc_203, the series the page uses (SDMX-CSV)."
+        meta:
+          external_location: "read_csv('s3://{{ env_var('DATALAB_S3_RAW_BUCKET', 'data-lab-raw') }}/eurostat-energy/{{ var('euen_snapshot') }}/nrg_pc_203.csv', all_varchar = true)"
+      - name: nrg_pc_204
+        description: "Eurostat nrg_pc_204, the series the page uses (SDMX-CSV)."
+        meta:
+          external_location: "read_csv('s3://{{ env_var('DATALAB_S3_RAW_BUCKET', 'data-lab-raw') }}/eurostat-energy/{{ var('euen_snapshot') }}/nrg_pc_204.csv', all_varchar = true)"
+      - name: nrg_pc_204_c
+        description: "Eurostat nrg_pc_204_c, the series the page uses (SDMX-CSV)."
+        meta:
+          external_location: "read_csv('s3://{{ env_var('DATALAB_S3_RAW_BUCKET', 'data-lab-raw') }}/eurostat-energy/{{ var('euen_snapshot') }}/nrg_pc_204_c.csv', all_varchar = true)"
+      - name: nrg_pc_205
+        description: "Eurostat nrg_pc_205, the series the page uses (SDMX-CSV)."
+        meta:
+          external_location: "read_csv('s3://{{ env_var('DATALAB_S3_RAW_BUCKET', 'data-lab-raw') }}/eurostat-energy/{{ var('euen_snapshot') }}/nrg_pc_205.csv', all_varchar = true)"
+      - name: nrg_stk_oem
+        description: "Eurostat nrg_stk_oem, the series the page uses (SDMX-CSV)."
+        meta:
+          external_location: "read_csv('s3://{{ env_var('DATALAB_S3_RAW_BUCKET', 'data-lab-raw') }}/eurostat-energy/{{ var('euen_snapshot') }}/nrg_stk_oem.csv', all_varchar = true)"
+      - name: nrg_ti_gas
+        description: "Eurostat nrg_ti_gas, the series the page uses (SDMX-CSV)."
+        meta:
+          external_location: "read_csv('s3://{{ env_var('DATALAB_S3_RAW_BUCKET', 'data-lab-raw') }}/eurostat-energy/{{ var('euen_snapshot') }}/nrg_ti_gas.csv', all_varchar = true)"
+      - name: toc
+        description: "Eurostat's table of contents (the database tree), TSV."
+        meta:
+          external_location: "read_csv('s3://{{ env_var('DATALAB_S3_RAW_BUCKET', 'data-lab-raw') }}/eurostat-energy/{{ var('euen_snapshot') }}/toc.txt', delim = '\\t', header = true, quote = '\"', all_varchar = true)"

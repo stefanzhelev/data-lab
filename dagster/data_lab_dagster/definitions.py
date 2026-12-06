@@ -1,26 +1,36 @@
 """The Dagster definitions: a smoke-test job that only logs, the smoke-test dbt models in ../dbt as
-assets, and the Eurostat AI adoption pipeline (eurostat_ai_adoption.py).
+assets, and one pipeline per data source (pipeline.py: raw -> lake -> curated -> page data).
 
 Run from the dagster/ folder:
     dagster job execute -m data_lab_dagster.definitions -j smoke_job
     dagster job execute -m data_lab_dagster.definitions -j dbt_job
-    dagster job execute -m data_lab_dagster.definitions -j eurostat_ai_adoption_job
+    dagster job execute -m data_lab_dagster.definitions -j <group>_job   # e.g. anthropic_economic_index_job
+    dagster job execute -m data_lab_dagster.definitions -j <group>_job --tags '{"snapshot": "2026-12-05"}'
 """
 
 import os
 import platform
 import sys
-from pathlib import Path
 
 import dagster as dg
-from dagster_dbt import DbtCliResource, DbtProject, dbt_assets
+from dagster_dbt import DbtCliResource, dbt_assets
 
-from data_lab_dagster.eurostat_ai_adoption import euai_dbt_models, euai_raw, eurostat_ai_adoption_job
+from data_lab_dagster.pipeline import Source, build, dbt_project
 
-DBT_DIR = Path(__file__).resolve().parents[2] / "dbt"
-
-dbt_project = DbtProject(project_dir=DBT_DIR, profiles_dir=DBT_DIR)
 dbt_project.prepare_if_dev()  # parses the manifest under `dagster dev`; CI runs `dbt parse` first
+
+# Every data source. The group is also set on its dbt models (dbt_project.yml), so the whole pipeline
+# is one group in the lineage, and names its job, <group>_job.
+SOURCES = [
+    Source("anthropic-economic-index", "anthropic_economic_index", "Anthropic Economic Index"),
+    Source("epoch-ai-data-centers", "epoch_ai_data_centers", "Epoch AI data centers"),
+    Source("eurostat-ai-adoption", "eurostat_ai_adoption", "Eurostat AI adoption"),
+    Source("imf-financial-access", "imf_financial_access", "IMF Financial Access Survey"),
+    Source("world-bank-findex", "world_bank_findex", "World Bank Global Findex"),
+    Source("bis-cpmi-payments", "bis_cpmi_payments", "BIS CPMI payment statistics"),
+    Source("owid-energy", "owid_energy", "Our World in Data energy", pages="energy"),
+    Source("eurostat-energy", "eurostat_energy", "Eurostat energy (EU energy report)", pages="eurostat"),
+]
 
 
 @dg.op
@@ -38,21 +48,18 @@ def smoke_job():
     say_hello()
 
 
-# The Anthropic Economic Index and Epoch AI data center models read and write the Hugging Face S3
-# buckets data-lab-raw and data-lab-curated and run with dbt alone (their README.md under dbt/models/), and the Eurostat AI adoption
-# models have their own job, so they're all left out of the smoke test.
-@dbt_assets(
-    manifest=dbt_project.manifest_path,
-    exclude="data_lab.anthropic-economic-index data_lab.epoch-ai-data-centers data_lab.eurostat-ai-adoption",
-)
+# Only the two smoke-test models (models/numbers*.sql, group smoke); the sources' models are in their pipelines.
+@dbt_assets(manifest=dbt_project.manifest_path, select="numbers numbers_summary")
 def dbt_models(context: dg.AssetExecutionContext, dbt: DbtCliResource):
     yield from dbt.cli(["build"], context=context).stream()
 
 
 dbt_job = dg.define_asset_job("dbt_job", selection=dg.AssetSelection.assets(dbt_models))
 
+pipelines = [build(source) for source in SOURCES]
+
 defs = dg.Definitions(
-    jobs=[smoke_job, dbt_job, eurostat_ai_adoption_job],
-    assets=[dbt_models, euai_raw, euai_dbt_models],
+    jobs=[smoke_job, dbt_job, *(job for _, job in pipelines)],
+    assets=[dbt_models, *(asset for assets, _ in pipelines for asset in assets)],
     resources={"dbt": DbtCliResource(project_dir=dbt_project)},
 )

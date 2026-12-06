@@ -1,4 +1,4 @@
-// The EU energy report's data: the JSON that `npm run sources` wrote from
+// The EU energy report's data: the JSON that `npm run sources` wrote (and publish_data.py put in R2) from
 // sources/eurostat/energy/eurostat/<section>/, one folder per section. Split queries (a dropdown or
 // buttons) load their index and the default selection's file; the sections fetch other selections.
 import { split, table, tables } from '#lib/data.js';

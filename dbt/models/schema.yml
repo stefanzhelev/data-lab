@@ -1,11 +1,20 @@
 version: 2
 
+# The smoke-test models, Dagster's dbt_job (dagster/data_lab_dagster/definitions.py), in its asset group smoke.
 models:
   - name: numbers
+    config:
+      meta:
+        dagster:
+          group: smoke
     columns:
       - name: n
         data_tests: [unique, not_null]
   - name: numbers_summary
+    config:
+      meta:
+        dagster:
+          group: smoke
     columns:
       - name: row_count
         data_tests: [not_null]

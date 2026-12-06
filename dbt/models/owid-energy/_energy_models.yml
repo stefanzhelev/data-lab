@@ -1,0 +1,30 @@
+version: 2
+
+# Our World in Data, energy: sources (as published, typed) -> mart (page-ready, also exported to
+# s3://<DATALAB_S3_CURATED_BUCKET>/owid-energy/mart/<name>.parquet). On --target lake every model is a
+# table in schema energy of the DuckLake `lake`. See README.md here.
+
+models:
+  - name: energy_src_energy_data
+    description: OWID's energy dataset, the columns the marts use, typed; countries and regions.
+    columns:
+      - name: country
+        data_tests: [not_null]
+      - name: year
+        data_tests: [not_null]
+  - name: energy_src_continents
+    description: OWID's continent of each country, by ISO3 code.
+    columns:
+      - name: iso_code
+        data_tests: [unique, not_null]
+  - name: energy_mart_country_year
+    description: >
+      Countries plus World, 1985 onwards, with their continent: population, GDP, primary energy,
+      electricity generation in total and by source (TWh), low-carbon share (%) and carbon intensity
+      (gCO2/kWh). The latest year is incomplete (fewer countries report). One row per country and
+      year (tests/owid-energy/).
+    columns:
+      - name: country
+        data_tests: [not_null]
+      - name: year
+        data_tests: [not_null]

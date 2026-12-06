@@ -6,29 +6,42 @@ The Evidence dashboards (`bi/evidence`) rebuilt as a static HTML site, made with
 
 ```bash
 npm ci
-npm run sources   # run the SQL in sources/ with DuckDB -> static/data/**/*.json (commit them)
-npm run sources -- --cached eurostat   # the same, reusing the raw tables cached by the last full run
-npm run dev       # http://localhost:5173/
-npm run build     # static site in build/ (every page prerendered); npm run preview serves it
+npm run sources -- energy   # run one source's SQL in sources/ with DuckDB -> .data/energy/**/*.json (not in git)
+uv run --group dbt python scripts/publish_data.py energy   # publish it to R2, where the pages read it
+npm run dev       # http://localhost:5173/, reads the published data
+npm run build     # static site in build/ (every page prerendered, its data from R2 inlined); npm run preview serves it
 npm run check     # svelte-check (types in JSDoc)
 npm run deploy    # build and deploy this site (the root of stefanzhelev.com) on its own, see below
 ```
 
-`npm run sources -- energy` runs one source only. A full run reads every source again (Eurostat's
-35 datasets take about 15 seconds, loaded in parallel) and caches the raw tables in
-`.cache/<source>.duckdb` (not in git); `--cached` reads them from there, for working on the queries.
+**Where the data comes from.** Every page's data goes through the same layers: a source's raw files
+cached in the Hugging Face S3 bucket `data-lab-raw`, built with dbt into the DuckLake, its marts copied
+as parquet to `data-lab-curated/<folder>/mart/`, then the SQL here (`sources/<source>/`) turns those into
+small JSON files, which `scripts/publish_data.py` puts in the R2 bucket behind data.stefanzhelev.com,
+under `lab-data/<source>/`. The pages fetch them from there (`src/lib/data.js`): at build time, when
+prerendering inlines them into the HTML, and in the browser for the files behind a dropdown. The JSON
+isn't in git, so a deploy publishes the latest data in R2; a new page's data must be published before
+its first build. Each source's Dagster job (`dagster/README.md`) runs all of it, up to and including the
+publish, but never deploys: run `npm run deploy` when you want the site to show new data.
 
-Two dashboards: **Electricity transition** (`/energy/electricity-transition/`, OWID data) and the
-**EU energy report** (`/energy/eurostat/`, 14 sections and 47 charts on Eurostat data), the same as the
-Evidence pages. **Anthropic Economic Index** (`/ai/anthropic-economic-index/`) is on this site only: its
-source reads the parquet marts the dbt project in `dbt/models/anthropic-economic-index/` writes to the
-Hugging Face S3 bucket `data-lab-curated` (under `anthropic-economic-index/mart/`), so `npm run sources` for it needs the `DATALAB_S3_*`
-variables (read from the repo's `.env`). **AI data centers** (`/ai/ai-data-centers/`) is built the same way, from the
-marts of `dbt/models/epoch-ai-data-centers/` (under `epoch-ai-data-centers/` in the same bucket). **The European AI adoption gap** (`/ai/european-ai-adoption-gap/`) reads the marts of
-`dbt/models/eurostat-ai-adoption/` (under `eurostat-ai-adoption/`), which a Dagster job builds into a DuckLake. **Financial access** (`/fintech/financial-access/`) reads the marts of
-`dbt/models/imf-financial-access/` (under `imf-financial-access/`). **Global Findex** (`/fintech/global-findex/`) reads the marts of
-`dbt/models/world-bank-findex/` (under `world-bank-findex/`). **Cashless payments** (`/fintech/cashless-payments/`) reads the marts of
-`dbt/models/bis-cpmi-payments/` (under `bis-cpmi-payments/`). **Static BI as code** (`/data-stack/static-bi/`) compares this app with the Evidence,
+| Page | `sources/` | dbt models (`dbt/models/`) |
+|---|---|---|
+| **Electricity transition** (`/energy/electricity-transition/`) | `energy/` | `owid-energy/` |
+| **EU energy report** (`/energy/eurostat/`, 14 sections, 47 charts) | `eurostat/` | `eurostat-energy/` |
+| **Anthropic Economic Index** (`/ai/anthropic-economic-index/`) | `anthropic-economic-index/` | `anthropic-economic-index/` |
+| **AI data centers** (`/ai/ai-data-centers/`) | `epoch-ai-data-centers/` | `epoch-ai-data-centers/` |
+| **The European AI adoption gap** (`/ai/european-ai-adoption-gap/`) | `eurostat-ai-adoption/` | `eurostat-ai-adoption/` |
+| **Financial access** (`/fintech/financial-access/`) | `imf-financial-access/` | `imf-financial-access/` |
+| **Global Findex** (`/fintech/global-findex/`) | `world-bank-findex/` | `world-bank-findex/` |
+| **Cashless payments** (`/fintech/cashless-payments/`) | `bis-cpmi-payments/` | `bis-cpmi-payments/` |
+
+`npm run sources` reads the parquet with the `DATALAB_S3_*` variables and `publish_data.py` writes R2 with
+`CLOUDFLARE_ACCOUNT_ID` and `R2_*`, both from the repo's `.env`. To try queries without re-reading the
+marts, `npm run sources -- --cached <source>` reuses the tables the last run cached in
+`.cache/<source>.duckdb` (not in git). `VITE_DATA_URL` points the site at another copy of the data.
+
+The Electricity transition and EU energy pages are also Evidence pages (`bi/evidence`), which still
+read their own sources. **Static BI as code** (`/data-stack/static-bi/`) compares this app with the Evidence,
 Observable and marimo builds of the Electricity transition page; its content and load measurements are in
 `src/routes/data-stack/static-bi/tools.js` (re-measure after upgrading a tool). **The Self-Hosted Data Stack**
 (`/data-stack/self-hosted-data-stack/`) is an article on the cluster copied into `infra/` (its card's code link
@@ -79,15 +92,15 @@ The same structure as the Evidence project, with SvelteKit's folder names:
 | Evidence | Here | What |
 |---|---|---|
 | | `sources/<source>/setup.sql` (optional) | Runs first: credentials (`CREATE SECRET`) and settings; `${VAR}` in it is filled in from the environment or the repo's `.env` |
-| `sources/<source>/<query>.sql` (source queries) | `sources/<source>/tables/<name>.sql` | Raw tables, loaded first (in parallel) as table `<name>` and not exported; the Eurostat ones are copies of Evidence's |
+| `sources/<source>/<query>.sql` (source queries) | `sources/<source>/tables/<name>.sql` | The source's dbt marts (`read_parquet` from `data-lab-curated`), loaded first (in parallel) as table `<name>` and not exported |
 | `sources/<source>/connection.yaml` | `sources/<source>/connection.sql` | Runs next, in the same in-memory DuckDB: loads files, defines shared tables and views (the Evidence page's shared queries) |
-| the SQL blocks in a page | `sources/<source>/<page>/[<section>/]<query>.sql` | One query per result the page draws -> `static/data/<source>/<page>/.../<query>.json` |
-| `source-data/` (committed query results) | `static/data/` (committed JSON) | What `dev` and `build` read; CI never needs DuckDB or the source files |
+| the SQL blocks in a page | `sources/<source>/<page>/[<section>/]<query>.sql` | One query per result the page draws -> `.data/<source>/<page>/.../<query>.json` |
+| `source-data/` (committed query results) | `lab-data/` in R2 (published JSON, not in git) | What `dev` and `build` read (`src/lib/data.js`); the build never needs DuckDB or the source files |
 | `pages/<topic>/<page>/index.md` | `src/routes/<topic>/<page>/+page.svelte` (+ `+page.js` loads its JSON) | One folder per page, with its card images `thumbnail.png` / `thumbnail-dark.png` |
 | `components/` | `src/lib/` | `OnThisPage` (the dashboards' sticky "On this page" column on wide screens, built from their `h2`/`h3` headings), `PageTitle` (a page's `<h1>` and tab title, "<title> · Stefan Zhelev", from its card in `cards.js`), `Chart` (ECharts, 16:9) and `DataTable`, both with save-image and download-data buttons on hover (`ExportButtons`, `export.js`), `charts.js` (line, stacked area and bar chart options from a wide table, with fixed colours per series name), `BigValue`, `Dropdown`, `ButtonGroup`, and the home page's `Gallery` (topic and technology filters, `PillRow`, `GalleryCard`); the cards are in `cards.js`, the technologies and their icons in `stack.js` |
 | `static/` | `static/` | Favicons, logo, default card images |
 
-SQL paths are relative to `bi/static-html/` (e.g. `read_csv('../../data/input/owid_energy.csv')`).
+SQL paths are relative to `bi/static-html/`.
 
 ## The JSON: only what the charts need
 

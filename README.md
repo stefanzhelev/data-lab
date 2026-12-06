@@ -43,13 +43,15 @@ pipeline in pandas and in DuckDB, and a timed pipeline exercise with its tests.
 | `data/input/` | The source files (CSV); sources and licences in [`data/input/README.md`](data/input/README.md) |
 | `data/output/` | Files the notebooks write |
 | `infra/` | OpenTofu for Cloudflare (R2, Pages, DNS, tokens) and GitHub (Actions secrets); [`infra/README.md`](infra/README.md) |
-| `dagster/`, `dbt/` | Dagster (run history in Neon Postgres, logs in a Hugging Face S3 bucket): a smoke test that builds the small dbt project in `dbt/`, and the Eurostat AI adoption pipeline; [`dagster/README.md`](dagster/README.md) |
-| `dbt/models/anthropic-economic-index/` | Anthropic Economic Index releases stacked into one time series with dbt on DuckDB, raw cache in the Hugging Face S3 bucket `data-lab-raw` and mart parquet in `data-lab-curated`, each under `anthropic-economic-index/`; [README](dbt/models/anthropic-economic-index/README.md) |
-| `dbt/models/bis-cpmi-payments/` | The BIS's CPMI payment statistics (the comparative tables' ~310 series of cashless payments by instrument, fast payments, cash, cards and terminals, by country and year, scaled to plain units) with dbt on DuckDB, raw cache in the Hugging Face S3 bucket `data-lab-raw` and mart parquet in `data-lab-curated`, each under `bis-cpmi-payments/`; [README](dbt/models/bis-cpmi-payments/README.md) |
-| `dbt/models/epoch-ai-data-centers/` | Epoch AI's AI data centers (sites, timelines, chips) as month-end capacity series with dbt on DuckDB, raw cache in the Hugging Face S3 bucket `data-lab-raw` and mart parquet in `data-lab-curated`, each under `epoch-ai-data-centers/`; [README](dbt/models/epoch-ai-data-centers/README.md) |
-| `dbt/models/imf-financial-access/` | The IMF's Financial Access Survey (~30 comparable series of access to and use of financial services, by country and year, implausible values dropped) with dbt on DuckDB, raw cache in the Hugging Face S3 bucket `data-lab-raw` and mart parquet in `data-lab-curated`, each under `imf-financial-access/`; [README](dbt/models/imf-financial-access/README.md) |
-| `dbt/models/world-bank-findex/` | The World Bank's Global Findex Database 2025 (survey rounds 2011-2024 by economy and population group, ~30 headline measures, and the gaps between groups) with dbt on DuckDB, raw cache in the Hugging Face S3 bucket `data-lab-raw` and mart parquet in `data-lab-curated`, each under `world-bank-findex/`; [README](dbt/models/world-bank-findex/README.md) |
-| `dbt/models/eurostat-ai-adoption/` | Eurostat's AI adoption surveys (enterprises by size and sector, individuals using generative AI) as country gaps to the EU, with dbt into a DuckLake (catalog in Neon, data in the Hugging Face S3 bucket `data-lab-curated`) run by Dagster, raw cache in `data-lab-raw` and mart parquet in `data-lab-curated`, each under `eurostat-ai-adoption/`; [README](dbt/models/eurostat-ai-adoption/README.md) |
+| `dagster/`, `dbt/` | One Dagster job per data source (run history in Neon Postgres, logs in a Hugging Face S3 bucket), each the same four layers: raw files cached in the Hugging Face S3 bucket `data-lab-raw`, dbt models in the one DuckLake `lake` (catalog in Neon, data in `data-lab-curated/lake/`), the marts as parquet in `data-lab-curated/<folder>/mart/`, and the pages' JSON in R2; plus a smoke test; [`dagster/README.md`](dagster/README.md) |
+| `dbt/models/anthropic-economic-index/` | Anthropic Economic Index releases stacked into one time series with dbt, through raw, lake, curated and page data like every source (`anthropic-economic-index/` in each bucket); [README](dbt/models/anthropic-economic-index/README.md) |
+| `dbt/models/bis-cpmi-payments/` | The BIS's CPMI payment statistics (the comparative tables' ~310 series of cashless payments by instrument, fast payments, cash, cards and terminals, by country and year, scaled to plain units) with dbt, through raw, lake, curated and page data like every source (`bis-cpmi-payments/` in each bucket); [README](dbt/models/bis-cpmi-payments/README.md) |
+| `dbt/models/epoch-ai-data-centers/` | Epoch AI's AI data centers (sites, timelines, chips) as month-end capacity series with dbt, through raw, lake, curated and page data like every source (`epoch-ai-data-centers/` in each bucket); [README](dbt/models/epoch-ai-data-centers/README.md) |
+| `dbt/models/imf-financial-access/` | The IMF's Financial Access Survey (~30 comparable series of access to and use of financial services, by country and year, implausible values dropped) with dbt, through raw, lake, curated and page data like every source (`imf-financial-access/` in each bucket); [README](dbt/models/imf-financial-access/README.md) |
+| `dbt/models/world-bank-findex/` | The World Bank's Global Findex Database 2025 (survey rounds 2011-2024 by economy and population group, ~30 headline measures, and the gaps between groups) with dbt, through raw, lake, curated and page data like every source (`world-bank-findex/` in each bucket); [README](dbt/models/world-bank-findex/README.md) |
+| `dbt/models/eurostat-ai-adoption/` | Eurostat's AI adoption surveys (enterprises by size and sector, individuals using generative AI) as country gaps to the EU, with dbt, through raw, lake, curated and page data like every source (`eurostat-ai-adoption/` in each bucket); [README](dbt/models/eurostat-ai-adoption/README.md) |
+| `dbt/models/eurostat-energy/` | The EU energy report's data: 32 Eurostat energy datasets (the series the page uses), their code lists and Eurostat's table of contents, one mart per table, with dbt, through raw, lake, curated and page data like every source (`eurostat-energy/` in each bucket); [README](dbt/models/eurostat-energy/README.md) |
+| `dbt/models/owid-energy/` | Our World in Data's energy dataset as one country-year table for the electricity transition page, with dbt, through raw, lake, curated and page data like every source (`owid-energy/` in each bucket); [README](dbt/models/owid-energy/README.md) |
 
 ## Run locally
 
@@ -64,10 +66,12 @@ cd bi/evidence && npm ci && npm run dev    # Evidence (port 3000)
 cd bi/observable && npm ci && npm run dev  # Observable Framework (port 3000)
 ```
 
-**Refreshing the data.** The static HTML and Evidence sites build from query results committed to the
-repo (`bi/static-html/static/data/`, `bi/evidence/source-data/`), so builds and CI never call the
-source APIs. To refresh them, run `npm run sources` in the tool's folder and commit the result. The
-Eurostat data is read from its API; the rest comes from `data/input/`.
+**Refreshing the data.** The static HTML site's data comes from the data sources' Dagster jobs: each
+caches its source, rebuilds it in the DuckLake, writes its marts as parquet and publishes the pages'
+JSON to R2 ([`dagster/README.md`](dagster/README.md)); the site shows it after its next
+`npm run deploy`. The Evidence site builds from query results committed to the repo
+(`bi/evidence/source-data/`): run `npm run sources` there and commit the result (its Eurostat data is
+read from the API, the rest from `data/input/`).
 
 **marimo notes.** Notebooks that read `data/` run once at build time (`mode: html` in
 `bi/marimo/marimo.yaml`). `html-wasm` notebooks run in the browser, so `electricity_transition.py` fetches its CSV from
@@ -102,7 +106,7 @@ The BI sites are built, checked and deployed by hand from the dev environment (`
 | Workflow | Runs on | Does |
 |---|---|---|
 | [`infra.yml`](.github/workflows/infra.yml) | changes in `infra/` | `tofu fmt` and `tofu validate` (`tofu apply` runs locally) |
-| [`dagster.yml`](.github/workflows/dagster.yml) | started by hand | runs a Dagster job ([`dagster/README.md`](dagster/README.md)) |
+| [`dagster.yml`](.github/workflows/dagster.yml) | started by hand | runs a Dagster job, e.g. a source's pipeline, optionally from an earlier raw snapshot ([`dagster/README.md`](dagster/README.md)) |
 
 ## Licence
 

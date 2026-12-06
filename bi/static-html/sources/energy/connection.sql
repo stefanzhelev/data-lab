@@ -1,7 +1,6 @@
--- Runs first, in a fresh in-memory DuckDB, before every query in sources/energy/.
--- The same file (data/input/owid_energy.csv) the Evidence and marimo versions read.
-CREATE TABLE owid_energy AS
-SELECT * FROM read_csv('../../data/input/owid_energy.csv');
+-- Runs after the mart is loaded (tables/), before the page's queries (electricity-transition/).
+-- The mart has the columns of data/input/owid_energy.csv, the file the Evidence and marimo versions read.
+CREATE VIEW owid_energy AS SELECT * FROM country_year;
 
 -- The latest year most countries have reported (the newest year is usually incomplete).
 CREATE TABLE latest AS

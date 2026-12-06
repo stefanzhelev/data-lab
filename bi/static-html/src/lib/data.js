@@ -1,13 +1,16 @@
-// Reading the JSON that `npm run sources` writes to static/data/ (see scripts/sources.mjs).
+// Reading the JSON that `npm run sources` writes (scripts/sources.mjs) and scripts/publish_data.py
+// publishes to the R2 bucket behind data.stefanzhelev.com, under lab-data/<source>/.
 // Every file is a table, {columns: string[], rows: any[][]}.
-import { asset } from '$app/paths';
+
+/** Where the data is: VITE_DATA_URL overrides it (e.g. for a bucket of test data). */
+const DATA_URL = import.meta.env.VITE_DATA_URL || 'https://data.stefanzhelev.com/lab-data';
 
 /**
  * @typedef {{columns: string[], rows: any[][]}} Table
  */
 
 /**
- * Fetch one result by its path under static/data/, without .json, e.g.
+ * Fetch one result by its path under lab-data/, without .json, e.g.
  * table(fetch, 'energy/electricity-transition/kpi'). Pass the `fetch` from a load function
  * (so prerendering inlines it) or the global one in the browser.
  * @param {typeof fetch} fetch
@@ -15,9 +18,9 @@ import { asset } from '$app/paths';
  * @returns {Promise<Table>}
  */
 export async function table(fetch, path) {
-	const url = asset(/** @type {any} */ (`data/${path}.json`));
+	const url = `${DATA_URL}/${path}.json`;
 	const res = await fetch(url);
-	if (!res.ok) throw new Error(`${url}: ${res.status} (run \`npm run sources\`?)`);
+	if (!res.ok) throw new Error(`${url}: ${res.status} (not published? scripts/publish_data.py)`);
 	return res.json();
 }
 

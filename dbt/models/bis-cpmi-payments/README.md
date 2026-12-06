@@ -17,8 +17,12 @@ growth rates. Source: BIS, CPMI payment statistics.
   modelled). sources split the CSV's "CODE: Label" columns and drop the missing values ("NaN"); calc keys
   each of the ~310 series by its codes (`M.N.Q.B.Z.Z.Z`: cashless payments, number, per inhabitant,
   credit transfers), scales values published in thousands, millions or billions to plain units, and pivots
-  cashless payments by instrument (`cpmi_calc_instruments`); the marts are written to
-  `s3://data-lab-curated/bis-cpmi-payments/mart/<name>.parquet` by a post-hook.
+  cashless payments by instrument (`cpmi_calc_instruments`); the marts are copied to
+  `s3://data-lab-curated/bis-cpmi-payments/mart/<name>.parquet` by the pipeline's curated step.
+- **Pipeline**: Dagster's `bis_cpmi_payments_job` ([dagster/README.md](../../../dagster/README.md)) runs it all:
+  the raw cache, `dbt build --target lake` into schema `cpmi` of the DuckLake `lake` (where the tables
+  can be queried), the curated parquet, then the page's JSON (`bi/static-html/sources/bis-cpmi-payments/`), published
+  to R2. On the default `dev` target the models build in memory, so nothing needs Neon.
 
 | Mart | Grain |
 |---|---|
@@ -44,6 +48,9 @@ cd dbt && uv run --group dbt dbt build --select bis-cpmi-payments
 uv run --group dbt python dbt/scripts/cpmi_cache_raw.py
 cd dbt && uv run --group dbt dbt build --select bis-cpmi-payments
 
-# refresh the static-html page (/fintech/cashless-payments/)
+# the whole pipeline, as Dagster runs it (see dagster/README.md), or its steps by hand:
+cd dbt && uv run --group dbt dbt build --select bis-cpmi-payments --target lake
+cd dbt && uv run --group dbt dbt run-operation export_marts --target lake --args '{folder: bis-cpmi-payments}'
 cd bi/static-html && npm run sources -- bis-cpmi-payments
+uv run --group dbt python bi/static-html/scripts/publish_data.py bis-cpmi-payments
 ```

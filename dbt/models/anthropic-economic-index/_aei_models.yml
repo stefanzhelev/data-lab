@@ -1,7 +1,8 @@
 version: 2
 
 # Anthropic Economic Index: sources (as published) -> calc (one vocabulary) -> mart (page-ready, also
-# exported to s3://<DATALAB_S3_CURATED_BUCKET>/anthropic-economic-index/mart/<name>.parquet). See README.md here.
+# exported to s3://<DATALAB_S3_CURATED_BUCKET>/anthropic-economic-index/mart/<name>.parquet). On --target
+# lake every model is a table in schema aei of the DuckLake `lake`. See README.md here.
 
 models:
   # ── sources ──────────────────────────────────────────────────────────────

@@ -1,6 +1,8 @@
 // `npm run sources [-- [--cached] <source>...]`: runs the SQL in sources/ with DuckDB and writes the
-// results as JSON to static/data/, where the pages fetch them (/data/<path>.json). The JSON is
-// committed, so `npm run dev` and `npm run build` never need DuckDB or the source data.
+// results as JSON to .data/ (not in git). scripts/publish_data.py then copies a source's folder to the
+// R2 bucket behind data.stefanzhelev.com (lab-data/<source>/), where the pages read it
+// (src/lib/data.js), so `npm run dev` and `npm run build` never need DuckDB or the source data.
+// The Dagster pipelines run both, as the last step of each source (dagster/data_lab_dagster/pipeline.py).
 //
 // For each source, in a fresh in-memory database:
 //
@@ -11,7 +13,7 @@
 //   sources/<source>/tables/<name>.sql   1. raw tables, loaded in parallel as table <name> and not
 //                                           exported (like Evidence's source queries)
 //   sources/<source>/connection.sql      2. runs next: load files, define shared tables and views
-//   sources/<source>/**/<query>.sql      3. one result each -> static/data/<source>/**/<query>.json
+//   sources/<source>/**/<query>.sql      3. one result each -> .data/<source>/**/<query>.json
 //
 // Paths inside the SQL are relative to bi/static-html/ (e.g. '../../data/input/owid_energy.csv').
 //
@@ -37,7 +39,7 @@ import path from 'node:path';
 import { DuckDBInstance } from '@duckdb/node-api';
 
 const SOURCES = 'sources';
-const OUT = 'static/data';
+const OUT = '.data'; // published to R2 by scripts/publish_data.py
 const CACHE = '.cache';
 const PARALLEL = 8; // raw tables loaded at once
 const ENV_FILE = '../../.env'; // the repo's .env, for ${VAR} in setup.sql

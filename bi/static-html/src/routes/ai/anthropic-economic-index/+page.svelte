@@ -1,7 +1,8 @@
 <script>
 	import PageTitle from '#lib/PageTitle.svelte';
 	// How people use Claude, from Anthropic's Economic Index: five periods of three weekly releases and
-	// one monthly release, made comparable by the dbt models in dbt/models/anthropic-economic-index/.
+	// one monthly release, made comparable by the dbt models in dbt/models/anthropic-economic-index/
+	// (run by Dagster, into a DuckLake).
 	// The SQL for each chart is in sources/anthropic-economic-index/; this page only draws the JSON.
 	import BigValue from '#lib/BigValue.svelte';
 	import ButtonGroup from '#lib/ButtonGroup.svelte';
@@ -313,11 +314,11 @@
 	/>
 </div>
 <p>
-	How it's made: a dbt project on DuckDB (<a
+	How it's made: a Dagster job caches the releases at a pinned dataset commit, then runs a dbt project (<a
 		href="https://github.com/stefanzhelev/data-lab/tree/main/dbt/models/anthropic-economic-index"
 		>dbt/models/anthropic-economic-index</a
-	>) caches the releases, maps the weekly ones to the monthly release's metrics and writes four mart tables as
-	parquet; <code>npm run sources</code> reads them and writes the small JSON files this page draws.
+	>) into a DuckLake (catalog in Postgres, data in S3) that maps the weekly releases to the monthly
+	release's metrics and writes four mart tables as parquet; <code>npm run sources</code> reads them and writes the small JSON files this page draws.
 </p>
 
 <style>

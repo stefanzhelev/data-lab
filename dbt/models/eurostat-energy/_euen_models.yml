@@ -1,0 +1,24 @@
+version: 2
+
+# Eurostat, energy (the EU energy report): one mart per table the page reads, typed from the raw cache of
+# the Eurostat API responses (sources/), each also exported to
+# s3://<DATALAB_S3_CURATED_BUCKET>/eurostat-energy/mart/<name>.parquet. The page's own SQL
+# (bi/static-html/sources/eurostat/: shared views and queries) shapes them for the charts. On --target
+# lake every model is a table in schema euen of the DuckLake `lake`. See README.md here.
+
+models:
+  - name: euen_mart_countries
+    description: The EU and its 27 member states, with short names for charts (Eurostat's codes; EL is Greece).
+    columns:
+      - name: geo
+        data_tests: [unique, not_null]
+  - name: euen_mart_labels
+    description: Names of the Eurostat codes the page uses, one row per dimension and code.
+    columns:
+      - name: code
+        data_tests: [not_null]
+  - name: euen_mart_catalog
+    description: Every dataset in Eurostat's energy database, with the report section that covers its folder.
+    columns:
+      - name: code
+        data_tests: [unique, not_null]

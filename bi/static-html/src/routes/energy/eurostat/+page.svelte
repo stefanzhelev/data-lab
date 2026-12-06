@@ -1,8 +1,8 @@
 <script>
 	import PageTitle from '#lib/PageTitle.svelte';
 	// The EU energy report: the Evidence page (bi/evidence/pages/energy/eurostat/) in SvelteKit +
-	// ECharts, in fourteen sections (sections/). Its SQL is in sources/eurostat/: the raw Eurostat
-	// tables in tables/, shared views in connection.sql, and one folder of queries per section under
+	// ECharts, in fourteen sections (sections/). Its SQL is in sources/eurostat/: the dbt marts of
+	// dbt/models/eurostat-energy/ in tables/, shared views in connection.sql, and one folder of queries per section under
 	// energy/eurostat/. This page only draws the JSON (+page.js loads it).
 	import Balances from './sections/Balances.svelte';
 	import Coal from './sections/Coal.svelte';
@@ -46,8 +46,10 @@
 <p>
 	The EU's energy system in fourteen sections, from where energy comes from to what it costs, built on
 	<a href="https://ec.europa.eu/eurostat/web/energy/database">Eurostat's energy database</a>. Figures are for the EU-27
-	unless a chart says otherwise; the latest year differs between datasets. The data is read from the Eurostat API when
-	the sources are refreshed, and every section ends with the full list of Eurostat datasets in its group.
+	unless a chart says otherwise; the latest year differs between datasets. A Dagster job caches the Eurostat API's
+	data by date and builds it with dbt (<a
+		href="https://github.com/stefanzhelev/data-lab/tree/main/dbt/models/eurostat-energy">dbt/models/eurostat-energy</a
+	>) into a DuckLake, and every section ends with the full list of Eurostat datasets in its group.
 </p>
 
 <nav class="contents" aria-label="Sections">
