@@ -707,9 +707,7 @@ wheels = [
 name = "data-lab"
 version = "0.0.0"
 source = { virtual = "." }
-
-[package.dev-dependencies]
-dagster = [
+dependencies = [
     { name = "boto3" },
     { name = "certifi" },
     { name = "dagster" },
@@ -720,29 +718,21 @@ dagster = [
     { name = "dbt-core" },
     { name = "dbt-duckdb" },
 ]
-dbt = [
-    { name = "boto3" },
-    { name = "certifi" },
-    { name = "dbt-core" },
-    { name = "dbt-duckdb" },
-]
+
+[package.dev-dependencies]
 dev = [
     { name = "altair" },
     { name = "barnacles" },
     { name = "duckdb" },
+    { name = "jupyterlab" },
     { name = "marimo" },
     { name = "pandas" },
     { name = "ruff" },
     { name = "sqlglot" },
 ]
-jupyter = [
-    { name = "jupyterlab" },
-]
 
 [package.metadata]
-
-[package.metadata.requires-dev]
-dagster = [
+requires-dist = [
     { name = "boto3", specifier = ">=1.44.13" },
     { name = "certifi", specifier = ">=2026.11.20" },
     { name = "dagster", specifier = ">=1.13.31" },
@@ -753,22 +743,18 @@ dagster = [
     { name = "dbt-core", specifier = ">=1.10" },
     { name = "dbt-duckdb", specifier = ">=1.9" },
 ]
-dbt = [
-    { name = "boto3" },
-    { name = "certifi", specifier = ">=2026.11.20" },
-    { name = "dbt-core", specifier = ">=1.10" },
-    { name = "dbt-duckdb", specifier = ">=1.9" },
-]
+
+[package.metadata.requires-dev]
 dev = [
     { name = "altair" },
     { name = "barnacles", specifier = ">=0.4.0" },
     { name = "duckdb" },
+    { name = "jupyterlab" },
     { name = "marimo", specifier = ">=0.26" },
     { name = "pandas" },
     { name = "ruff", specifier = ">=0.8" },
     { name = "sqlglot", specifier = ">=30.35.0" },
 ]
-jupyter = [{ name = "jupyterlab" }]
 
 [[package]]
 name = "dbt-adapters"

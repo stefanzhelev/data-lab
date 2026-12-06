@@ -1,14 +1,10 @@
-# Repo tooling: the BI tools under bi/ (barnacles gallery in bi/marimo, Jupyter in bi/jupyter) and linting.
-# Notebooks also declare their own dependencies inline (PEP 723) for `marimo edit --sandbox`;
-# barnacles exports them in this environment, so anything a notebook imports belongs here too.
+# The data stack: Dagster runs one job per source, dbt builds it into the DuckLake (dbt-duckdb), boto3
+# copies raw files to S3 and page data to R2. `uv sync` (or `npm run setup`) installs it.
 [project]
 name = "data-lab"
 version = "0.0.0"
 requires-python = ">=3.12"
-dependencies = []
-
-[dependency-groups]
-dagster = [
+dependencies = [
     "boto3>=1.44.13",
     "certifi>=2026.11.20",
     "dagster>=1.13.31",
@@ -19,24 +15,22 @@ dagster = [
     "dbt-core>=1.10",
     "dbt-duckdb>=1.9",
 ]
-# The dbt project in dbt/ on its own (no Dagster): `uv run --group dbt dbt build` in dbt/
-dbt = [
-    "boto3",
-    "certifi>=2026.11.20",
-    "dbt-core>=1.10",
-    "dbt-duckdb>=1.9",
-]
+
+[dependency-groups]
+# Installed by default; CI's Dagster runs skip it (--no-dev). Lint, plus the comparison tools: the marimo
+# gallery (barnacles exports the notebooks in this environment, so anything a notebook imports belongs
+# here; notebooks also declare their dependencies inline, PEP 723, for `marimo edit --sandbox`) and the
+# notebooks in bi/jupyter (`uv run jupyter lab`).
 dev = [
+    "ruff>=0.8",
     "barnacles>=0.4.0",
     "marimo>=0.26",
     "duckdb",
     "pandas",
     "altair",
-    "ruff>=0.8",
     "sqlglot>=30.35.0",
+    "jupyterlab",
 ]
-# The notebooks in bi/jupyter: `uv run --group jupyter jupyter lab`
-jupyter = ["jupyterlab"]
 
 [tool.uv]
 package = false

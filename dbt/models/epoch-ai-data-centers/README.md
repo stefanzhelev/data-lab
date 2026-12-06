@@ -33,15 +33,15 @@ are of these sites, not the world, and planned months only grow sites already in
 ```sh
 # build only these models (from the repo root; the S3 credentials come from .env)
 set -a; source .env; set +a
-cd dbt && uv run --group dbt dbt build --select epoch-ai-data-centers
+cd dbt && uv run dbt build --select epoch-ai-data-centers
 
 # new snapshot: cache today's download, then set aidc_snapshot in dbt/dbt_project.yml to its date
-uv run --group dbt python dbt/scripts/aidc_cache_raw.py
-cd dbt && uv run --group dbt dbt build --select epoch-ai-data-centers
+uv run python dbt/scripts/aidc_cache_raw.py
+cd dbt && uv run dbt build --select epoch-ai-data-centers
 
 # the whole pipeline, as Dagster runs it (see dagster/README.md), or its steps by hand:
-cd dbt && uv run --group dbt dbt build --select epoch-ai-data-centers --target lake
-cd dbt && uv run --group dbt dbt run-operation export_marts --target lake --args '{folder: epoch-ai-data-centers}'
+cd dbt && uv run dbt build --select epoch-ai-data-centers --target lake
+cd dbt && uv run dbt run-operation export_marts --target lake --args '{folder: epoch-ai-data-centers}'
 cd bi/static-html && npm run sources -- epoch-ai-data-centers
-uv run --group dbt python bi/static-html/scripts/publish_data.py epoch-ai-data-centers
+uv run python bi/static-html/scripts/publish_data.py epoch-ai-data-centers
 ```

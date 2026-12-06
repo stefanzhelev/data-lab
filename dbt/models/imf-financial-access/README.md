@@ -39,15 +39,15 @@ values above a metric's `max_plausible` are flagged in `fas_calc_metric_values` 
 ```sh
 # build only these models (from the repo root; the S3 credentials come from .env)
 set -a; source .env; set +a
-cd dbt && uv run --group dbt dbt build --select imf-financial-access
+cd dbt && uv run dbt build --select imf-financial-access
 
 # new snapshot: cache today's download, then set fas_snapshot in dbt/dbt_project.yml to its date
-uv run --group dbt python dbt/scripts/fas_cache_raw.py
-cd dbt && uv run --group dbt dbt build --select imf-financial-access
+uv run python dbt/scripts/fas_cache_raw.py
+cd dbt && uv run dbt build --select imf-financial-access
 
 # the whole pipeline, as Dagster runs it (see dagster/README.md), or its steps by hand:
-cd dbt && uv run --group dbt dbt build --select imf-financial-access --target lake
-cd dbt && uv run --group dbt dbt run-operation export_marts --target lake --args '{folder: imf-financial-access}'
+cd dbt && uv run dbt build --select imf-financial-access --target lake
+cd dbt && uv run dbt run-operation export_marts --target lake --args '{folder: imf-financial-access}'
 cd bi/static-html && npm run sources -- imf-financial-access
-uv run --group dbt python bi/static-html/scripts/publish_data.py imf-financial-access
+uv run python bi/static-html/scripts/publish_data.py imf-financial-access
 ```

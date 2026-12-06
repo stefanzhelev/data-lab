@@ -6,9 +6,9 @@ s3://<bucket>/owid-energy/<snapshot>/<file>, the folder the dbt sources read
 (dbt/models/owid-energy/sources/). A snapshot already in the cache is left as it is. The Dagster job
 owid_energy_job runs this as its first step.
 
-    uv run --group dbt python dbt/scripts/energy_cache_raw.py                        # snapshot dated today (UTC)
-    uv run --group dbt python dbt/scripts/energy_cache_raw.py --snapshot 2026-12-06  # name it yourself
-    uv run --group dbt python dbt/scripts/energy_cache_raw.py --dry-run              # list what would be copied
+    uv run python dbt/scripts/energy_cache_raw.py                        # snapshot dated today (UTC)
+    uv run python dbt/scripts/energy_cache_raw.py --snapshot 2026-12-06  # name it yourself
+    uv run python dbt/scripts/energy_cache_raw.py --dry-run              # list what would be copied
 
 Reads DATALAB_S3_ENDPOINT, DATALAB_S3_REGION, DATALAB_S3_ACCESS_KEY and DATALAB_S3_SECRET_ACCESS_KEY from the
 environment or the repo's .env; DATALAB_S3_RAW_BUCKET overrides the bucket (default data-lab-raw, as

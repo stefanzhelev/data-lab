@@ -7,8 +7,8 @@ a commit's files never change.
 
 The Dagster job anthropic_economic_index_job runs this as its first step.
 
-    uv run --group dbt python dbt/scripts/aei_cache_raw.py            # cache the pinned commit
-    uv run --group dbt python dbt/scripts/aei_cache_raw.py --dry-run  # list what would be copied
+    uv run python dbt/scripts/aei_cache_raw.py            # cache the pinned commit
+    uv run python dbt/scripts/aei_cache_raw.py --dry-run  # list what would be copied
 
 Reads DATALAB_S3_ENDPOINT, DATALAB_S3_REGION, DATALAB_S3_ACCESS_KEY and DATALAB_S3_SECRET_ACCESS_KEY from the
 environment or the repo's .env; DATALAB_S3_RAW_BUCKET overrides the bucket (default data-lab-raw, as

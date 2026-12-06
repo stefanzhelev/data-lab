@@ -6,8 +6,8 @@ dropdown, in the browser. This replaces s3://<R2_BUCKET>/lab-data/<source>/ with
 uploads every file, then deletes the ones the new run no longer writes. A source that fails to
 build is never published, so the bucket keeps its last good data.
 
-    uv run --group dbt python bi/static-html/scripts/publish_data.py anthropic-economic-index
-    uv run --group dbt python bi/static-html/scripts/publish_data.py --dry-run energy eurostat
+    uv run python bi/static-html/scripts/publish_data.py anthropic-economic-index
+    uv run python bi/static-html/scripts/publish_data.py --dry-run energy eurostat
 
 Reads CLOUDFLARE_ACCOUNT_ID, R2_ACCESS_KEY_ID and R2_SECRET_ACCESS_KEY from the environment or the
 repo's .env (the R2 token infra/ creates, as for bi/deploy.py); R2_BUCKET overrides data-lab. The

@@ -28,14 +28,14 @@ query the mart in the page's SQL.
 set -a; source .env; set +a
 
 # build in memory (no Neon) from the snapshot named by euen_snapshot in dbt/dbt_project.yml
-cd dbt && uv run --group dbt dbt build --select eurostat-energy
+cd dbt && uv run dbt build --select eurostat-energy
 
 # new snapshot: cache today's responses, then set euen_snapshot to its date (or run the Dagster job)
-uv run --group dbt python dbt/scripts/euen_cache_raw.py
+uv run python dbt/scripts/euen_cache_raw.py
 
 # the whole pipeline, as Dagster runs it (see dagster/README.md), or its steps by hand:
-cd dbt && uv run --group dbt dbt build --select eurostat-energy --target lake
-cd dbt && uv run --group dbt dbt run-operation export_marts --target lake --args '{folder: eurostat-energy}'
+cd dbt && uv run dbt build --select eurostat-energy --target lake
+cd dbt && uv run dbt run-operation export_marts --target lake --args '{folder: eurostat-energy}'
 cd bi/static-html && npm run sources -- eurostat
-uv run --group dbt python bi/static-html/scripts/publish_data.py eurostat
+uv run python bi/static-html/scripts/publish_data.py eurostat
 ```

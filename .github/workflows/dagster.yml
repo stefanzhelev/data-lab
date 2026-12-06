@@ -71,7 +71,8 @@ jobs:
         with:
           persist-credentials: false
       - uses: astral-sh/setup-uv@v6
-      - run: uv sync --locked --group dagster
+      # The stack only: the dev group (lint, marimo, Jupyter) is not needed to run a job.
+      - run: uv sync --locked --no-dev
       # The page-data step runs `npm run sources` in bi/static-html.
       - uses: actions/setup-node@v5
         with:
@@ -83,7 +84,7 @@ jobs:
       # The pipelines load the dbt manifest, which `dagster dev` builds itself but `job execute` doesn't.
       - name: Parse the dbt project
         working-directory: dbt
-        run: uv run dbt parse --profiles-dir .
+        run: uv run --no-dev dbt parse --profiles-dir .
       - name: Execute ${{ inputs.job }}
         working-directory: dagster
         # Inputs through env, not pasted into the script.
@@ -98,4 +99,4 @@ jobs:
           else
             echo "::error::snapshot must be YYYY-MM-DD, got '$SNAPSHOT'"; exit 1
           fi
-          uv run dagster job execute -m data_lab_dagster.definitions -j "$JOB" --tags "$TAGS"
+          uv run --no-dev dagster job execute -m data_lab_dagster.definitions -j "$JOB" --tags "$TAGS"

@@ -7,7 +7,7 @@ The Evidence dashboards (`bi/evidence`) rebuilt as a static HTML site, made with
 ```bash
 npm ci
 npm run sources -- energy   # run one source's SQL in sources/ with DuckDB -> .data/energy/**/*.json (not in git)
-uv run --group dbt python scripts/publish_data.py energy   # publish it to R2, where the pages read it
+uv run python scripts/publish_data.py energy   # publish it to R2, where the pages read it
 npm run dev       # http://localhost:5173/, reads the published data
 npm run build     # static site in build/ (every page prerendered, its data from R2 inlined); npm run preview serves it
 npm run check     # svelte-check (types in JSDoc)

@@ -50,19 +50,19 @@ mining and finance.
 set -a; source .env; set +a
 
 # build in memory (no Neon) from the snapshot named by euai_snapshot in dbt/dbt_project.yml
-cd dbt && uv run --group dbt dbt build --select eurostat-ai-adoption
+cd dbt && uv run dbt build --select eurostat-ai-adoption
 
 # build into the DuckLake, as the Dagster job does
-cd dbt && uv run --group dbt dbt build --select eurostat-ai-adoption --target lake
+cd dbt && uv run dbt build --select eurostat-ai-adoption --target lake
 # then copy the marts to parquet (all, or some: --args '{folder: eurostat-ai-adoption, marts: [sectors]}')
-cd dbt && uv run --group dbt dbt run-operation export_marts --target lake --args '{folder: eurostat-ai-adoption}'
+cd dbt && uv run dbt run-operation export_marts --target lake --args '{folder: eurostat-ai-adoption}'
 
 # cache a snapshot by hand (default: today, UTC; a cached snapshot is kept)
-uv run --group dbt python dbt/scripts/euai_cache_raw.py
+uv run python dbt/scripts/euai_cache_raw.py
 
 # refresh the static-html page's JSON in R2 (the site shows it after its next deploy)
 cd bi/static-html && npm run sources -- eurostat-ai-adoption
-uv run --group dbt python bi/static-html/scripts/publish_data.py eurostat-ai-adoption
+uv run python bi/static-html/scripts/publish_data.py eurostat-ai-adoption
 
 # the whole pipeline in Dagster: see dagster/README.md
 ```

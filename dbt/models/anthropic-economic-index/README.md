@@ -24,25 +24,25 @@ The pipeline runs in **Dagster** and builds into a **DuckLake**, like the Eurost
 set -a; source .env; set +a
 
 # build in memory (no Neon)
-cd dbt && uv run --group dbt dbt build --select anthropic-economic-index
+cd dbt && uv run dbt build --select anthropic-economic-index
 
 # rebuild one model and everything downstream of it (the leading + also builds its parents, since the
 # default in-memory database starts empty on every command)
-cd dbt && uv run --group dbt dbt build --select +aei_calc_onet_tasks+
+cd dbt && uv run dbt build --select +aei_calc_onet_tasks+
 
 # build into the DuckLake, as the Dagster job does
-cd dbt && uv run --group dbt dbt build --select anthropic-economic-index --target lake
+cd dbt && uv run dbt build --select anthropic-economic-index --target lake
 
 # new release: update aei_commit in dbt/dbt_project.yml (and FILES in dbt/scripts/aei_cache_raw.py and
 # the sources if files were added or moved), then run the job (dagster/README.md), or by hand:
-uv run --group dbt python dbt/scripts/aei_cache_raw.py
-cd dbt && uv run --group dbt dbt build --select anthropic-economic-index --target lake
+uv run python dbt/scripts/aei_cache_raw.py
+cd dbt && uv run dbt build --select anthropic-economic-index --target lake
 # then copy the marts to parquet (all, or some: --args '{folder: anthropic-economic-index, marts: [global_trends]}')
-cd dbt && uv run --group dbt dbt run-operation export_marts --target lake --args '{folder: anthropic-economic-index}'
+cd dbt && uv run dbt run-operation export_marts --target lake --args '{folder: anthropic-economic-index}'
 
 # refresh the static-html page's JSON in R2 (the site shows it after its next deploy)
 cd bi/static-html && npm run sources -- anthropic-economic-index
-uv run --group dbt python bi/static-html/scripts/publish_data.py anthropic-economic-index
+uv run python bi/static-html/scripts/publish_data.py anthropic-economic-index
 ```
 
 Each build adds DuckLake snapshots and leaves the replaced tables' files in place, so time travel

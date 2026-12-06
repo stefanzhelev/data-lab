@@ -12,9 +12,9 @@ so the cache is keyed by the date it was taken (the snapshot), as for Epoch AI's
 That is the folder the dbt sources read (dbt/models/imf-financial-access/sources/). A snapshot already
 in the cache is left as it is.
 
-    uv run --group dbt python dbt/scripts/fas_cache_raw.py                        # snapshot dated today (UTC)
-    uv run --group dbt python dbt/scripts/fas_cache_raw.py --snapshot 2026-12-03  # name it yourself
-    uv run --group dbt python dbt/scripts/fas_cache_raw.py --dry-run              # list what would be copied
+    uv run python dbt/scripts/fas_cache_raw.py                        # snapshot dated today (UTC)
+    uv run python dbt/scripts/fas_cache_raw.py --snapshot 2026-12-03  # name it yourself
+    uv run python dbt/scripts/fas_cache_raw.py --dry-run              # list what would be copied
 
 Reads DATALAB_S3_ENDPOINT, DATALAB_S3_REGION, DATALAB_S3_ACCESS_KEY and DATALAB_S3_SECRET_ACCESS_KEY from the
 environment or the repo's .env; DATALAB_S3_RAW_BUCKET overrides the bucket (default data-lab-raw, as
