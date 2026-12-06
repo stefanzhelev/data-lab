@@ -13,11 +13,11 @@ vars:
   # each with one folder per data source, named like its models/ folder: DATALAB_S3_RAW_BUCKET
   # (default data-lab-raw) holds the raw caches scripts/*_cache_raw.py take (<source>/<snapshot or
   # commit>/...), DATALAB_S3_CURATED_BUCKET (default data-lab-curated) the mart parquet (<source>/mart/)
-  # and a DuckLake's data files (<source>/<schema>/<table>/, e.g. eurostat-ai-adoption/euai/). They're
+  # and the one DuckLake's data files (lake/<schema>/<table>/, e.g. lake/euai/). They're
   # read with env_var() where they're used (the sources' external_location, macros/export_mart_parquet.sql,
   # profiles.yml): vars here aren't rendered.
-  # Anthropic Economic Index (models/anthropic-economic-index/): the dataset commit the raw cache was
-  # taken at. Change it together with COMMIT in scripts/aei_cache_raw.py.
+  # Anthropic Economic Index (models/anthropic-economic-index/): the dataset commit the raw cache is
+  # taken at, read by scripts/aei_cache_raw.py too (main on 2026-12-02, last change 2026-09-30).
   aei_commit: 4e5f69fab13a9c3f7d0dcc31a6f893a9818738f6
   # Epoch AI, AI data centers (models/epoch-ai-data-centers/): Epoch's files carry no versions, so the raw
   # cache is keyed by the date it was taken (scripts/aidc_cache_raw.py), and that date is also the models'
@@ -36,40 +36,45 @@ vars:
   # BIS, CPMI payment statistics (models/bis-cpmi-payments/): bulk downloads the BIS replaces in place,
   # so the raw cache is keyed by date (scripts/cpmi_cache_raw.py).
   cpmi_snapshot: "2026-12-05"
+  # Our World in Data, energy (models/owid-energy/): OWID replaces its files in place, so the raw cache
+  # is keyed by date (scripts/energy_cache_raw.py).
+  energy_snapshot: "2026-12-06"
+  # Eurostat, energy (models/eurostat-energy/, the EU energy report): the API responses the page reads,
+  # replaced in place by Eurostat, so the raw cache is keyed by date (scripts/euen_cache_raw.py).
+  euen_snapshot: "2026-12-06"
 
 models:
   data_lab:
     +materialized: table
+    # Every source's models are tables in the DuckLake `lake` on --target lake (profiles.yml, what the
+    # Dagster pipelines run), one schema per source (+schema below); in the in-memory database on dev.
+    +database: "{{ 'lake' if target.name == 'lake' else target.database }}"
+    # Each source's folder: its schema (also its models' prefix) and its Dagster asset group, which the
+    # pipeline's raw, curated and page-data assets share (dagster/data_lab_dagster/pipeline.py). Its marts
+    # are copied to s3://<DATALAB_S3_CURATED_BUCKET>/<folder>/mart/<name>.parquet by the pipeline's
+    # curated step, not a post-hook: by hand, `dbt run-operation export_marts --target lake --args
+    # '{folder: <folder>}'` (macros/export_mart_parquet.sql).
     anthropic-economic-index:
       +schema: aei
-      mart:
-        # Each mart table is also written to s3://<DATALAB_S3_CURATED_BUCKET>/anthropic-economic-index/mart/<name>.parquet
-        +post-hook: "{{ export_mart_parquet('anthropic-economic-index', 'aei_mart_') }}"
+      +meta: {dagster: {group: anthropic_economic_index}}
     bis-cpmi-payments:
       +schema: cpmi
-      mart:
-        # Each mart table is also written to s3://<DATALAB_S3_CURATED_BUCKET>/bis-cpmi-payments/mart/<name>.parquet
-        +post-hook: "{{ export_mart_parquet('bis-cpmi-payments', 'cpmi_mart_') }}"
+      +meta: {dagster: {group: bis_cpmi_payments}}
     epoch-ai-data-centers:
       +schema: aidc
-      mart:
-        # Each mart table is also written to s3://<DATALAB_S3_CURATED_BUCKET>/epoch-ai-data-centers/mart/<name>.parquet
-        +post-hook: "{{ export_mart_parquet('epoch-ai-data-centers', 'aidc_mart_') }}"
+      +meta: {dagster: {group: epoch_ai_data_centers}}
+    eurostat-energy:
+      +schema: euen
+      +meta: {dagster: {group: eurostat_energy}}
     eurostat-ai-adoption:
       +schema: euai
-      # In the DuckLake attached as `lake` on --target lake (profiles.yml, what the Dagster job runs);
-      # in the in-memory database on dev.
-      +database: "{{ 'lake' if target.name == 'lake' else target.database }}"
-      mart:
-        # Each mart table is also written to s3://<DATALAB_S3_CURATED_BUCKET>/eurostat-ai-adoption/mart/<name>.parquet
-        +post-hook: "{{ export_mart_parquet('eurostat-ai-adoption', 'euai_mart_') }}"
+      +meta: {dagster: {group: eurostat_ai_adoption}}
+    owid-energy:
+      +schema: energy
+      +meta: {dagster: {group: owid_energy}}
     imf-financial-access:
       +schema: fas
-      mart:
-        # Each mart table is also written to s3://<DATALAB_S3_CURATED_BUCKET>/imf-financial-access/mart/<name>.parquet
-        +post-hook: "{{ export_mart_parquet('imf-financial-access', 'fas_mart_') }}"
+      +meta: {dagster: {group: imf_financial_access}}
     world-bank-findex:
       +schema: findex
-      mart:
-        # Each mart table is also written to s3://<DATALAB_S3_CURATED_BUCKET>/world-bank-findex/mart/<name>.parquet
-        +post-hook: "{{ export_mart_parquet('world-bank-findex', 'findex_mart_') }}"
+      +meta: {dagster: {group: world_bank_findex}}

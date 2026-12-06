@@ -1,0 +1,19 @@
+version: 2
+
+# The raw cache of Our World in Data's energy dataset and its continent list, copied byte for byte by
+# dbt/scripts/energy_cache_raw.py (the first step of the Dagster job owid_energy_job) to
+# s3://<DATALAB_S3_RAW_BUCKET>/owid-energy/<energy_snapshot>/. Data CC BY 4.0, © Our World in Data.
+# Every column is read as text; the source models type the ones they keep.
+
+sources:
+  - name: energy_raw
+    description: Our World in Data's energy dataset and continent list, cached at a snapshot date.
+    tables:
+      - name: energy_data
+        description: owid-energy-data.csv from github.com/owid/energy-data, one row per country or region and year, ~130 columns.
+        meta:
+          external_location: "read_csv('s3://{{ env_var('DATALAB_S3_RAW_BUCKET', 'data-lab-raw') }}/owid-energy/{{ var('energy_snapshot') }}/owid-energy-data.csv', all_varchar = true)"
+      - name: continents
+        description: OWID's continent of each country (grapher download continents-according-to-our-world-in-data).
+        meta:
+          external_location: "read_csv('s3://{{ env_var('DATALAB_S3_RAW_BUCKET', 'data-lab-raw') }}/owid-energy/{{ var('energy_snapshot') }}/continents.csv', all_varchar = true)"

@@ -18,8 +18,12 @@ The Global Findex Database 2025 ([CC BY 4.0](https://creativecommons.org/license
   year, population group and indicator, and read the glossary; calc names the economies (short names for
   charts, the World Bank's aggregates told apart from countries), puts the 2022 fieldwork in the 2021
   round, keeps the indicators the glossary describes and picks the ~30 headline ones the marts carry
-  (`findex_calc_indicators`); the marts are written to `s3://data-lab-curated/world-bank-findex/mart/<name>.parquet`
-  by a post-hook.
+  (`findex_calc_indicators`); the marts are copied to
+  `s3://data-lab-curated/world-bank-findex/mart/<name>.parquet` by the pipeline's curated step.
+- **Pipeline**: Dagster's `world_bank_findex_job` ([dagster/README.md](../../../dagster/README.md)) runs it all:
+  the raw cache, `dbt build --target lake` into schema `findex` of the DuckLake `lake` (where the tables
+  can be queried), the curated parquet, then the page's JSON (`bi/static-html/sources/world-bank-findex/`), published
+  to R2. On the default `dev` target the models build in memory, so nothing needs Neon.
 
 | Mart | Grain |
 |---|---|
@@ -45,6 +49,9 @@ cd dbt && uv run --group dbt dbt build --select world-bank-findex
 uv run --group dbt python dbt/scripts/findex_cache_raw.py
 cd dbt && uv run --group dbt dbt build --select world-bank-findex
 
-# refresh the static-html page (/fintech/global-findex/)
+# the whole pipeline, as Dagster runs it (see dagster/README.md), or its steps by hand:
+cd dbt && uv run --group dbt dbt build --select world-bank-findex --target lake
+cd dbt && uv run --group dbt dbt run-operation export_marts --target lake --args '{folder: world-bank-findex}'
 cd bi/static-html && npm run sources -- world-bank-findex
+uv run --group dbt python bi/static-html/scripts/publish_data.py world-bank-findex
 ```

@@ -5,13 +5,16 @@ s3://<bucket>/anthropic-economic-index/<commit>/<path in the dataset>, the folde
 sources read (dbt/models/anthropic-economic-index/sources/). A file already in the cache is skipped:
 a commit's files never change.
 
+The Dagster job anthropic_economic_index_job runs this as its first step.
+
     uv run --group dbt python dbt/scripts/aei_cache_raw.py            # cache the pinned commit
     uv run --group dbt python dbt/scripts/aei_cache_raw.py --dry-run  # list what would be copied
 
 Reads DATALAB_S3_ENDPOINT, DATALAB_S3_REGION, DATALAB_S3_ACCESS_KEY and DATALAB_S3_SECRET_ACCESS_KEY from the
 environment or the repo's .env; DATALAB_S3_RAW_BUCKET overrides the bucket (default data-lab-raw, as
 the dbt sources read it).
-To move to a new dataset commit, change COMMIT here and `aei_commit` in dbt_project.yml together.
+The commit is `aei_commit` in dbt/dbt_project.yml, the one the dbt sources read: to move to a new
+dataset commit, change it there (and FILES here if the new commit adds or moves files).
 """
 
 import argparse
@@ -20,11 +23,13 @@ import urllib.request
 from pathlib import Path
 
 import boto3
+import yaml
 from botocore.config import Config
 from botocore.exceptions import ClientError
 
 DATASET = "Anthropic/EconomicIndex"
-COMMIT = "4e5f69fab13a9c3f7d0dcc31a6f893a9818738f6"  # main on 2026-12-02 (last change 2026-09-30)
+DBT_PROJECT = Path(__file__).resolve().parents[1] / "dbt_project.yml"
+COMMIT = yaml.safe_load(DBT_PROJECT.read_text())["vars"]["aei_commit"]
 PREFIX = "anthropic-economic-index"  # the project's folder in the raw bucket
 
 # Usage data for the releases since geography was added (2025-09-15), both sources, plus each
