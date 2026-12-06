@@ -28,14 +28,14 @@ Units: electricity in TWh, `primary_energy_consumption` in TWh, `energy_per_capi
 set -a; source .env; set +a
 
 # build in memory (no Neon) from the snapshot named by energy_snapshot in dbt/dbt_project.yml
-cd dbt && uv run --group dbt dbt build --select owid-energy
+cd dbt && uv run dbt build --select owid-energy
 
 # new snapshot: cache today's files, then set energy_snapshot to its date (or run the Dagster job)
-uv run --group dbt python dbt/scripts/energy_cache_raw.py
+uv run python dbt/scripts/energy_cache_raw.py
 
 # the whole pipeline, as Dagster runs it (see dagster/README.md), or its steps by hand:
-cd dbt && uv run --group dbt dbt build --select owid-energy --target lake
-cd dbt && uv run --group dbt dbt run-operation export_marts --target lake --args '{folder: owid-energy}'
+cd dbt && uv run dbt build --select owid-energy --target lake
+cd dbt && uv run dbt run-operation export_marts --target lake --args '{folder: owid-energy}'
 cd bi/static-html && npm run sources -- energy
-uv run --group dbt python bi/static-html/scripts/publish_data.py energy
+uv run python bi/static-html/scripts/publish_data.py energy
 ```

@@ -59,7 +59,7 @@ line in `definitions.py`.
 
 ```sh
 source .venv/bin/activate
-uv sync --group dagster                  # once
+uv sync                                  # once
 cp .env.example .env                     # then fill in the placeholders (DAGSTER_* and the rest)
 direnv allow dagster                     # once: in dagster/, direnv loads .env and dagster/.envrc
 

@@ -43,15 +43,15 @@ aren't documented) and are left out.
 ```sh
 # build only these models (from the repo root; the S3 credentials come from .env)
 set -a; source .env; set +a
-cd dbt && uv run --group dbt dbt build --select world-bank-findex
+cd dbt && uv run dbt build --select world-bank-findex
 
 # new snapshot: cache today's download, then set findex_snapshot in dbt/dbt_project.yml to its date
-uv run --group dbt python dbt/scripts/findex_cache_raw.py
-cd dbt && uv run --group dbt dbt build --select world-bank-findex
+uv run python dbt/scripts/findex_cache_raw.py
+cd dbt && uv run dbt build --select world-bank-findex
 
 # the whole pipeline, as Dagster runs it (see dagster/README.md), or its steps by hand:
-cd dbt && uv run --group dbt dbt build --select world-bank-findex --target lake
-cd dbt && uv run --group dbt dbt run-operation export_marts --target lake --args '{folder: world-bank-findex}'
+cd dbt && uv run dbt build --select world-bank-findex --target lake
+cd dbt && uv run dbt run-operation export_marts --target lake --args '{folder: world-bank-findex}'
 cd bi/static-html && npm run sources -- world-bank-findex
-uv run --group dbt python bi/static-html/scripts/publish_data.py world-bank-findex
+uv run python bi/static-html/scripts/publish_data.py world-bank-findex
 ```

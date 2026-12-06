@@ -1,0 +1,19 @@
+{
+	"name": "data-lab",
+	"private": true,
+	"description": "Scripts only: the site's packages stay in bi/static-html, the Python ones in pyproject.toml. See README.md.",
+	"scripts": {
+		"setup": "uv sync && npm ci --prefix bi/static-html && npm run dbt:parse",
+		"dev": "npm run dev --prefix bi/static-html",
+		"sources": "npm run sources --prefix bi/static-html --",
+		"publish": "uv run python bi/static-html/scripts/publish_data.py",
+		"build": "npm run build --prefix bi/static-html",
+		"check": "npm run check --prefix bi/static-html",
+		"deploy": "npm run deploy --prefix bi/static-html",
+		"deploy:dry-run": "npm run deploy:dry-run --prefix bi/static-html",
+		"dagster": "direnv exec dagster sh -c 'cd dagster && uv run dagster dev -m data_lab_dagster.definitions'",
+		"dagster:job": "direnv exec dagster sh -c 'cd dagster && uv run dagster job execute -m data_lab_dagster.definitions -j \"$0\" \"$@\"'",
+		"dbt:parse": "direnv exec dagster sh -c 'cd dbt && uv run dbt parse --profiles-dir .'",
+		"lint": "uv run ruff check . && uv run ruff format --check ."
+	}
+}
