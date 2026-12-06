@@ -5,6 +5,8 @@
 	"scripts": {
 		"setup": "uv sync --group dagster && npm ci --prefix bi/static-html && npm run dbt:parse",
 		"dev": "npm run dev --prefix bi/static-html",
+		"sources": "npm run sources --prefix bi/static-html --",
+		"publish": "uv run --group dbt python bi/static-html/scripts/publish_data.py",
 		"build": "npm run build --prefix bi/static-html",
 		"check": "npm run check --prefix bi/static-html",
 		"deploy": "npm run deploy --prefix bi/static-html",

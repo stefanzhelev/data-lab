@@ -16,7 +16,9 @@ Once: copy `.env.example` to `.env` and fill it in, run `direnv allow` and `dire
 | Command | Does |
 |---|---|
 | `npm run setup` | Installs everything: `uv sync --group dagster` (Dagster, dbt, DuckDB), `npm ci` in `bi/static-html` (the site's Node packages, exactly as pinned in its `package-lock.json`), then `dbt:parse` |
-| `npm run dev` | The site at http://localhost:5173/ |
+| `npm run dev` | The site at http://localhost:5173/, reading the published page data from R2 |
+| `npm run sources -- <pages>` | Runs the page SQL in `bi/static-html/sources/<pages>/` with DuckDB on the curated parquet and writes the JSON to `bi/static-html/.data/` (not in git); `-- --cached <pages>` reuses the tables the last run cached, to work on the queries without rereading the marts |
+| `npm run publish -- <pages>` | Replaces `lab-data/<pages>/` in R2 with that JSON, where the site reads it |
 | `npm run dagster` | The Dagster UI at http://localhost:3000, with the run history from Neon |
 | `npm run dagster:job -- <job>` | Runs one job without the UI, e.g. `-- owid_energy_job`; options follow the job, e.g. `-- eurostat_ai_adoption_job --tags '{"snapshot": "2026-12-05"}'` |
 | `npm run dbt:parse` | Rewrites the dbt manifest the jobs load; run it after changing a model |
@@ -44,13 +46,6 @@ Each source has one Dagster job that takes it through four layers, a folder (or 
 
 A failed run stops its own source only; every layer keeps that source's last good files. Details in
 [`dagster/README.md`](dagster/README.md).
-
-## Alternatives
-
-Some dashboards are also built in [Evidence](https://github.com/evidence-dev/evidence) (`bi/evidence/`),
-[marimo](https://marimo.io/) (`bi/marimo/`), [Observable Framework](https://observablehq.com/framework/)
-(`bi/observable/`) and Jupyter (`bi/jupyter/`), to compare with the stack; each is served under its own
-path of the site and run and deployed from its own folder.
 
 ## CI
 
