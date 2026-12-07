@@ -27,6 +27,9 @@ infra/backend.hcl
 data-platforms/ducklake/ducklake.sql
 data-platforms/ducklake/README.md
 
+# Cloned open source projects under evaluation (data-platforms/repos.txt lists them)
+data-platforms/code/
+
 # The Jupyter practice notebooks' inputs (downloaded from R2) and outputs (bi/jupyter/inputs.py)
 bi/jupyter/.input/
 bi/jupyter/output/

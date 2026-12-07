@@ -38,7 +38,7 @@ package = false
 [tool.ruff]
 line-length = 120
 target-version = "py312"
-extend-exclude = ["**/.venv", "bi/marimo/dist"]
+extend-exclude = ["**/.venv", "bi/marimo/dist", "data-platforms/code"]
 
 [tool.ruff.lint]
 select = ["E", "F", "I", "B", "UP", "S"]

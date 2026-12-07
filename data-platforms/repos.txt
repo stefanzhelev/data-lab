@@ -1,0 +1,15 @@
+# Open source data platforms under evaluation, cloned into code/<name> by clone.sh (npm run platforms:clone).
+#
+# One repo per line, whitespace-separated:
+#   name   url   ref   area
+#
+# name  folder under code/
+# url   git clone URL
+# ref   tag, branch or commit to check out; - for the default branch's latest commit
+# area  compute, storage or both
+#
+# Example:
+#   ducklake   https://github.com/duckdb/ducklake   -   storage
+
+# Postgres extension that runs DuckDB inside Postgres: Postgres holds the DuckLake catalog, the data is Parquet in S3.
+pg_ducklake   https://github.com/relytcloud/pg_ducklake    v1.0.3   both
