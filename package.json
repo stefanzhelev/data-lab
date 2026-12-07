@@ -15,6 +15,7 @@
 		"dagster": "direnv exec dagster sh -c 'cd dagster && uv run dagster dev -m data_lab_dagster.definitions'",
 		"dagster:job": "direnv exec dagster sh -c 'cd dagster && uv run dagster job execute -m data_lab_dagster.definitions -j \"$0\" \"$@\"'",
 		"dbt:parse": "direnv exec dagster sh -c 'cd dbt && uv run dbt parse --profiles-dir .'",
+		"platforms:clone": "data-platforms/clone.sh",
 		"lint": "uv run ruff check . && uv run ruff format --check ."
 	}
 }
