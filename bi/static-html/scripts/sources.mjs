@@ -15,7 +15,7 @@
 //   sources/<source>/connection.sql      2. runs next: load files, define shared tables and views
 //   sources/<source>/**/<query>.sql      3. one result each -> .data/<source>/**/<query>.json
 //
-// Paths inside the SQL are relative to bi/static-html/ (e.g. '../../data/input/owid_energy.csv').
+// Paths inside the SQL are relative to bi/static-html/ (e.g. '../../some/file.csv').
 //
 // The raw tables are also saved to .cache/<source>.duckdb (not in git). With --cached they are read
 // from there instead of from their sources, for working on the queries without waiting for slow APIs

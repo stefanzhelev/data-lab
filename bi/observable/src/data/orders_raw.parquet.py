@@ -2,4 +2,5 @@
 # Same as bi/evidence/sources/orders/orders_raw.sql.
 from _raw import csv, write_parquet
 
-write_parquet(f"SELECT (row_number() OVER () + 1)::INTEGER AS source_row, * FROM {csv('orders', all_varchar=True)}")
+raw = csv("practice/orders", all_varchar=True)
+write_parquet(f"SELECT (row_number() OVER () + 1)::INTEGER AS source_row, * FROM {raw}")

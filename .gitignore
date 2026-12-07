@@ -24,8 +24,12 @@ infra/backend.hcl
 .vscode/
 
 # Local DuckLake test notes and scratch SQL (may hold real credentials)
-data/sql/ducklake.sql
-data/sql/README.md
+data-platforms/ducklake/ducklake.sql
+data-platforms/ducklake/README.md
+
+# The Jupyter practice notebooks' inputs (downloaded from R2) and outputs (bi/jupyter/inputs.py)
+bi/jupyter/.input/
+bi/jupyter/output/
 
 # Evidence (bi/evidence/.gitignore covers it too)
 bi/evidence/node_modules/

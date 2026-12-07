@@ -10,8 +10,9 @@ the electricity transition page (`/energy/electricity-transition/`, `bi/static-h
   replaces both in place, so a snapshot is named by the date it was taken, and `energy_snapshot` in
   `dbt_project.yml` picks one.
 - **sources → mart**: sources type the columns the mart uses; `energy_mart_country_year` keeps
-  countries plus `World` from 1985, with their continent (the same table as `data/input/owid_energy.csv`,
-  which the Evidence and marimo versions of the page still read). The page's own SQL derives the rest
+  countries plus `World` from 1985, with their continent (the same table as
+  `lab-input/energy/owid_energy.csv` in R2, which the Evidence, marimo and Observable versions of the page
+  read; see `bi/publish_input.py`). The page's own SQL derives the rest
   (the latest complete year, electricity by source). The mart is copied to
   `s3://data-lab-curated/owid-energy/mart/country_year.parquet` by the pipeline's curated step.
 - **Pipeline**: Dagster's `owid_energy_job` ([dagster/README.md](../../../dagster/README.md)) runs it

@@ -15,8 +15,8 @@ def _():
     import duckdb
     import marimo as mo
 
-    # <repo>/bi/marimo/notebooks/practice/this.py -> <repo>/data/input
-    INPUT = mo.notebook_dir().parents[3] / "data" / "input"
+    # The input CSVs, public in R2 (bi/publish_input.py)
+    INPUT = "https://data.stefanzhelev.com/lab-input/practice"
     return INPUT, alt, duckdb, mo
 
 
@@ -25,7 +25,9 @@ def _(mo):
     mo.md("""
     # Customer orders: from raw CSV to trusted revenue
 
-    Two small CSV drops (`data/input/customers.csv`, `data/input/orders.csv`) with about
+    Two small CSV drops
+    ([`customers.csv`](https://data.stefanzhelev.com/lab-input/practice/customers.csv),
+    [`orders.csv`](https://data.stefanzhelev.com/lab-input/practice/orders.csv)) with about
     15 planted defects: padded IDs, `£1,200.00` amounts, impossible dates, conflicting
     duplicates, unknown customers. The SQL below cleans what it can, **quarantines what it
     can't, with a reason**, and reconciles every input row. The
@@ -39,8 +41,7 @@ def _(INPUT, duckdb):
     VALID_STATUSES = ("shipped", "delivered", "refunded", "cancelled")
 
     def _csv(name):
-        path = (INPUT / f"{name}.csv").as_posix().replace("'", "''")
-        return f"read_csv('{path}', header = true, all_varchar = true)"
+        return f"read_csv('{INPUT}/{name}.csv', header = true, all_varchar = true)"
 
     # Raw text in, nothing coerced; source_row is the CSV line number.
     duckdb.sql(f"CREATE OR REPLACE TABLE orders_raw AS SELECT * FROM {_csv('orders')}")

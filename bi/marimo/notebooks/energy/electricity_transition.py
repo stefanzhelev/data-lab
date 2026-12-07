@@ -18,16 +18,14 @@ def _():
     import marimo as mo
     import pandas as pd
 
-    # One copy of the data: data/input/owid_energy.csv. Locally it's read from disk; in the
-    # browser (WASM export) there's no repo, so the same committed file is fetched from GitHub.
-    _name = "owid_energy.csv"
-    if sys.platform == "emscripten":
-        SOURCE = f"https://raw.githubusercontent.com/stefanzhelev/data-lab/main/data/input/{_name}"
-    else:
-        SOURCE = str(mo.notebook_dir().parents[3] / "data" / "input" / _name)
+    # One copy of the data, public in R2 (bi/publish_input.py): read from there locally and in the
+    # browser (WASM export) alike. Cloudflare, in front of R2, refuses Python's default User-Agent;
+    # in the browser the browser sends its own.
+    SOURCE = "https://data.stefanzhelev.com/lab-input/energy/owid_energy.csv"
+    _headers = {} if sys.platform == "emscripten" else {"storage_options": {"User-Agent": "data-lab marimo"}}
 
     # pandas does the download (DuckDB has no network access in the browser), then DuckDB owns the table.
-    duckdb.register("energy_csv", pd.read_csv(SOURCE))
+    duckdb.register("energy_csv", pd.read_csv(SOURCE, **_headers))
     _ = duckdb.sql("CREATE OR REPLACE TABLE energy AS SELECT * FROM energy_csv")  # no cell output
     return alt, mo
 

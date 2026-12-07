@@ -52,7 +52,7 @@
 	OWID's dataset by date and builds it with dbt (<a
 		href="https://github.com/stefanzhelev/data-lab/tree/main/dbt/models/owid-energy">dbt/models/owid-energy</a
 	>) into a DuckLake; the Evidence and marimo versions of this page read a fixed copy of it
-	(<code>data/input/owid_energy.csv</code>) with the same SQL.
+	(<a href="https://data.stefanzhelev.com/lab-input/energy/owid_energy.csv"><code>owid_energy.csv</code></a>) with the same SQL.
 </p>
 
 <div class="panel row">

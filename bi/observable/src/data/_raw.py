@@ -1,8 +1,7 @@
 """Shared by the data loaders in this folder: run a DuckDB query and write it to stdout as Parquet.
 
 Framework runs each loader at build time and serves its stdout as the file named by the loader
-(owid_energy.parquet.py -> owid_energy.parquet). Paths are resolved from this file, so the
-loaders work whatever folder `observable build` runs in.
+(owid_energy.parquet.py -> owid_energy.parquet). The input CSVs are public in R2 (bi/publish_input.py).
 """
 
 import sys
@@ -11,12 +10,12 @@ from pathlib import Path
 
 import duckdb
 
-INPUT = Path(__file__).resolve().parents[4] / "data" / "input"  # <repo>/bi/observable/src/data -> <repo>/data/input
+INPUT = "https://data.stefanzhelev.com/lab-input"
 
 
 def csv(name: str, *, all_varchar: bool = False) -> str:
-    path = (INPUT / f"{name}.csv").as_posix().replace("'", "''")
-    return f"read_csv('{path}', header = true{', all_varchar = true' if all_varchar else ''})"
+    """read_csv of lab-input/<name>.csv, e.g. csv("practice/orders")."""
+    return f"read_csv('{INPUT}/{name}.csv', header = true{', all_varchar = true' if all_varchar else ''})"
 
 
 def write_parquet(query: str) -> None:
