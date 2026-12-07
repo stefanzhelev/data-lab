@@ -23,8 +23,8 @@ items:                           # per-path overrides; notebooks show up without
   "notebooks/practice/customer_orders.py":
     title: Customer orders
     description: Cleaning, quarantining and reconciling a deliberately messy orders feed with DuckDB.
-    # Reads <repo>/data/input/*.csv from disk, so it runs at build time (WASM pages
-    # only get files from a public/ folder next to the notebook).
+    # DuckDB reads the CSVs from R2 (lab-input/practice/), so it runs at build time (DuckDB
+    # has no network access in the browser).
     mode: html
   "notebooks/energy":
     title: Energy
@@ -33,4 +33,4 @@ items:                           # per-path overrides; notebooks show up without
     title: Electricity transition
     description: Who is moving off fossil electricity? OWID energy data, runs in your browser; compare with the Evidence version.
     # html-wasm (the default): the country picker re-runs in the browser. In the browser the
-    # notebook fetches data/input/owid_energy.csv from GitHub (main), since it has no repo.
+    # notebook fetches lab-input/energy/owid_energy.csv from R2 with pandas.

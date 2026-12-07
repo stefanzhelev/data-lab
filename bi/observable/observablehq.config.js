@@ -1,5 +1,5 @@
 // Observable Framework version of the marimo gallery, published at stefanzhelev.com/observable/.
-// Same files (data/input/) and the same SQL as bi/marimo and bi/evidence.
+// Same files (R2, data.stefanzhelev.com/lab-input/) and the same SQL as bi/marimo and bi/evidence.
 // Options: https://observablehq.com/framework/config
 
 // The site wordmark (same as bi/evidence/static/data-lab.svg), inline so no file has to be copied.

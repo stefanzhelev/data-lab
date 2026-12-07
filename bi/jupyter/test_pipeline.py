@@ -12,7 +12,7 @@ The notebook defines five functions and hands its namespace to ``run_tests``:
     test_pipeline.run_tests(globals())                 # everything
 
 The tests check behaviour, not implementation: any helper functions and column
-order are up to you. Expected values come from data/input/*.csv (the same
+order are up to you. Expected values come from inputs.RAW: customers.csv and orders.csv (the same
 numbers practice_pandas.ipynb produces: 8 valid orders, 11 quarantined, 1 exact duplicate).
 """
 
@@ -27,8 +27,8 @@ from pathlib import Path
 import pandas as pd
 from pandas.api import types as ptypes
 
-ROOT = next(p for p in [Path.cwd(), *Path(__file__).resolve().parents] if (p / "data" / "input").is_dir())
-RAW = ROOT / "data" / "input"
+sys.path.insert(0, str(Path(__file__).resolve().parent))
+from inputs import RAW  # noqa: E402  customers.csv and orders.csv from R2, downloaded once
 
 VALID_STATUSES = {"shipped", "delivered", "refunded", "cancelled"}
 ORDER_LINES = 20  # data rows in orders.csv

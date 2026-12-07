@@ -6,7 +6,7 @@ toc: false
 # Stefan Zhelev · Observable
 
 The [marimo gallery](https://stefanzhelev.com/marimo/) rebuilt in
-[Observable Framework](https://observablehq.com/framework/): the same files from `data/input/` and
+[Observable Framework](https://observablehq.com/framework/): the same files (from [R2](https://data.stefanzhelev.com/lab-input/), via `bi/publish_input.py`) and
 the same SQL, so each dashboard can be compared with its [marimo](https://stefanzhelev.com/marimo/) version
 (and the electricity transition with its [Evidence](https://stefanzhelev.com/evidence/) one).
 

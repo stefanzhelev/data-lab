@@ -28,7 +28,7 @@ logs bucket's keys) from any folder; without it, runs go to a throwaway local fo
 ## Licence
 
 Code: [MIT](LICENSE). Data: synthetic orders data and [Our World in Data](https://github.com/owid/energy-data),
-both CC BY 4.0 ([`data/input/README.md`](data/input/README.md)), and
+both CC BY 4.0 ([`bi/publish_input.py`](bi/publish_input.py), which uploads them to R2), and
 [Eurostat](https://ec.europa.eu/eurostat) data, read from its API
 ([copyright notice](https://ec.europa.eu/eurostat/web/main/help/copyright-notice): CC BY 4.0, reuse
 with the source acknowledged). The other sources' terms are in their dbt pipelines' READMEs.
