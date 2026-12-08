@@ -1,0 +1,66 @@
+version: 2
+
+# The data platforms benchmark: the same TPC-H pipeline on each platform (README.md). Every model is a
+# table in the platform's hot storage; the tests below are the same on every platform.
+models:
+  - name: plat_stg_region
+    columns:
+      - name: region_key
+        data_tests: [unique, not_null]
+  - name: plat_stg_nation
+    columns:
+      - name: nation_key
+        data_tests: [unique, not_null]
+      - name: region_key
+        data_tests:
+          - relationships: {arguments: {to: ref('plat_stg_region'), field: region_key}}
+  - name: plat_stg_supplier
+    columns:
+      - name: supplier_key
+        data_tests: [unique, not_null]
+  - name: plat_stg_customer
+    columns:
+      - name: customer_key
+        data_tests: [unique, not_null]
+      - name: market_segment
+        data_tests:
+          - accepted_values:
+              arguments: {values: [AUTOMOBILE, BUILDING, FURNITURE, HOUSEHOLD, MACHINERY]}
+  - name: plat_stg_orders
+    columns:
+      - name: order_key
+        data_tests: [unique, not_null]
+      - name: customer_key
+        data_tests:
+          - relationships: {arguments: {to: ref('plat_stg_customer'), field: customer_key}}
+  - name: plat_stg_lineitem
+    columns:
+      - name: order_key
+        data_tests:
+          - not_null
+          - relationships: {arguments: {to: ref('plat_stg_orders'), field: order_key}}
+      - name: return_flag
+        data_tests:
+          - accepted_values: {arguments: {values: [A, N, R]}}
+      - name: line_status
+        data_tests:
+          - accepted_values: {arguments: {values: [F, O]}}
+  - name: plat_int_order_lines
+    description: Every order line with its order, customer, nation and region.
+    columns:
+      - name: revenue
+        data_tests: [not_null]
+  - name: plat_mart_pricing_summary
+    description: Quantities and prices by return flag and line status (TPC-H query 1, every line).
+  - name: plat_mart_revenue_by_nation_month
+    description: Revenue and orders by the customer's region and nation and the order's month.
+  - name: plat_mart_customer_value
+    description: One row per customer who ordered.
+    columns:
+      - name: customer_key
+        data_tests: [unique, not_null]
+  - name: plat_mart_supplier_delivery
+    description: Late lines and transit days per supplier.
+    columns:
+      - name: supplier_key
+        data_tests: [unique, not_null]

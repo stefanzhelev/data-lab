@@ -1,11 +1,13 @@
 """The Dagster definitions: a smoke-test job that only logs, the smoke-test dbt models in ../dbt as
-assets, and one pipeline per data source (pipeline.py: raw -> lake -> curated -> page data).
+assets, one pipeline per data source (pipeline.py: raw -> lake -> curated -> page data), and the data
+platforms benchmark (platforms.py: data_platforms_job, one partition per platform).
 
 Run from the dagster/ folder:
     dagster job execute -m data_lab_dagster.definitions -j smoke_job
     dagster job execute -m data_lab_dagster.definitions -j dbt_job
     dagster job execute -m data_lab_dagster.definitions -j <group>_job   # e.g. anthropic_economic_index_job
     dagster job execute -m data_lab_dagster.definitions -j <group>_job --tags '{"snapshot": "2026-12-05"}'
+    dagster job execute -m data_lab_dagster.definitions -j data_platforms_job --tags '{"dagster/partition": "duckdb"}'
 """
 
 import os
@@ -15,6 +17,7 @@ import sys
 import dagster as dg
 from dagster_dbt import DbtCliResource, dbt_assets
 
+from data_lab_dagster import platforms
 from data_lab_dagster.pipeline import Source, build, dbt_project
 
 dbt_project.prepare_if_dev()  # parses the manifest under `dagster dev`; CI runs `dbt parse` first
@@ -59,7 +62,7 @@ dbt_job = dg.define_asset_job("dbt_job", selection=dg.AssetSelection.assets(dbt_
 pipelines = [build(source) for source in SOURCES]
 
 defs = dg.Definitions(
-    jobs=[smoke_job, dbt_job, *(job for _, job in pipelines)],
-    assets=[dbt_models, *(asset for assets, _ in pipelines for asset in assets)],
+    jobs=[smoke_job, dbt_job, *(job for _, job in pipelines), platforms.job],
+    assets=[dbt_models, *(asset for assets, _ in pipelines for asset in assets), *platforms.assets],
     resources={"dbt": DbtCliResource(project_dir=dbt_project)},
 )

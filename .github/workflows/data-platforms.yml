@@ -1,0 +1,114 @@
+name: Data platforms
+
+# The data platforms benchmark (dagster/data_lab_dagster/platforms.py, data-platforms/README.md): the
+# same TPC-H pipeline, raw to curated, on one platform or all of them, each repeat on a fresh runner.
+# Each run is data-platforms/run.sh, as on Hugging Face Jobs: its log records the runner's resources,
+# what it has before the run (CPU, RAM, disk) and what the run used of them (sampled every second), also
+# in the job summary and as an artifact. The run's own record (timings per model and test) goes to the
+# curated bucket next to its marts, and the usage summary next to it, under the same label.
+# Secrets: those of the Dagster workflow, plus SNOWFLAKE_ACCOUNT, SNOWFLAKE_USER and SNOWFLAKE_PRIVATE_KEY.
+# On demand only (Actions tab > Data platforms > Run workflow).
+
+on:
+  workflow_dispatch:
+    inputs:
+      platform:
+        description: Platform (the job's partition)
+        type: choice
+        options: [all, duckdb, ducklake, clickhouse, snowflake]
+        default: duckdb
+      scale:
+        description: TPC-H scale factor (1 = about 6 million order lines)
+        type: choice
+        options: ['0.1', '1', '10']
+        default: '1'
+      repeats:
+        description: Runs per platform, each on a fresh runner
+        type: choice
+        options: ['1', '3', '5']
+        default: '1'
+
+permissions:
+  contents: read
+
+jobs:
+  plan:
+    runs-on: ubuntu-latest
+    outputs:
+      platforms: ${{ steps.plan.outputs.platforms }}
+      repeats: ${{ steps.plan.outputs.repeats }}
+      scale: ${{ steps.plan.outputs.scale }}
+    steps:
+      - id: plan
+        env:
+          PLATFORM: ${{ inputs.platform }}
+          REPEATS: ${{ inputs.repeats }}
+          SCALE: ${{ inputs.scale }}
+        run: |
+          [ "$PLATFORM" = all ] && PLATFORM=duckdb,ducklake,clickhouse,snowflake
+          echo "platforms=[\"${PLATFORM//,/\",\"}\"]" >>"$GITHUB_OUTPUT"
+          echo "repeats=[$(seq -s, 1 "$REPEATS")]" >>"$GITHUB_OUTPUT"
+          echo "scale=$SCALE" >>"$GITHUB_OUTPUT"
+          cat "$GITHUB_OUTPUT"
+
+  run:
+    needs: plan
+    name: ${{ matrix.platform }} sf${{ needs.plan.outputs.scale }} (${{ matrix.repeat }})
+    runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      # One at a time, so runs don't share the buckets' bandwidth or Snowflake's warehouse.
+      max-parallel: 1
+      matrix:
+        platform: ${{ fromJSON(needs.plan.outputs.platforms) }}
+        repeat: ${{ fromJSON(needs.plan.outputs.repeats) }}
+    env:
+      PLATFORMS_COMPUTE: github-actions
+      PLATFORMS_RUN_LABEL: gha-${{ github.run_id }}-${{ matrix.platform }}-${{ matrix.repeat }}
+      DAGSTER_HOME: ${{ github.workspace }}/dagster/dagster_home
+      AWS_CONFIG_FILE: ${{ github.workspace }}/dagster/aws_config
+      DAGSTER_DB_HOST: ${{ secrets.DAGSTER_DB_HOST }}
+      DAGSTER_DB_NAME: ${{ secrets.DAGSTER_DB_NAME }}
+      DAGSTER_DB_USERNAME: ${{ secrets.DAGSTER_DB_USERNAME }}
+      DAGSTER_DB_PASSWORD: ${{ secrets.DAGSTER_DB_PASSWORD }}
+      DAGSTER_S3_BUCKET: ${{ secrets.DAGSTER_S3_BUCKET }}
+      DAGSTER_S3_ENDPOINT: ${{ secrets.DAGSTER_S3_ENDPOINT }}
+      DAGSTER_S3_REGION: ${{ secrets.DAGSTER_S3_REGION }}
+      DAGSTER_S3_ACCESS_KEY: ${{ secrets.DAGSTER_S3_ACCESS_KEY }}
+      DAGSTER_S3_SECRET_ACCESS_KEY: ${{ secrets.DAGSTER_S3_SECRET_ACCESS_KEY }}
+      DATALAB_S3_ENDPOINT: ${{ secrets.DATALAB_S3_ENDPOINT }}
+      DATALAB_S3_REGION: ${{ secrets.DATALAB_S3_REGION }}
+      DATALAB_S3_ACCESS_KEY: ${{ secrets.DATALAB_S3_ACCESS_KEY }}
+      DATALAB_S3_SECRET_ACCESS_KEY: ${{ secrets.DATALAB_S3_SECRET_ACCESS_KEY }}
+      DATALAB_S3_RAW_BUCKET: ${{ secrets.DATALAB_S3_RAW_BUCKET }}
+      DATALAB_S3_CURATED_BUCKET: ${{ secrets.DATALAB_S3_CURATED_BUCKET }}
+      DUCKLAKE_DB_HOST: ${{ secrets.DUCKLAKE_DB_HOST }}
+      DUCKLAKE_DB_NAME: ${{ secrets.DUCKLAKE_DB_NAME }}
+      DUCKLAKE_DB_USERNAME: ${{ secrets.DUCKLAKE_DB_USERNAME }}
+      DUCKLAKE_DB_PASSWORD: ${{ secrets.DUCKLAKE_DB_PASSWORD }}
+      SNOWFLAKE_ACCOUNT: ${{ secrets.SNOWFLAKE_ACCOUNT }}
+      SNOWFLAKE_USER: ${{ secrets.SNOWFLAKE_USER }}
+      SNOWFLAKE_PRIVATE_KEY: ${{ secrets.SNOWFLAKE_PRIVATE_KEY }}
+      # The compute log manager has no credential settings: boto3 reads only the AWS_* names.
+      AWS_ACCESS_KEY_ID: ${{ secrets.DAGSTER_S3_ACCESS_KEY }}
+      AWS_SECRET_ACCESS_KEY: ${{ secrets.DAGSTER_S3_SECRET_ACCESS_KEY }}
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          persist-credentials: false
+      - uses: astral-sh/setup-uv@v6
+      # The stack and the ClickHouse and Snowflake adapters; not the dev group.
+      - run: uv sync --locked --no-dev --group platforms
+      # Resources available, the run, resources used: the same script as on Hugging Face Jobs.
+      - name: Run ${{ matrix.platform }} at sf${{ needs.plan.outputs.scale }}
+        # Inputs through env, not pasted into the script.
+        env:
+          PLATFORMS_OUT: ${{ runner.temp }}/platforms
+          PLATFORM: ${{ matrix.platform }}
+          SCALE: ${{ needs.plan.outputs.scale }}
+        run: data-platforms/run.sh "$PLATFORM" "$SCALE"
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: resources-${{ matrix.platform }}-sf${{ needs.plan.outputs.scale }}-${{ matrix.repeat }}
+          path: ${{ runner.temp }}/platforms/

@@ -8,6 +8,11 @@ test-paths: ["tests"]
 target-path: target
 clean-targets: [target]
 
+# The data platforms benchmark (models/data-platforms/, macros/plat.sql): Snowflake's stages before a
+# run, the marts to parquet after it. Both do nothing in runs without the benchmark's models.
+on-run-start: ["{{ plat_setup() }}"]
+on-run-end: ["{{ plat_export(results) }}"]
+
 vars:
   # The S3-backed pipelines share two Hugging Face S3 buckets (same endpoint and keys, DATALAB_S3_*),
   # each with one folder per data source, named like its models/ folder: DATALAB_S3_RAW_BUCKET
@@ -78,3 +83,8 @@ models:
     world-bank-findex:
       +schema: findex
       +meta: {dagster: {group: world_bank_findex}}
+    # The data platforms benchmark: the same TPC-H pipeline on each platform, one dbt target per
+    # platform (macros/plat.sql). Schema plat on all of them: in the DuckLake on --target lake.
+    data-platforms:
+      +schema: plat
+      +meta: {dagster: {group: data_platforms}}

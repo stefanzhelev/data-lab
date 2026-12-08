@@ -106,6 +106,16 @@ export const cards = [
 			'Dagster’s lineage view as a static page: every asset from raw files to page data, its last materialization, its dbt checks and the latest runs, exported to JSON.'
 	},
 	{
+		title: 'Data Platforms Compared',
+		href: '/data-stack/data-platforms/',
+		published: '2026-12-08',
+		topic: 'Data Engineering',
+		stack: ['dagster', 'dbt', 'ducklake', 'duckdb', 'clickhouse', 'snowflake', 'iceberg', 'claude-code'],
+		description:
+			'The same raw-to-curated pipeline on DuckDB, DuckLake, ClickHouse and Snowflake, run on GitHub Actions and Hugging Face Jobs: speed, cost and effort compared. In progress.',
+		source: 'data-platforms'
+	},
+	{
 		title: 'Static BI as Code',
 		href: '/data-stack/static-bi/',
 		published: '2026-12-02',
