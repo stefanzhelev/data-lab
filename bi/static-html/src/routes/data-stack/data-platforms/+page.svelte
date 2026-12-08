@@ -1,6 +1,7 @@
 <script>
 	// Data Platforms Compared: one TPC-H pipeline, raw to curated, on several platforms (hot storage + compute;
-	// cold storage is always the Hugging Face S3 buckets), run on GitHub Actions and Hugging Face Jobs.
+	// cold storage is always the Hugging Face S3 buckets), measured on Hugging Face Jobs only: the same
+	// hardware every run, so the platforms are what differs (no runtime comparison: the article is about platforms).
 	// The numbers come from the runs' records (sources/data-platforms/, read by +page.js); the findings' prose
 	// quotes them from findings.json, so it follows the data when runs are added, but re-read it after a new
 	// scale or platform. The pipeline: dbt/models/data-platforms/, dagster/data_lab_dagster/platforms.py,
@@ -66,6 +67,7 @@
 		{ name: 'Snowflake', what: 'once the AWS us-east-1 account is set up.' },
 		{ name: 'Scale', what: 'the same runs at sf10 and sf100, until a platform no longer fits the machine.' },
 		{ name: 'Re-runs', what: 'nothing changed, and one new snapshot: where persisted tables such as DuckLake’s should pay off.' },
+		{ name: 'DuckLake’s catalog', what: 'in the region of the buckets: it is in Postgres in us-east-2 today, a region away from its data.' },
 		{ name: 'Cost', what: 'per run (compute minutes, requests) and per month at rest (catalog, stored tables).' },
 		{ name: 'DuckLake as Iceberg', what: 'the extra step, and what it costs.' }
 	];
@@ -86,14 +88,14 @@
 
 <aside class="callout">
 	<strong>First results: TPC-H at scale factor 1, {f.runs} runs, last on {f.last_run}.</strong>
-	Three runs per platform on GitHub Actions and on Hugging Face Jobs, each on a fresh machine. Snowflake, larger scales, re-runs and
-	cost are still to come.
+	Three runs per platform, each in a fresh container on the same hardware: {f.cpus} CPUs and {f.memory_gb} GB ({f.cpu_model}),
+	in the cloud region of the buckets. Snowflake, larger scales, re-runs and cost are still to come.
 </aside>
 
 <div class="kpis">
-	<BigValue title="DuckDB in memory, GitHub Actions" value={f.duckdb_gha} fmt="num1" suffix=" s" />
-	<BigValue title="DuckLake, GitHub Actions" value={f.ducklake_gha} fmt="num1" suffix=" s" />
-	<BigValue title="DuckLake, Hugging Face Jobs" value={f.ducklake_hf} fmt="num1" suffix=" s" />
+	<BigValue title="DuckDB in memory" value={f.duckdb} fmt="num1" suffix=" s" />
+	<BigValue title="ClickHouse" value={f.clickhouse} fmt="num1" suffix=" s" />
+	<BigValue title="DuckLake" value={f.ducklake} fmt="num1" suffix=" s" />
 </div>
 
 <h2>Raw to curated, at scale factor 1</h2>
@@ -105,53 +107,45 @@
 	<Chart
 		name="data-platforms-dbt-time"
 		data={data.dbt_time}
-		label="Median dbt time, raw to curated, TPC-H sf1, by platform and where it ran"
-		height={240}
-		option={barChart(data.dbt_time, { grouped: true, xName: 'Seconds (median of 3 runs)', fmt: 'num0', unit: ' s' })}
+		label="Median dbt time, raw to curated, TPC-H sf1, by platform"
+		height={200}
+		option={barChart(data.dbt_time, { xName: 'Seconds (median of 3 runs)', fmt: 'num0', unit: ' s' })}
 	/>
 </div>
 
 <h2>Findings</h2>
 <ol class="findings">
 	<li>
-		<strong>Persisted tables cost time when storage is far away.</strong> DuckLake took {f.ducklake_gha} s on GitHub Actions,
-		{f.ducklake_vs_duckdb_gha}× in-memory DuckDB’s {f.duckdb_gha} s. Every table it builds is written to S3 as parquet, with its
-		catalog in Postgres, and every test reads it back: its tests alone took {f.ducklake_tests_gha} s, against {f.duckdb_tests_gha} s in
-		memory. That is the price of tables that outlive the run; re-runs, where it should pay back, are next.
+		<strong>Nothing beats keeping it all in memory, at this size.</strong> In-memory DuckDB read the raw files once, built and tested
+		everything in RAM and wrote the curated parquet in {f.duckdb} s, using {f.duckdb_mem} GB. Nothing survives the run but the
+		curated files, which is all a pipeline that rebuilds from raw every time needs.
 	</li>
 	<li>
-		<strong>Being next to the data matters most for DuckLake.</strong> On Hugging Face Jobs, which run in AWS us-east-1 beside the
-		buckets, DuckLake took {f.ducklake_hf} s: {f.ducklake_gha_vs_hf}× faster than on GitHub’s runners, which run on Azure. In-memory
-		DuckDB reads the raw files once and barely noticed where it ran ({f.duckdb_gha} s and {f.duckdb_hf} s).
+		<strong>Persisted tables cost {f.ducklake_vs_duckdb}× the time.</strong> DuckLake took {f.ducklake} s. Every table it builds is
+		written to S3 as parquet and registered in its Postgres catalog, and every test reads it back: models took {f.ducklake_models} s
+		against {f.duckdb_models} s in memory, tests {f.ducklake_tests} s against {f.duckdb_tests} s. It used the least memory
+		({f.ducklake_mem} GB), because the data lives in storage, not RAM. What it buys is tables that outlive the run, with snapshots
+		and time travel, which anyone with the catalog can query; re-runs, where that should pay back, are next.
 	</li>
 	<li>
-		<strong>ClickHouse needs more CPUs to catch up.</strong> It took {f.clickhouse_gha} s on GitHub’s 4 CPUs, which it kept almost
-		fully busy, and {f.clickhouse_hf} s on Hugging Face’s 8. At this size, in-memory DuckDB is still faster on both.
-	</li>
-	<li>
-		<strong>The orchestrator costs more than the work.</strong> The Dagster step around dbt took {f.overhead_min}–{f.overhead_max} s
-		longer than dbt itself, mostly writing every dbt event to its run history in Postgres. The times here are dbt’s own; the
-		overhead is recorded apart.
-	</li>
-	<li>
-		<strong>GitHub Actions does not give you the same machine twice.</strong> Its {f.gha_runs} runs landed on
-		{f.gha_cpu_models} different CPU models; Hugging Face Jobs gave every run the same one, and much tighter ranges (see the table).
-		Results from shared runners need repeats, medians and the CPU model next to them.
+		<strong>ClickHouse is close behind, and works harder for it.</strong> {f.clickhouse} s, {f.clickhouse_vs_duckdb}× DuckDB’s, with
+		the CPUs busier (peak {f.clickhouse_cpu}% against {f.duckdb_cpu}%) and more memory ({f.clickhouse_mem} GB). A server takes its
+		queries over HTTP and keeps its tables on disk, where DuckDB runs inside the dbt process.
 	</li>
 	<li>
 		<strong>The same SQL is not the same everywhere.</strong> In ClickHouse, a column alias shadows the column it is named after, so
 		<code>sum(revenue) as revenue</code> turned a later <code>sum(revenue * (1 + tax))</code> into an aggregate of an aggregate; the
 		fix is the rule that applies anyway, never naming an aggregate after its column (<code>sum_revenue</code>). And ClickHouse’s cast
 		to decimal truncates where DuckDB’s rounds: the reconciliation test caught 10,000 customer totals drifting apart, so every total
-		is now rounded before its cast.
+		is now rounded before its cast. One dbt project ran on all three platforms, with two macros for what differs (reading and
+		writing S3) and these two fixes.
 	</li>
 </ol>
 
 <h2>All results</h2>
 <p>
 	Medians over the runs. Model and test seconds are summed over dbt’s nodes, which run four at a time, so they can add up to more than
-	the dbt time. Memory is what the run added to the machine’s use; CPU peak is a share of all the machine’s CPUs (on Hugging Face
-	Jobs, of the container’s limit).
+	the dbt time. Memory is what the run added to the container’s use; CPU peak is a share of its {f.cpus} CPUs.
 </p>
 <DataTable
 	name="data-platforms-results"
@@ -159,7 +153,6 @@
 	rows={Infinity}
 	columns={[
 		{ key: 'platform', label: 'Platform' },
-		{ key: 'compute', label: 'Where' },
 		{ key: 'scale', label: 'Scale' },
 		{ key: 'runs', label: 'Runs' },
 		{ key: 'dbt_seconds', label: 'dbt (s)', fmt: 'num1' },
@@ -168,29 +161,10 @@
 		{ key: 'model_seconds', label: 'Models (s)', fmt: 'num1' },
 		{ key: 'test_seconds', label: 'Tests (s)', fmt: 'num1' },
 		{ key: 'export_seconds', label: 'Export (s)', fmt: 'num1' },
-		{ key: 'step_seconds', label: 'Dagster step (s)' },
 		{ key: 'mem_used_gb', label: 'Memory (GB)', fmt: 'num1' },
-		{ key: 'cpu_pct_peak', label: 'CPU peak (%)' },
-		{ key: 'cpus', label: 'CPUs' }
+		{ key: 'cpu_pct_peak', label: 'CPU peak (%)' }
 	]}
 />
-
-<h3>The machines</h3>
-<DataTable
-	name="data-platforms-cpu-models"
-	table={data.cpu_models}
-	rows={Infinity}
-	columns={[
-		{ key: 'compute', label: 'Where' },
-		{ key: 'cpu_model', label: 'CPU model' },
-		{ key: 'runs', label: 'Runs' }
-	]}
-/>
-<p class="note">
-	GitHub Actions: the standard runner for public repositories, 4 CPUs and 16 GB. Hugging Face Jobs: the <code>cpu-upgrade</code>
-	flavour, a container limited to 8 CPUs and 32 GB. Each log records what the machine has before the run and, every second, what
-	the run uses of it; in a container, its own limits and use rather than the shared host’s.
-</p>
 
 <h2>The platforms</h2>
 <div class="table-wrap">
@@ -218,9 +192,13 @@
 <p>
 	In dbt, each platform is a target in <code>profiles.yml</code>. The models don’t change between targets; where the SQL dialects
 	differ, for example reading a raw file from S3 or writing the curated parquet, a macro is dispatched per adapter. In Dagster, the
-	benchmark is one job, and each platform is a partition of its assets: raw files, the dbt build, the curated files. The same script
-	runs it on GitHub Actions and on Hugging Face Jobs. The time that counts is dbt’s own, from the first raw read to the last curated
-	file.
+	benchmark is one job, and each platform is a partition of its assets: raw files, the dbt build, the curated files.
+</p>
+<p>
+	Every run is a fresh Hugging Face Jobs container with the same hardware, in the AWS region of the buckets, so the platforms differ
+	and the machine does not. ClickHouse runs as a server inside the same container. The time that counts is dbt’s own, from the first
+	raw read to the last curated file, without the orchestrator around it. The container records its limits before the run and, every
+	second, what the run uses of them.
 </p>
 
 <h2>Next</h2>
@@ -243,10 +221,6 @@
 	.list li,
 	.findings li {
 		margin-bottom: 0.6rem;
-	}
-	.note {
-		font-size: 0.85rem;
-		color: var(--muted);
 	}
 	.callout {
 		margin: 1.25rem 0;

@@ -1,28 +1,34 @@
--- One row: the numbers the findings quote, at sf1 (medians).
+-- One row: the numbers the page quotes, at sf1 (medians), and the machine every run had.
 WITH m AS (
-    SELECT platform_key, compute, median(dbt_seconds) AS dbt, median(test_seconds) AS tests
+    SELECT
+        platform_key,
+        median(dbt_seconds) AS dbt,
+        median(model_seconds) AS models,
+        median(test_seconds) AS tests,
+        median(mem_used_gb) AS mem,
+        median(cpu_pct_peak) AS cpu
     FROM runs WHERE scale = 1 GROUP BY ALL
-),
-g AS (SELECT * FROM m WHERE compute = 'GitHub Actions'),
-h AS (SELECT * FROM m WHERE compute = 'Hugging Face Jobs')
+)
 SELECT
     (SELECT count(*) FROM runs WHERE scale = 1) AS runs,
-    (SELECT round(dbt, 1) FROM g WHERE platform_key = 'duckdb') AS duckdb_gha,
-    (SELECT round(dbt, 1) FROM h WHERE platform_key = 'duckdb') AS duckdb_hf,
-    (SELECT round(dbt, 1) FROM g WHERE platform_key = 'clickhouse') AS clickhouse_gha,
-    (SELECT round(dbt, 1) FROM h WHERE platform_key = 'clickhouse') AS clickhouse_hf,
-    (SELECT round(dbt, 1) FROM g WHERE platform_key = 'ducklake') AS ducklake_gha,
-    (SELECT round(dbt, 1) FROM h WHERE platform_key = 'ducklake') AS ducklake_hf,
-    (SELECT round(tests, 0) FROM g WHERE platform_key = 'ducklake') AS ducklake_tests_gha,
-    (SELECT round(tests, 0) FROM h WHERE platform_key = 'ducklake') AS ducklake_tests_hf,
-    (SELECT round(tests, 1) FROM g WHERE platform_key = 'duckdb') AS duckdb_tests_gha,
-    round((SELECT dbt FROM g WHERE platform_key = 'ducklake') / (SELECT dbt FROM g WHERE platform_key = 'duckdb'), 0)
-        AS ducklake_vs_duckdb_gha,
-    round((SELECT dbt FROM g WHERE platform_key = 'ducklake') / (SELECT dbt FROM h WHERE platform_key = 'ducklake'), 1)
-        AS ducklake_gha_vs_hf,
-    (SELECT round(min(step_seconds - dbt_seconds), 0) FROM runs WHERE scale = 1) AS overhead_min,
-    (SELECT round(max(step_seconds - dbt_seconds), 0) FROM runs WHERE scale = 1) AS overhead_max,
-    (SELECT count(DISTINCT cpu_model) FROM runs WHERE compute = 'GitHub Actions') AS gha_cpu_models,
-    (SELECT count(*) FROM runs WHERE compute = 'GitHub Actions') AS gha_runs,
-    (SELECT count(DISTINCT cpu_model) FROM runs WHERE compute = 'Hugging Face Jobs') AS hf_cpu_models,
+    (SELECT round(dbt, 1) FROM m WHERE platform_key = 'duckdb') AS duckdb,
+    (SELECT round(dbt, 1) FROM m WHERE platform_key = 'clickhouse') AS clickhouse,
+    (SELECT round(dbt, 1) FROM m WHERE platform_key = 'ducklake') AS ducklake,
+    round((SELECT dbt FROM m WHERE platform_key = 'ducklake') / (SELECT dbt FROM m WHERE platform_key = 'duckdb'), 1)
+        AS ducklake_vs_duckdb,
+    round((SELECT dbt FROM m WHERE platform_key = 'clickhouse') / (SELECT dbt FROM m WHERE platform_key = 'duckdb'), 1)
+        AS clickhouse_vs_duckdb,
+    (SELECT round(tests, 1) FROM m WHERE platform_key = 'ducklake') AS ducklake_tests,
+    (SELECT round(tests, 1) FROM m WHERE platform_key = 'duckdb') AS duckdb_tests,
+    (SELECT round(models, 1) FROM m WHERE platform_key = 'ducklake') AS ducklake_models,
+    (SELECT round(models, 1) FROM m WHERE platform_key = 'duckdb') AS duckdb_models,
+    (SELECT round(mem, 1) FROM m WHERE platform_key = 'duckdb') AS duckdb_mem,
+    (SELECT round(mem, 1) FROM m WHERE platform_key = 'clickhouse') AS clickhouse_mem,
+    (SELECT round(mem, 1) FROM m WHERE platform_key = 'ducklake') AS ducklake_mem,
+    (SELECT round(cpu, 0) FROM m WHERE platform_key = 'duckdb') AS duckdb_cpu,
+    (SELECT round(cpu, 0) FROM m WHERE platform_key = 'clickhouse') AS clickhouse_cpu,
+    (SELECT round(cpu, 0) FROM m WHERE platform_key = 'ducklake') AS ducklake_cpu,
+    (SELECT max(cpus)::INTEGER FROM runs) AS cpus,
+    (SELECT round(max(memory_gb), 0)::INTEGER FROM runs) AS memory_gb,
+    (SELECT string_agg(DISTINCT cpu_model, ', ') FROM runs) AS cpu_model,
     (SELECT max(started)::DATE FROM runs)::VARCHAR AS last_run;

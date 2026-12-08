@@ -1,7 +1,8 @@
--- The benchmark's runs: one row per successful run on GitHub Actions or Hugging Face Jobs at sf1 or more
--- (laptop runs and the sf0.1 smoke tests were development), with what it used of the machine where the
--- run saved a usage summary. A usage summary without `scope` comes from before machine.py measured a
--- container's own use, so on Hugging Face Jobs it is the shared host's and is left out.
+-- The benchmark's runs: one row per successful run on Hugging Face Jobs at sf1 or more, with what it used
+-- of its container. Only Hugging Face Jobs: every run gets the same hardware, so the platforms are compared
+-- on equal terms (GitHub Actions' runners change CPU from run to run; laptop runs and the sf0.1 smoke tests
+-- were development). A usage summary without `scope` comes from before machine.py measured a container's
+-- own use (it is the shared host's), so it is left out.
 -- Records are runs/<time>_<run id>.json (they start with the year), usage summaries runs/<label>_usage.json.
 CREATE TABLE record AS
 SELECT content::JSON AS j
@@ -25,14 +26,11 @@ SELECT
         WHEN 'clickhouse' THEN 'ClickHouse'
         WHEN 'snowflake' THEN 'Snowflake'
     END AS platform,
-    CASE j ->> '$.machine.compute'
-        WHEN 'github-actions' THEN 'GitHub Actions'
-        WHEN 'hf-jobs' THEN 'Hugging Face Jobs'
-    END AS compute,
     (j ->> '$.scale')::DOUBLE AS scale,
     (j ->> '$.started')::TIMESTAMP AS started,
     j ->> '$.machine.cpu_model' AS cpu_model,
-    coalesce((j ->> '$.machine.cgroup.cpus')::DOUBLE, (j ->> '$.machine.cpus')::DOUBLE) AS cpus,
+    (j ->> '$.machine.cgroup.cpus')::DOUBLE AS cpus,
+    (j ->> '$.machine.cgroup.memory_gb')::DOUBLE AS memory_gb,
     (j ->> '$.dbt.elapsed_seconds')::DOUBLE AS dbt_seconds,
     (j ->> '$.dbt.seconds_by_kind.model')::DOUBLE AS model_seconds,
     (j ->> '$.dbt.seconds_by_kind.test')::DOUBLE AS test_seconds,
@@ -43,7 +41,7 @@ SELECT
 FROM record
 LEFT JOIN usage AS u
     ON u.label = j ->> '$.machine.label'
-    AND (u.scope IS NOT NULL OR j ->> '$.machine.compute' = 'github-actions')
+    AND u.scope IS NOT NULL
 WHERE j ->> '$.status' = 'success'
   AND (j ->> '$.scale')::DOUBLE >= 1
-  AND j ->> '$.machine.compute' IN ('github-actions', 'hf-jobs');
+  AND j ->> '$.machine.compute' = 'hf-jobs';

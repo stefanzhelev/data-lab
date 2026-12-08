@@ -112,7 +112,7 @@ export const cards = [
 		topic: 'Data Engineering',
 		stack: ['dagster', 'dbt', 'ducklake', 'duckdb', 'clickhouse', 'snowflake', 'iceberg', 'claude-code'],
 		description:
-			'One raw-to-curated pipeline on in-memory DuckDB, DuckLake and ClickHouse, run on GitHub Actions and Hugging Face Jobs: why persisted tables cost time far from storage, and what the runners hide.',
+			'One raw-to-curated pipeline on in-memory DuckDB, DuckLake and ClickHouse, on the same machine: what persisted tables cost, and where the same SQL behaves differently.',
 		source: 'data-platforms'
 	},
 	{
