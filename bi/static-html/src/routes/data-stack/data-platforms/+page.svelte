@@ -31,7 +31,7 @@
 	 */
 	const PLATFORMS = [
 		{
-			label: 'DuckDB in memory',
+			label: 'DuckDB',
 			logos: ['duckdb'],
 			hot: 'None: tables live in memory for one run',
 			compute: 'DuckDB (dbt-duckdb)',

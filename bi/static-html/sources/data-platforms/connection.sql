@@ -21,7 +21,7 @@ CREATE TABLE runs AS
 SELECT
     j ->> '$.platform' AS platform_key,
     CASE j ->> '$.platform'
-        WHEN 'duckdb' THEN 'DuckDB in memory'
+        WHEN 'duckdb' THEN 'DuckDB'
         WHEN 'ducklake' THEN 'DuckLake'
         WHEN 'clickhouse' THEN 'ClickHouse'
         WHEN 'snowflake' THEN 'Snowflake'
