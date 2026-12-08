@@ -112,7 +112,7 @@ export const cards = [
 		topic: 'Data Engineering',
 		stack: ['dagster', 'dbt', 'ducklake', 'duckdb', 'clickhouse', 'snowflake', 'iceberg', 'claude-code'],
 		description:
-			'One raw-to-curated pipeline on in-memory DuckDB, ClickHouse, DuckLake and DuckLake published as Iceberg, on the same machine: where the time goes, and what each extra layer buys for it.',
+			'One raw-to-curated pipeline on in-memory DuckDB, ClickHouse, DuckLake, DuckLake published as Iceberg and Snowflake: where the time goes, and what each extra layer buys for it.',
 		source: 'data-platforms'
 	},
 	{

@@ -78,17 +78,21 @@
 			label: 'Snowflake',
 			logos: ['snowflake'],
 			hot: 'Snowflake tables (its own storage, on AWS)',
-			compute: 'A Snowflake warehouse on AWS us-east-1 (dbt-snowflake)',
+			compute: 'An XSMALL Snowflake warehouse on AWS us-east-1 (dbt-snowflake)',
 			keeps: 'Every table, in Snowflake’s storage',
 			readers: 'Anyone with a Snowflake role',
 			history: 'Time Travel: 1 day on Standard, up to 90 on Enterprise',
 			runs: 'Nothing to run; billed per second of warehouse and per TB stored',
-			why: 'The managed warehouse, in the region of the Hugging Face buckets, reading and writing them through S3-compatible stages.'
+			why: 'The managed warehouse, in the region of the buckets. It cannot use the Hugging Face S3 endpoint, so the raw files go in and the marts come out through its internal stages, and that copying counts in its time.'
 		}
 	];
 
 	/** The steps of the pipeline, in order, as steps.json names them. */
 	const STEPS = [
+		{
+			name: 'Copy raw into Snowflake',
+			what: 'Snowflake only: the six raw files copied from the bucket into its internal stage, since it cannot read the Hugging Face S3 endpoint.'
+		},
 		{
 			name: 'Read raw, staging',
 			what: 'The six raw parquet files read from S3, typed and renamed: one staging table each.'
@@ -96,7 +100,7 @@
 		{ name: 'Wide table', what: 'Every order line joined to its order, customer, nation and region: 6 million rows.' },
 		{ name: 'Marts', what: 'Four aggregates of the wide table: pricing, revenue by nation and month, customers, suppliers.' },
 		{ name: 'Tests', what: '23 tests: unique and non-null keys, relationships, accepted values, and revenue reconciling across the marts.' },
-		{ name: 'Export to curated', what: 'The four marts written to the curated bucket as parquet.' },
+		{ name: 'Export to curated', what: 'The four marts written to the curated bucket as parquet (on Snowflake, unloaded to its stage, then copied to the bucket).' },
 		{ name: 'Publish as Iceberg', what: 'Iceberg metadata for every table, pointing at DuckLake’s files.' }
 	];
 
@@ -118,7 +122,7 @@
 
 	/** Still to measure. */
 	const NEXT = [
-		{ name: 'Snowflake', what: 'once the AWS us-east-1 account is connected.' },
+		{ name: 'Snowflake, loaded', what: 'COPY INTO typed tables instead of querying the staged files, and a larger warehouse, with what each costs.' },
 		{ name: 'Scale', what: 'the same runs at sf10 and sf100, until a platform no longer fits the machine.' },
 		{ name: 'Re-runs', what: 'nothing changed, and one new snapshot: where persisted tables such as DuckLake’s should pay off.' },
 		{ name: 'DuckLake’s catalog', what: 'in the region of the buckets: it is in Postgres in us-east-2 today, a region away from its data.' },
@@ -142,7 +146,8 @@
 <aside class="callout">
 	<strong>First results: TPC-H at scale factor 1, {f.runs} runs on {f.platforms} platforms, last on {f.last_run}.</strong>
 	Three runs per platform, each in a fresh container on the same hardware: {f.cpus} CPUs and {f.memory_gb} GB ({f.cpu_model}),
-	in the cloud region of the buckets. Snowflake, larger scales, re-runs and cost are still to come.
+	in the cloud region of the buckets (Snowflake’s compute is its own warehouse, in the same region). Larger scales, re-runs and cost
+	are still to come.
 </aside>
 
 <div class="kpis">
@@ -159,8 +164,8 @@
 
 <h2>Where the time goes</h2>
 <p>
-	The pipeline is the same five steps on every platform, and a sixth on the one that publishes Iceberg. Each step adds its own
-	share: on average, over three runs at scale factor 1, in seconds summed over its models or tests. dbt runs four at a time, so a
+	The pipeline is the same five steps on every platform, with one more on the platform that publishes Iceberg, and one on
+	Snowflake, which has to copy the raw files in first. Each step adds its own share: on average, over three runs at scale factor 1, in seconds summed over its models or tests. dbt runs four at a time, so a
 	platform’s steps add up to more than its time from raw to curated.
 </p>
 <div class="table-wrap">
@@ -293,6 +298,17 @@
 		queries over HTTP and keeps its tables on disk, where DuckDB runs inside the dbt process. Here it adds as little as DuckDB in
 		memory, since the server goes when the run ends; a deployed one would keep its tables, at the cost of running it.
 	</li>
+	{#if f.snowflake != null}
+		<li>
+			<strong>Snowflake is the slowest here, and the container barely works.</strong> {s(f.snowflake)}, {f.snowflake_vs_duckdb}×
+			DuckDB’s: {s(f.snowflake_dbt)} of dbt, and {s(f.snowflake_in)} copying the raw files into its stage and {s(f.snowflake_out)}
+			copying the marts out. Snowflake reads and writes S3-compatible storage only at endpoints its support has enabled, and the
+			Hugging Face one is not, so a managed warehouse can’t simply use any S3. Most of its time goes into staging, where it reads
+			each staged parquet file as one variant per row and casts every column, on the smallest warehouse. The container sends SQL
+			and waits; the work, and the bill, are Snowflake’s, per second of warehouse. What it adds is the most: tables in managed
+			storage, Time Travel, roles and grants, and nothing to run.
+		</li>
+	{/if}
 	<li>
 		<strong>The same SQL is not the same everywhere.</strong> In ClickHouse, a column alias shadows the column it is named after, so
 		<code>sum(revenue) as revenue</code> turned a later <code>sum(revenue * (1 + tax))</code> into an aggregate of an aggregate; the
@@ -305,7 +321,7 @@
 
 <h2>All results</h2>
 <p>
-	Medians over the runs. Raw to curated is dbt’s time plus the Iceberg publish where there is one. Model and test seconds are summed
+	Medians over the runs. Raw to curated is dbt’s time, plus the Iceberg publish and Snowflake’s stage copies where there are any. Model and test seconds are summed
 	over dbt’s nodes, which run four at a time. Memory is what the run added to the container’s use; CPU peak is a share of its
 	{f.cpus} CPUs.
 </p>
@@ -322,6 +338,7 @@
 		{ key: 'seconds_max', label: 'Max', fmt: 'num1' },
 		{ key: 'dbt_seconds', label: 'dbt (s)', fmt: 'num1' },
 		{ key: 'publish_seconds', label: 'Iceberg (s)', fmt: 'num1' },
+		{ key: 'stage_seconds', label: 'Stage copies (s)', fmt: 'num1' },
 		{ key: 'model_seconds', label: 'Models (s)', fmt: 'num1' },
 		{ key: 'test_seconds', label: 'Tests (s)', fmt: 'num1' },
 		{ key: 'export_seconds', label: 'Export (s)', fmt: 'num1' },
@@ -374,7 +391,9 @@
 	Every run is a fresh Hugging Face Jobs container with the same hardware, in the AWS region of the buckets, so the platforms differ
 	and the machine does not. ClickHouse runs as a server inside the same container. The time that counts is from the first raw read
 	to the last curated file, without the orchestrator around it. The container records its limits before the run and, every second,
-	what the run uses of them.
+	what the run uses of them. Snowflake does its work on an XSMALL warehouse in the same region, so for it the container’s use is only
+	dbt’s; its copies between the buckets and its internal stages count in its time, on the same terms as every other platform’s
+	reading and writing of the buckets.
 </p>
 
 <h2>Next</h2>
@@ -479,8 +498,12 @@
 		white-space: nowrap;
 		font-variant-numeric: tabular-nums;
 	}
+	.steps {
+		min-width: 0;
+	}
 	.steps td:nth-child(2) {
-		min-width: 16rem;
+		min-width: 12rem;
+		font-size: 0.85rem;
 		color: var(--muted);
 	}
 	.adds thead th {
