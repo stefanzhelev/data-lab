@@ -6,7 +6,7 @@ name: Data platforms
 # what it has before the run (CPU, RAM, disk) and what the run used of them (sampled every second), also
 # in the job summary and as an artifact. The run's own record (timings per model and test) goes to the
 # curated bucket next to its marts, and the usage summary next to it, under the same label.
-# Secrets: those of the Dagster workflow, plus SNOWFLAKE_ACCOUNT, SNOWFLAKE_USER and SNOWFLAKE_PAT.
+# Secrets: those of the Dagster workflow, plus SNOWFLAKE_ACCOUNT, SNOWFLAKE_USER and SNOWFLAKE_PRIVATE_KEY.
 # On demand only (Actions tab > Data platforms > Run workflow).
 
 on:
@@ -88,7 +88,7 @@ jobs:
       DUCKLAKE_DB_PASSWORD: ${{ secrets.DUCKLAKE_DB_PASSWORD }}
       SNOWFLAKE_ACCOUNT: ${{ secrets.SNOWFLAKE_ACCOUNT }}
       SNOWFLAKE_USER: ${{ secrets.SNOWFLAKE_USER }}
-      SNOWFLAKE_PAT: ${{ secrets.SNOWFLAKE_PAT }}
+      SNOWFLAKE_PRIVATE_KEY: ${{ secrets.SNOWFLAKE_PRIVATE_KEY }}
       # The compute log manager has no credential settings: boto3 reads only the AWS_* names.
       AWS_ACCESS_KEY_ID: ${{ secrets.DAGSTER_S3_ACCESS_KEY }}
       AWS_SECRET_ACCESS_KEY: ${{ secrets.DAGSTER_S3_SECRET_ACCESS_KEY }}

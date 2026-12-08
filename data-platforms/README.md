@@ -83,16 +83,14 @@ create warehouse platforms_wh warehouse_size = xsmall auto_suspend = 60 auto_res
 grant usage on warehouse platforms_wh to role platforms;
 create database data_lab_platforms;
 grant ownership on database data_lab_platforms to role platforms;
-create user platforms_dbt type = service default_role = platforms default_warehouse = platforms_wh;
+grant role platforms to role sysadmin;
+create user platforms_dbt type = service default_role = platforms default_warehouse = platforms_wh
+  rsa_public_key = '<public key: base64 DER, without the PEM header and footer>';
 grant role platforms to user platforms_dbt;
--- A programmatic access token needs a network policy on its user unless an authentication policy waives
--- it, and the runs come from changing addresses (a new container each time).
-create authentication policy data_lab_platforms.public.platforms_pat
-  pat_policy = (network_policy_evaluation = enforced_not_required);
-alter user platforms_dbt set authentication policy data_lab_platforms.public.platforms_pat;
-alter user platforms_dbt add programmatic access token dbt role_restriction = 'PLATFORMS' days_to_expiry = 30;
 ```
 
-dbt reads `SNOWFLAKE_ACCOUNT` (`<org>-<account>`), `SNOWFLAKE_USER` (`platforms_dbt`) and `SNOWFLAKE_PAT`, the
-token the last statement returns. Its stages
+dbt reads `SNOWFLAKE_ACCOUNT` (`<org>-<account>`), `SNOWFLAKE_USER` (`PLATFORMS_DBT`) and `SNOWFLAKE_PRIVATE_KEY`,
+the private key as base64 DER on one line. A key pair rather than a programmatic access token: a token
+restricted to a role can only be made from a session in that role, and the service user's runs come
+from a new address each time, which a token would need a network policy for. Its stages
 on the Hugging Face buckets are S3-compatible storage (`s3compat://`), created by the first run.

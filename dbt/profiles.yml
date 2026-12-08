@@ -77,14 +77,14 @@ data_lab:
       password: "{{ env_var('PLATFORMS_CLICKHOUSE_PASSWORD', '') }}"
       schema: default
       threads: 4
-    # Snowflake on AWS us-east-1, next to the Hugging Face buckets. A programmatic access token for the
-    # user; the role, warehouse and database are created once by hand (data-platforms/README.md).
+    # Snowflake on AWS us-east-1, next to the Hugging Face buckets. The service user PLATFORMS_DBT logs in
+    # with a key pair (SNOWFLAKE_PRIVATE_KEY: the private key as base64 DER); it, its role, warehouse and
+    # database are created once (data-platforms/README.md).
     snowflake:
       type: snowflake
       account: "{{ env_var('SNOWFLAKE_ACCOUNT', '') }}"
       user: "{{ env_var('SNOWFLAKE_USER', '') }}"
-      authenticator: programmatic_access_token
-      token: "{{ env_var('SNOWFLAKE_PAT', '') }}"
+      private_key: "{{ env_var('SNOWFLAKE_PRIVATE_KEY', '') }}"
       role: PLATFORMS
       warehouse: PLATFORMS_WH
       database: DATA_LAB_PLATFORMS
