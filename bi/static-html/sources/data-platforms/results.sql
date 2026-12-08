@@ -4,9 +4,11 @@ SELECT
     platform,
     scale,
     count(*) AS runs,
+    round(median(seconds), 1) AS seconds,
+    round(min(seconds), 1) AS seconds_min,
+    round(max(seconds), 1) AS seconds_max,
     round(median(dbt_seconds), 1) AS dbt_seconds,
-    round(min(dbt_seconds), 1) AS dbt_min,
-    round(max(dbt_seconds), 1) AS dbt_max,
+    round(median(publish_seconds), 1) AS publish_seconds,
     round(median(model_seconds), 1) AS model_seconds,
     round(median(test_seconds), 1) AS test_seconds,
     round(median(export_seconds), 1) AS export_seconds,
@@ -14,4 +16,4 @@ SELECT
     round(median(cpu_pct_peak), 0) AS cpu_pct_peak
 FROM runs
 GROUP BY platform, scale
-ORDER BY scale DESC, dbt_seconds;
+ORDER BY scale DESC, seconds;

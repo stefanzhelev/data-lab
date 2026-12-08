@@ -6,13 +6,17 @@
         clickhouse  a ClickHouse server started for the run (data-platforms/clickhouse/start.sh)
         snowflake   Snowflake on AWS us-east-1, the region of the Hugging Face buckets
 
+    One platform shares a target: ducklake_iceberg is --target lake with the var plat_platform set to it,
+    which builds into its own schema of the DuckLake (plat_iceberg, dbt_project.yml) and its own folders;
+    Dagster then publishes those tables as Iceberg (dagster/data_lab_dagster/iceberg.py).
+
     Each platform reads and writes its own folders of the two buckets:
         raw      s3://<DATALAB_S3_RAW_BUCKET>/data-platforms/<platform>/tpch/sf<scale>/<table>.parquet
         curated  s3://<DATALAB_S3_CURATED_BUCKET>/data-platforms/<platform>/tpch/sf<scale>/mart/<mart>.parquet
     and the scale factor is the var plat_scale (default 1). -#}
 
 {% macro plat_platform() -%}
-    {{- return({"dev": "duckdb", "lake": "ducklake"}.get(target.name, target.name)) -}}
+    {{- return(var("plat_platform", {"dev": "duckdb", "lake": "ducklake"}.get(target.name, target.name))) -}}
 {%- endmacro %}
 
 {#- The folder, inside either bucket, of this platform and scale. -#}
@@ -73,8 +77,14 @@
 {%- endmacro %}
 
 {#- on-run-start: Snowflake's stages on the Hugging Face buckets (S3-compatible storage), and the parquet
-    format the models read with. Nothing on the other platforms. -#}
+    format the models read with. For ducklake_iceberg, no inlining in its DuckLake schema: DuckLake keeps a
+    small table's rows in its catalog rather than a file, and Iceberg can only list files. Nothing on the
+    other platforms. -#}
 {% macro plat_setup() -%}
+    {%- if execute and target.name == "lake" and plat_platform() == "ducklake_iceberg" -%}
+        {%- do run_query("create schema if not exists lake.plat_iceberg") -%}
+        {%- do run_query("call lake.set_option('data_inlining_row_limit', 0, schema => 'plat_iceberg')") -%}
+    {%- endif -%}
     {%- if execute and target.type == "snowflake" -%}
         {%- set endpoint = env_var("DATALAB_S3_ENDPOINT", "") | replace("https://", "") | replace("http://", "") -%}
         {%- for name, bucket in [("plat_raw", env_var("DATALAB_S3_RAW_BUCKET", "data-lab-raw")),

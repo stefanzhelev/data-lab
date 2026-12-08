@@ -6,7 +6,7 @@ name: Data platforms
 # what it has before the run (CPU, RAM, disk) and what the run used of them (sampled every second), also
 # in the job summary and as an artifact. The run's own record (timings per model and test) goes to the
 # curated bucket next to its marts, and the usage summary next to it, under the same label.
-# Secrets: those of the Dagster workflow, plus SNOWFLAKE_ACCOUNT, SNOWFLAKE_USER and SNOWFLAKE_PRIVATE_KEY.
+# Secrets: those of the Dagster workflow, plus SNOWFLAKE_ACCOUNT, SNOWFLAKE_USER and SNOWFLAKE_PAT.
 # On demand only (Actions tab > Data platforms > Run workflow).
 
 on:
@@ -15,7 +15,7 @@ on:
       platform:
         description: Platform (the job's partition)
         type: choice
-        options: [all, duckdb, ducklake, clickhouse, snowflake]
+        options: [all, duckdb, ducklake, ducklake_iceberg, clickhouse, snowflake]
         default: duckdb
       scale:
         description: TPC-H scale factor (1 = about 6 million order lines)
@@ -45,7 +45,7 @@ jobs:
           REPEATS: ${{ inputs.repeats }}
           SCALE: ${{ inputs.scale }}
         run: |
-          [ "$PLATFORM" = all ] && PLATFORM=duckdb,ducklake,clickhouse,snowflake
+          [ "$PLATFORM" = all ] && PLATFORM=duckdb,ducklake,ducklake_iceberg,clickhouse,snowflake
           echo "platforms=[\"${PLATFORM//,/\",\"}\"]" >>"$GITHUB_OUTPUT"
           echo "repeats=[$(seq -s, 1 "$REPEATS")]" >>"$GITHUB_OUTPUT"
           echo "scale=$SCALE" >>"$GITHUB_OUTPUT"
@@ -88,7 +88,7 @@ jobs:
       DUCKLAKE_DB_PASSWORD: ${{ secrets.DUCKLAKE_DB_PASSWORD }}
       SNOWFLAKE_ACCOUNT: ${{ secrets.SNOWFLAKE_ACCOUNT }}
       SNOWFLAKE_USER: ${{ secrets.SNOWFLAKE_USER }}
-      SNOWFLAKE_PRIVATE_KEY: ${{ secrets.SNOWFLAKE_PRIVATE_KEY }}
+      SNOWFLAKE_PAT: ${{ secrets.SNOWFLAKE_PAT }}
       # The compute log manager has no credential settings: boto3 reads only the AWS_* names.
       AWS_ACCESS_KEY_ID: ${{ secrets.DAGSTER_S3_ACCESS_KEY }}
       AWS_SECRET_ACCESS_KEY: ${{ secrets.DAGSTER_S3_SECRET_ACCESS_KEY }}

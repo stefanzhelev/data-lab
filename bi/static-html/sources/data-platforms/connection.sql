@@ -25,13 +25,18 @@ SELECT
         WHEN 'ducklake' THEN 'DuckLake'
         WHEN 'clickhouse' THEN 'ClickHouse'
         WHEN 'snowflake' THEN 'Snowflake'
+        WHEN 'ducklake_iceberg' THEN 'DuckLake + Iceberg'
     END AS platform,
     (j ->> '$.scale')::DOUBLE AS scale,
     (j ->> '$.started')::TIMESTAMP AS started,
     j ->> '$.machine.cpu_model' AS cpu_model,
     (j ->> '$.machine.cgroup.cpus')::DOUBLE AS cpus,
     (j ->> '$.machine.cgroup.memory_gb')::DOUBLE AS memory_gb,
+    j ->> '$.run_id' AS run_id,
+    -- Raw to curated: dbt's time, plus publishing as Iceberg for the platform that does.
+    (j ->> '$.dbt.elapsed_seconds')::DOUBLE + coalesce((j ->> '$.iceberg.seconds')::DOUBLE, 0) AS seconds,
     (j ->> '$.dbt.elapsed_seconds')::DOUBLE AS dbt_seconds,
+    (j ->> '$.iceberg.seconds')::DOUBLE AS publish_seconds,
     (j ->> '$.dbt.seconds_by_kind.model')::DOUBLE AS model_seconds,
     (j ->> '$.dbt.seconds_by_kind.test')::DOUBLE AS test_seconds,
     (j ->> '$.dbt.seconds_by_kind.operation')::DOUBLE AS export_seconds,
@@ -45,3 +50,23 @@ LEFT JOIN usage AS u
 WHERE j ->> '$.status' = 'success'
   AND (j ->> '$.scale')::DOUBLE >= 1
   AND j ->> '$.machine.compute' = 'hf-jobs';
+
+-- Every dbt node of every run above, with its step of the pipeline (one row per node and run), and the
+-- Iceberg publish as one more step.
+CREATE TABLE nodes AS
+SELECT
+    r.j ->> '$.run_id' AS run_id,
+    n.key AS node,
+    CASE
+        WHEN n.key LIKE 'model.%.plat_stg_%' THEN 'Read raw, staging'
+        WHEN n.key LIKE 'model.%.plat_int_%' THEN 'Wide table'
+        WHEN n.key LIKE 'model.%.plat_mart_%' THEN 'Marts'
+        WHEN n.key LIKE 'test.%' THEN 'Tests'
+        WHEN n.key LIKE 'operation.%on-run-end%' THEN 'Export to curated'
+        ELSE 'Other'
+    END AS step,
+    (n.value ->> '$.seconds')::DOUBLE AS seconds
+FROM record AS r, json_each(r.j -> '$.dbt.nodes') AS n
+WHERE r.j ->> '$.run_id' IN (SELECT run_id FROM runs)
+UNION ALL
+SELECT run_id, 'iceberg', 'Publish as Iceberg', publish_seconds FROM runs WHERE publish_seconds IS NOT NULL;

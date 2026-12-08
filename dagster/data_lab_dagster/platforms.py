@@ -7,6 +7,9 @@ partition of the same assets, and the dbt target the dbt step runs:
     ducklake    dbt target lake: DuckDB + the one DuckLake, schema plat
     clickhouse  dbt target clickhouse: a server started for the run (data-platforms/clickhouse/start.sh)
     snowflake   dbt target snowflake: Snowflake on AWS us-east-1
+    ducklake_iceberg  dbt target lake, into its own schema plat_iceberg, and then every table of it
+                published as Iceberg, metadata only (iceberg.py): the step's time, apart from dbt's, is
+                in the record as iceberg.seconds
 
 Three steps per platform, each in that platform's own folders of the two buckets:
 
@@ -48,7 +51,13 @@ from data_lab_dagster.pipeline import dbt_project
 
 GROUP = "data_platforms"
 FOLDER = "data-platforms"  # dbt/models/<FOLDER>/ and the buckets' <FOLDER>/
-TARGETS = {"duckdb": "dev", "ducklake": "lake", "clickhouse": "clickhouse", "snowflake": "snowflake"}
+TARGETS = {
+    "duckdb": "dev",
+    "ducklake": "lake",
+    "clickhouse": "clickhouse",
+    "snowflake": "snowflake",
+    "ducklake_iceberg": "lake",
+}
 TABLES = ["region", "nation", "supplier", "customer", "orders", "lineitem"]
 PARTITIONS = dg.StaticPartitionsDefinition(list(TARGETS))
 
@@ -181,11 +190,21 @@ def plat_dbt_models(context: dg.AssetExecutionContext, dbt: DbtCliResource):
     started = time.perf_counter()
     status = "failed"
     invocation = None
+    published = None
     try:
-        invocation = dbt.cli(
-            ["build", "--target", TARGETS[platform], "--vars", json.dumps({"plat_scale": scale})], context=context
-        )
+        # plat_platform names the platform for the targets two share (macros/plat.sql's plat_platform()).
+        dbt_vars = {"plat_scale": scale, "plat_platform": platform}
+        invocation = dbt.cli(["build", "--target", TARGETS[platform], "--vars", json.dumps(dbt_vars)], context=context)
         yield from invocation.stream()
+        if platform == "ducklake_iceberg":
+            from data_lab_dagster import iceberg  # pyiceberg is in the platforms dependency group only
+
+            published = iceberg.publish(
+                schema="plat_iceberg",
+                namespace=f"tpch_sf{scale}".replace(".", "_"),
+                warehouse=f"s3://{curated_bucket()}/{prefix(platform, scale)}/iceberg",
+                log=context.log.info,
+            )
         status = "success"
     finally:
         seconds = time.perf_counter() - started
@@ -208,6 +227,9 @@ def plat_dbt_models(context: dg.AssetExecutionContext, dbt: DbtCliResource):
             "machine": available,
             "dbt": _dbt_timings(invocation),
         }
+        if published:
+            # Publishing as Iceberg, after dbt: part of this platform's raw-to-curated time.
+            record["iceberg"] = published
         key = f"{prefix(platform, scale)}/runs/{dt.datetime.now(dt.UTC):%Y%m%dT%H%M%SZ}_{context.run_id[:8]}.json"
         s3_client().put_object(
             Bucket=curated_bucket(), Key=key, Body=json.dumps(record, indent=2), ContentType="application/json"

@@ -4,7 +4,7 @@
 	import PageTitle from '#lib/PageTitle.svelte';
 	import Chart from '#lib/Chart.svelte';
 	import { axis, tooltip } from '#lib/echarts.js';
-	import Logo from './Logo.svelte';
+	import Logo from '#lib/Logo.svelte';
 	import TierList from './TierList.svelte';
 	import Flow from './Flow.svelte';
 	import { CRITERIA, MAX, OTHERS, TOOLS, firstChart, rank, total, transfer } from './tools.js';

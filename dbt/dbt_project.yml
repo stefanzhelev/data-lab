@@ -84,7 +84,8 @@ models:
       +schema: findex
       +meta: {dagster: {group: world_bank_findex}}
     # The data platforms benchmark: the same TPC-H pipeline on each platform, one dbt target per
-    # platform (macros/plat.sql). Schema plat on all of them: in the DuckLake on --target lake.
+    # platform (macros/plat.sql). Schema plat on all of them: in the DuckLake on --target lake; plat_iceberg
+    # for ducklake_iceberg, the same target with its own tables (the ones it publishes as Iceberg).
     data-platforms:
-      +schema: plat
+      +schema: "{{ 'plat_iceberg' if var('plat_platform', '') == 'ducklake_iceberg' else 'plat' }}"
       +meta: {dagster: {group: data_platforms}}

@@ -13,7 +13,7 @@
 <script>
 	import { PALETTES } from '#lib/palette.js';
 	import { theme } from '#lib/theme.svelte.js';
-	import Logo from './Logo.svelte';
+	import Logo from '#lib/Logo.svelte';
 	import { tiers } from './tools.js';
 
 	const rows = tiers();
