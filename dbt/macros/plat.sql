@@ -38,8 +38,10 @@
     s3(hf_raw, filename = '{{ plat_prefix() }}/{{ table }}.parquet', format = 'Parquet')
 {%- endmacro %}
 
-{#- Snowflake reads parquet from a stage as one variant per row: cast each field the source declares. -#}
+{#- Snowflake reads parquet from a stage as one variant per row: cast each field the source declares. The
+    graph is empty while dbt parses, so the columns are looked up only when it executes. -#}
 {% macro snowflake__plat_raw(table) -%}
+    {%- if not execute -%}{{ return("(select 1)") }}{%- endif -%}
     {%- set node = graph.sources.values() | selectattr("source_name", "equalto", "plat_raw")
         | selectattr("name", "equalto", table) | first -%}
     (select
