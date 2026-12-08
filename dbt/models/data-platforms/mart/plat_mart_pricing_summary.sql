@@ -1,8 +1,8 @@
 -- TPC-H's pricing summary (its query 1, over every line rather than up to a ship date): quantities and
--- prices by return flag and line status. The totals are named sum_*, not after their column: in
--- ClickHouse an alias shadows the column it is named after, so `sum(revenue) as revenue` would turn
--- the charge's sum(revenue * ...) into an aggregate of an aggregate. Every total is rounded before its
--- cast in all the marts, because ClickHouse's cast to decimal truncates where DuckDB's rounds.
+-- prices by return flag and line status. A total is never named after the column it sums (sum_*, not
+-- `sum(revenue) as revenue`): the same name for different values invites bugs, and in ClickHouse the
+-- alias even shadows the column for the rest of the query. Every total in the marts is rounded before
+-- its cast, because ClickHouse's cast to decimal truncates where DuckDB's rounds.
 select
     return_flag,
     line_status,
@@ -13,6 +13,6 @@ select
     cast(avg(quantity) as double) as avg_quantity,
     cast(avg(extended_price) as double) as avg_price,
     cast(avg(discount) as double) as avg_discount,
-    count(*) as lines
+    count(*) as line_count
 from {{ ref('plat_int_order_lines') }}
 group by return_flag, line_status
