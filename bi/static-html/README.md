@@ -34,6 +34,7 @@ publish, but never deploys: run `npm run deploy` when you want the site to show 
 | **Financial access** (`/fintech/financial-access/`) | `imf-financial-access/` | `imf-financial-access/` |
 | **Global Findex** (`/fintech/global-findex/`) | `world-bank-findex/` | `world-bank-findex/` |
 | **Cashless payments** (`/fintech/cashless-payments/`) | `bis-cpmi-payments/` | `bis-cpmi-payments/` |
+| **Data Platforms Compared** (`/data-stack/data-platforms/`) | `data-platforms/`: the benchmark's run records in `s3://data-lab-curated/data-platforms/` | `data-platforms/`, through `data_platforms_job` |
 | **Data Observability** (`/data-stack/data-observability/`) | none: `dagster/data_lab_dagster/observability.py` writes `.data/data-observability/` | every source's, through Dagster |
 
 `npm run sources` reads the parquet with the `DATALAB_S3_*` variables and `publish_data.py` writes R2 with
