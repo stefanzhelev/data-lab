@@ -8,8 +8,8 @@ test-paths: ["tests"]
 target-path: target
 clean-targets: [target]
 
-# The data platforms benchmark (models/data-platforms/, macros/plat.sql): Snowflake's stages before a
-# run, the marts to parquet after it. Both do nothing in runs without the benchmark's models.
+# The data platforms benchmark (models/data-platforms/, macros/plat.sql): DuckLake + Iceberg's schema setting
+# before a run, the marts to parquet after it. Both do nothing in runs without the benchmark's models.
 on-run-start: ["{{ plat_setup() }}"]
 on-run-end: ["{{ plat_export(results) }}"]
 

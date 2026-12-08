@@ -9,6 +9,7 @@ SELECT
     round(max(seconds), 1) AS seconds_max,
     round(median(dbt_seconds), 1) AS dbt_seconds,
     round(median(publish_seconds), 1) AS publish_seconds,
+    round(median(coalesce(stage_in_seconds, 0) + coalesce(stage_out_seconds, 0)), 1) AS stage_seconds,
     round(median(model_seconds), 1) AS model_seconds,
     round(median(test_seconds), 1) AS test_seconds,
     round(median(export_seconds), 1) AS export_seconds,

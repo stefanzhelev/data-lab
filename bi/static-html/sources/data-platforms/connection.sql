@@ -33,10 +33,16 @@ SELECT
     (j ->> '$.machine.cgroup.cpus')::DOUBLE AS cpus,
     (j ->> '$.machine.cgroup.memory_gb')::DOUBLE AS memory_gb,
     j ->> '$.run_id' AS run_id,
-    -- Raw to curated: dbt's time, plus publishing as Iceberg for the platform that does.
-    (j ->> '$.dbt.elapsed_seconds')::DOUBLE + coalesce((j ->> '$.iceberg.seconds')::DOUBLE, 0) AS seconds,
+    -- Raw to curated: dbt's time, plus publishing as Iceberg for the platform that does, and Snowflake's
+    -- copies between the buckets and its internal stages (it cannot use the Hugging Face S3 endpoint).
+    (j ->> '$.dbt.elapsed_seconds')::DOUBLE
+        + coalesce((j ->> '$.iceberg.seconds')::DOUBLE, 0)
+        + coalesce((j ->> '$.stage.in.seconds')::DOUBLE, 0)
+        + coalesce((j ->> '$.stage.out.seconds')::DOUBLE, 0) AS seconds,
     (j ->> '$.dbt.elapsed_seconds')::DOUBLE AS dbt_seconds,
     (j ->> '$.iceberg.seconds')::DOUBLE AS publish_seconds,
+    (j ->> '$.stage.in.seconds')::DOUBLE AS stage_in_seconds,
+    (j ->> '$.stage.out.seconds')::DOUBLE AS stage_out_seconds,
     (j ->> '$.dbt.seconds_by_kind.model')::DOUBLE AS model_seconds,
     (j ->> '$.dbt.seconds_by_kind.test')::DOUBLE AS test_seconds,
     (j ->> '$.dbt.seconds_by_kind.operation')::DOUBLE AS export_seconds,
@@ -54,8 +60,9 @@ WHERE j ->> '$.status' = 'success'
   -- only runs that publish on the same terms as dbt (iceberg.threads in the record) count.
   AND (j ->> '$.platform' <> 'ducklake_iceberg' OR j ->> '$.iceberg.threads' IS NOT NULL);
 
--- Every dbt node of every run above, with its step of the pipeline (one row per node and run), and the
--- Iceberg publish as one more step.
+-- Every dbt node of every run above, with its step of the pipeline (one row per node and run), the Iceberg
+-- publish as one more step, and Snowflake's copies: raw into its stage as a step of their own, curated out
+-- of it as part of the export.
 CREATE TABLE nodes AS
 SELECT
     r.j ->> '$.run_id' AS run_id,
@@ -72,7 +79,11 @@ SELECT
 FROM record AS r, json_each(r.j -> '$.dbt.nodes') AS n
 WHERE r.j ->> '$.run_id' IN (SELECT run_id FROM runs)
 UNION ALL
-SELECT run_id, 'iceberg', 'Publish as Iceberg', publish_seconds FROM runs WHERE publish_seconds IS NOT NULL;
+SELECT run_id, 'iceberg', 'Publish as Iceberg', publish_seconds FROM runs WHERE publish_seconds IS NOT NULL
+UNION ALL
+SELECT run_id, 'stage_in', 'Copy raw into Snowflake', stage_in_seconds FROM runs WHERE stage_in_seconds IS NOT NULL
+UNION ALL
+SELECT run_id, 'stage_out', 'Export to curated', stage_out_seconds FROM runs WHERE stage_out_seconds IS NOT NULL;
 
 -- The Iceberg publish, table by table: its rows and seconds, per run.
 CREATE TABLE iceberg_tables AS

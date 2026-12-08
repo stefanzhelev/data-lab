@@ -78,25 +78,13 @@
     dateDiff('day', {{ from_date }}, {{ to_date }})
 {%- endmacro %}
 
-{#- on-run-start: Snowflake's stages on the Hugging Face buckets (S3-compatible storage), and the parquet
-    format the models read with. For ducklake_iceberg, no inlining in its DuckLake schema: DuckLake keeps a
-    small table's rows in its catalog rather than a file, and Iceberg can only list files. Nothing on the
-    other platforms. -#}
+{#- on-run-start: for ducklake_iceberg, no inlining in its DuckLake schema: DuckLake keeps a small table's
+    rows in its catalog rather than a file, and Iceberg can only list files. Nothing on the other platforms
+    (Snowflake's stages are created by the Dagster step that fills them, dagster/data_lab_dagster/snowflake_stage.py). -#}
 {% macro plat_setup() -%}
     {%- if execute and target.name == "lake" and plat_platform() == "ducklake_iceberg" -%}
         {%- do run_query("create schema if not exists lake.plat_iceberg") -%}
         {%- do run_query("call lake.set_option('data_inlining_row_limit', 0, schema => 'plat_iceberg')") -%}
-    {%- endif -%}
-    {%- if execute and target.type == "snowflake" -%}
-        {%- set endpoint = env_var("DATALAB_S3_ENDPOINT", "") | replace("https://", "") | replace("http://", "") -%}
-        {%- for name, bucket in [("plat_raw", env_var("DATALAB_S3_RAW_BUCKET", "data-lab-raw")),
-                                 ("plat_curated", env_var("DATALAB_S3_CURATED_BUCKET", "data-lab-curated"))] -%}
-            {%- do run_query("create stage if not exists " ~ target.database ~ ".public." ~ name
-                ~ " url = 's3compat://" ~ bucket ~ "/' endpoint = '" ~ endpoint ~ "'"
-                ~ " credentials = (aws_key_id = '" ~ env_var("DATALAB_S3_ACCESS_KEY", "")
-                ~ "' aws_secret_key = '" ~ env_var("DATALAB_S3_SECRET_ACCESS_KEY", "") ~ "')") -%}
-        {%- endfor -%}
-        {%- do run_query("create file format if not exists " ~ target.database ~ ".public.plat_parquet type = parquet") -%}
     {%- endif -%}
 {%- endmacro %}
 
@@ -120,7 +108,9 @@
                     {%- set relation = api.Relation.create(database=r.node.database, schema=r.node.schema, identifier=r.node.alias) -%}
                     {%- do run_query(adapter.dispatch("plat_copy_out")(relation, bucket, key)) -%}
                     {%- set rows = run_query("select count(*) from " ~ relation).columns[0].values()[0] | int -%}
-                    {%- do log("plat_export " ~ tojson({"mart": name, "rows": rows, "path": "s3://" ~ bucket ~ "/" ~ key}), info=True) -%}
+                    {#- Snowflake's go to its internal stage; the Dagster step copies them to the bucket. -#}
+                    {%- set path = ("@plat_curated/" if target.type == "snowflake" else "s3://" ~ bucket ~ "/") ~ key -%}
+                    {%- do log("plat_export " ~ tojson({"mart": name, "rows": rows, "path": path}), info=True) -%}
                 {%- endfor -%}
             {%- endif -%}
         {%- endif -%}

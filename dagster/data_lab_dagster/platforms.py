@@ -6,7 +6,9 @@ partition of the same assets, and the dbt target the dbt step runs:
     duckdb      dbt target dev: DuckDB in memory, nothing persists
     ducklake    dbt target lake: DuckDB + the one DuckLake, schema plat
     clickhouse  dbt target clickhouse: a server started for the run (data-platforms/clickhouse/start.sh)
-    snowflake   dbt target snowflake: Snowflake on AWS us-east-1
+    snowflake   dbt target snowflake: Snowflake on AWS us-east-1, which cannot use the Hugging Face S3
+                endpoint: the raw files are copied into its internal stage before dbt, the marts out of it
+                after (snowflake_stage.py), both timed in the record as stage.in and stage.out
     ducklake_iceberg  dbt target lake, into its own schema plat_iceberg, and then every table of it
                 published as Iceberg, metadata only (iceberg.py): the step's time, apart from dbt's, is
                 in the record as iceberg.seconds
@@ -191,11 +193,19 @@ def plat_dbt_models(context: dg.AssetExecutionContext, dbt: DbtCliResource):
     status = "failed"
     invocation = None
     published = None
+    staged = {}
     try:
+        if platform == "snowflake":
+            from data_lab_dagster import snowflake_stage  # the connector is in the platforms dependency group only
+
+            staged["in"] = snowflake_stage.put_raw(platform, scale, log=context.log.info)
         # plat_platform names the platform for the targets two share (macros/plat.sql's plat_platform()).
         dbt_vars = {"plat_scale": scale, "plat_platform": platform}
         invocation = dbt.cli(["build", "--target", TARGETS[platform], "--vars", json.dumps(dbt_vars)], context=context)
         yield from invocation.stream()
+        if platform == "snowflake":
+            marts = [m.split("_mart_", 1)[1] for m in _marts]
+            staged["out"] = snowflake_stage.get_curated(platform, scale, marts, log=context.log.info)
         if platform == "ducklake_iceberg":
             from data_lab_dagster import iceberg  # pyiceberg is in the platforms dependency group only
 
@@ -227,6 +237,9 @@ def plat_dbt_models(context: dg.AssetExecutionContext, dbt: DbtCliResource):
             "machine": available,
             "dbt": _dbt_timings(invocation),
         }
+        if staged:
+            # Snowflake's copies between the buckets and its internal stages: part of its raw-to-curated time.
+            record["stage"] = staged
         if published:
             # Publishing as Iceberg, after dbt: part of this platform's raw-to-curated time.
             record["iceberg"] = published
