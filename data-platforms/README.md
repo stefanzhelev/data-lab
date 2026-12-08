@@ -60,6 +60,18 @@ platform (or all), a scale and a number of repeats. Each repeat runs on a fresh 
   [`dagster/data_lab_dagster/machine.py`](../dagster/data_lab_dagster/machine.py).
 
 The samples are uploaded as an artifact, and their summary is saved next to the run's record.
+Both call [`run.sh`](run.sh), which records the machine's resources (in a container, the container's own
+limits and use, not the shared host's), runs the job and saves the usage summary.
+
+**Hugging Face Jobs:** the same script in a container next to the buckets (no Docker there, so ClickHouse runs
+as its binary). With `hf auth login` done and the job's variables in a secrets file (the `DATALAB_S3_*`,
+`DAGSTER_DB_*` and `DAGSTER_S3_*` values; delete it after):
+
+```sh
+hf jobs run --detach --flavor cpu-upgrade --timeout 1h --secrets-file job.secrets -e PLATFORMS_COMPUTE=hf-jobs \
+  ghcr.io/astral-sh/uv:python3.12-bookworm bash -c 'git clone -q --depth 1 https://github.com/stefanzhelev/data-lab.git /work \
+  && cd /work && uv sync -q --locked --no-dev --group platforms && data-platforms/run.sh duckdb 1'
+```
 
 **Snowflake:** an account on AWS **us-east-1** (N. Virginia), where the Hugging Face S3 endpoint runs (its addresses are in
 AWS's published us-east-1 ranges). Once, as ACCOUNTADMIN:
