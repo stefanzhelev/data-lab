@@ -140,11 +140,27 @@
 <p class="lede">
 	A data platform is three things: cold storage for the files that come in and go out, hot storage for the tables in between, and
 	compute to turn one into the other. This article runs one pipeline, from raw files to curated parquet, on five platforms, and
-	weighs two things for each: how fast it gets there, and what its extra layer adds on the way. In go {z.raw_gb} GB of raw parquet:
-	{z.raw_files} files, {format(z.raw_rows / 1e6, 'num1')} million rows of TPC-H at scale factor 1. Out come {z.curated_gb} GB of
-	curated parquet: {z.curated_files} marts, {format(z.curated_rows, 'num0')} rows ({z.curated_mb_min}–{z.curated_mb_max} MB, depending
-	on the engine that writes them). In between, the platforms take from {s(Math.min(...times))} to {s(Math.max(...times))}.
+	weighs two things for each: how fast it gets there, and what its extra layer adds on the way. The platforms take from
+	{s(Math.min(...times))} to {s(Math.max(...times))}.
 </p>
+
+<div class="io">
+	<div class="io-card">
+		<p class="io-label">In</p>
+		<p class="io-value">{z.raw_gb} GB</p>
+		<p class="io-detail">
+			Raw parquet: {z.raw_files} files, {format(z.raw_rows / 1e6, 'num1')} million rows of TPC-H at scale factor 1
+		</p>
+	</div>
+	<div class="io-card">
+		<p class="io-label">Out</p>
+		<p class="io-value">{z.curated_gb} GB</p>
+		<p class="io-detail">
+			Curated parquet: {z.curated_files} marts, {format(z.curated_rows, 'num0')} rows ({z.curated_mb_min}–{z.curated_mb_max} MB,
+			depending on the engine that writes them)
+		</p>
+	</div>
+</div>
 <p>
 	Cold storage stays the same throughout: the raw files and the curated parquet are in S3 (the Hugging Face buckets the lab already
 	uses, in AWS us-east-1). What changes is the hot storage and the compute in the middle. The code is the same as well: one dbt
@@ -437,6 +453,39 @@
 	.callout strong {
 		display: block;
 		margin-bottom: 0.25rem;
+	}
+	.io {
+		display: grid;
+		grid-template-columns: repeat(auto-fit, minmax(14rem, 1fr));
+		gap: 1rem;
+		max-width: 48rem;
+		margin: 1.25rem 0;
+	}
+	.io-card {
+		padding: 0.9rem 1.1rem;
+		border: 1px solid var(--border);
+		border-radius: 8px;
+		background: var(--surface);
+	}
+	.io-card p {
+		margin: 0;
+	}
+	.io-label {
+		color: var(--muted);
+		font-size: 0.875rem;
+		font-weight: 600;
+		text-transform: uppercase;
+		letter-spacing: 0.04em;
+	}
+	.io-value {
+		font-size: 1.75rem;
+		font-weight: 600;
+		font-variant-numeric: tabular-nums;
+	}
+	.io-detail {
+		color: var(--muted);
+		font-size: 0.875rem;
+		margin-top: 0.2rem !important;
 	}
 	.kpis {
 		display: flex;
