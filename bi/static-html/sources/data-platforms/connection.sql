@@ -49,7 +49,10 @@ LEFT JOIN usage AS u
     AND u.scope IS NOT NULL
 WHERE j ->> '$.status' = 'success'
   AND (j ->> '$.scale')::DOUBLE >= 1
-  AND j ->> '$.machine.compute' = 'hf-jobs';
+  AND j ->> '$.machine.compute' = 'hf-jobs'
+  -- The first DuckLake + Iceberg runs published one table at a time, where dbt builds four at a time:
+  -- only runs that publish on the same terms as dbt (iceberg.threads in the record) count.
+  AND (j ->> '$.platform' <> 'ducklake_iceberg' OR j ->> '$.iceberg.threads' IS NOT NULL);
 
 -- Every dbt node of every run above, with its step of the pipeline (one row per node and run), and the
 -- Iceberg publish as one more step.

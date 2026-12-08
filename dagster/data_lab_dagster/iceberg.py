@@ -21,6 +21,7 @@ its own history next to DuckLake's.
 import os
 import time
 import urllib.parse
+from concurrent.futures import ThreadPoolExecutor
 
 import pyarrow.fs
 import pyarrow.parquet as pq
@@ -31,6 +32,7 @@ from pyiceberg.expressions import AlwaysTrue
 from data_lab_dagster.platforms import duckdb_s3
 
 PG_SCHEMA = "iceberg"
+THREADS = 4  # as dbt's threads in profiles.yml
 
 
 def _pg_url() -> str:
@@ -106,10 +108,11 @@ def publish(schema: str, namespace: str, warehouse: str, log=print) -> dict:
     cat = catalog(warehouse)
     cat.create_namespace_if_not_exists(namespace)
     fs = _s3_fs()
-    done = {}
-    for table in tables:
+
+    def one(table: str) -> dict:
         t0 = time.perf_counter()
-        files = con.execute(
+        cur = con.cursor()  # a DuckDB connection is not shared between threads; its cursors are separate
+        files = cur.execute(
             "select data_file, delete_file from ducklake_list_files('lake', ?, schema => ?)", [table, schema]
         ).fetchall()
         if any(delete for _, delete in files):
@@ -117,7 +120,7 @@ def publish(schema: str, namespace: str, warehouse: str, log=print) -> dict:
         paths = [data for data, _ in files]
         if not paths:
             raise RuntimeError(f"lake.{schema}.{table} has no files: its rows are inlined in the catalog")
-        rows = con.execute(f'select count(*) from lake."{schema}"."{table}"').fetchone()[0]
+        rows = cur.execute(f'select count(*) from lake."{schema}"."{table}"').fetchone()[0]
         # The first file's schema, field ids included: Iceberg's columns get the same ids, or nothing matches.
         with fs.open_input_file(paths[0].removeprefix("s3://")) as f:
             arrow_schema = pq.read_schema(f)
@@ -139,10 +142,16 @@ def publish(schema: str, namespace: str, warehouse: str, log=print) -> dict:
         published = int(snapshot.summary["total-records"])
         if published != rows:
             raise RuntimeError(f"{table}: Iceberg has {published} rows, DuckLake {rows} (some inlined?)")
-        done[table] = {"files": len(paths), "rows": rows, "seconds": round(time.perf_counter() - t0, 2)}
         log(f"iceberg {namespace}.{table}: {len(paths)} file(s), {rows} rows, {iceberg.metadata_location}")
+        return {"files": len(paths), "rows": rows, "seconds": round(time.perf_counter() - t0, 2)}
+
+    # Each table is a few round trips to the catalog and S3, whatever its size: as many at a time as dbt's
+    # threads (profiles.yml), so the publish runs on the same terms as the build before it.
+    with ThreadPoolExecutor(max_workers=THREADS) as pool:
+        done = dict(zip(tables, pool.map(one, tables), strict=True))
     return {
         "seconds": round(time.perf_counter() - started, 2),
+        "threads": THREADS,
         "namespace": namespace,
         "warehouse": warehouse,
         "tables": done,
