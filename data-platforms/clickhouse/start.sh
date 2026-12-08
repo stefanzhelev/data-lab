@@ -54,14 +54,18 @@ EOF
 	echo "	</named_collections>"
 	echo "</clickhouse>"
 } >"$STATE/conf/hf.xml"
+# The default user (dbt's) may use the named collections: without it, s3(hf_raw, ...) is ACCESS_DENIED.
+GRANT='<named_collection_control>1</named_collection_control><show_named_collections>1</show_named_collections>'
+echo "<clickhouse><users><default>$GRANT</default></users></clickhouse>" >"$STATE/conf/hf-user.xml"
 
 if [ "$MODE" = docker ]; then
 	chmod 755 "$STATE/conf"
-	chmod 644 "$STATE/conf/hf.xml" # read by the server's own user inside the container
+	chmod 644 "$STATE/conf/hf.xml" "$STATE/conf/hf-user.xml" # read by the server's own user in the container
 	docker run -d --name "$NAME" \
 		-p 127.0.0.1:8123:8123 \
 		-e CLICKHOUSE_PASSWORD="$PLATFORMS_CLICKHOUSE_PASSWORD" \
 		-v "$STATE/conf/hf.xml:/etc/clickhouse-server/config.d/hf.xml:ro" \
+		-v "$STATE/conf/hf-user.xml:/etc/clickhouse-server/users.d/hf-user.xml:ro" \
 		--ulimit nofile=262144:262144 \
 		"$IMAGE" >/dev/null
 	logs() { docker logs "$NAME" 2>&1 | tail -20; }
@@ -95,6 +99,7 @@ EOF
 			<networks><ip>127.0.0.1</ip><ip>::1</ip></networks>
 			<profile>default</profile>
 			<quota>default</quota>
+			$GRANT
 		</default>
 	</users>
 </clickhouse>
