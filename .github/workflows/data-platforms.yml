@@ -1,0 +1,172 @@
+name: Data platforms
+
+# The data platforms benchmark (dagster/data_lab_dagster/platforms.py, data-platforms/README.md): the
+# same TPC-H pipeline, raw to curated, on one platform or all of them, each repeat on a fresh runner.
+# The log of every run records the runner's resources: what it has before the run (CPU, RAM, disk) and
+# what the run used of them (sampled every second), in the job summary and as an artifact. The run's
+# own record (timings per model and test) goes to the curated bucket next to its marts; the usage
+# summary goes there too, under the same label.
+# Secrets: those of the Dagster workflow, plus SNOWFLAKE_ACCOUNT, SNOWFLAKE_USER and SNOWFLAKE_PRIVATE_KEY.
+# On demand only (Actions tab > Data platforms > Run workflow).
+
+on:
+  workflow_dispatch:
+    inputs:
+      platform:
+        description: Platform (the job's partition)
+        type: choice
+        options: [all, duckdb, ducklake, clickhouse, snowflake]
+        default: duckdb
+      scale:
+        description: TPC-H scale factor (1 = about 6 million order lines)
+        type: choice
+        options: ['0.1', '1', '10']
+        default: '1'
+      repeats:
+        description: Runs per platform, each on a fresh runner
+        type: choice
+        options: ['1', '3', '5']
+        default: '1'
+
+  # TEMPORARY, for testing on the branch before the workflow is on main: remove before merging.
+  push:
+    branches: [data-platforms-benchmark]
+    paths: [.github/workflows/data-platforms.yml, dagster/**, dbt/**, data-platforms/**]
+
+permissions:
+  contents: read
+
+jobs:
+  plan:
+    runs-on: ubuntu-latest
+    outputs:
+      platforms: ${{ steps.plan.outputs.platforms }}
+      repeats: ${{ steps.plan.outputs.repeats }}
+      scale: ${{ steps.plan.outputs.scale }}
+    steps:
+      - id: plan
+        # A push (the branch test) has no inputs: DuckDB and ClickHouse once, at sf0.1.
+        env:
+          PLATFORM: ${{ inputs.platform || 'duckdb,clickhouse' }}
+          REPEATS: ${{ inputs.repeats || '1' }}
+          SCALE: ${{ inputs.scale || '0.1' }}
+        run: |
+          [ "$PLATFORM" = all ] && PLATFORM=duckdb,ducklake,clickhouse,snowflake
+          echo "platforms=[\"${PLATFORM//,/\",\"}\"]" >>"$GITHUB_OUTPUT"
+          echo "repeats=[$(seq -s, 1 "$REPEATS")]" >>"$GITHUB_OUTPUT"
+          echo "scale=$SCALE" >>"$GITHUB_OUTPUT"
+          cat "$GITHUB_OUTPUT"
+
+  run:
+    needs: plan
+    name: ${{ matrix.platform }} sf${{ needs.plan.outputs.scale }} (${{ matrix.repeat }})
+    runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      # One at a time, so runs don't share the buckets' bandwidth or Snowflake's warehouse.
+      max-parallel: 1
+      matrix:
+        platform: ${{ fromJSON(needs.plan.outputs.platforms) }}
+        repeat: ${{ fromJSON(needs.plan.outputs.repeats) }}
+    env:
+      PLATFORMS_COMPUTE: github-actions
+      PLATFORMS_RUN_LABEL: gha-${{ github.run_id }}-${{ matrix.platform }}-${{ matrix.repeat }}
+      DAGSTER_HOME: ${{ github.workspace }}/dagster/dagster_home
+      AWS_CONFIG_FILE: ${{ github.workspace }}/dagster/aws_config
+      DAGSTER_DB_HOST: ${{ secrets.DAGSTER_DB_HOST }}
+      DAGSTER_DB_NAME: ${{ secrets.DAGSTER_DB_NAME }}
+      DAGSTER_DB_USERNAME: ${{ secrets.DAGSTER_DB_USERNAME }}
+      DAGSTER_DB_PASSWORD: ${{ secrets.DAGSTER_DB_PASSWORD }}
+      DAGSTER_S3_BUCKET: ${{ secrets.DAGSTER_S3_BUCKET }}
+      DAGSTER_S3_ENDPOINT: ${{ secrets.DAGSTER_S3_ENDPOINT }}
+      DAGSTER_S3_REGION: ${{ secrets.DAGSTER_S3_REGION }}
+      DAGSTER_S3_ACCESS_KEY: ${{ secrets.DAGSTER_S3_ACCESS_KEY }}
+      DAGSTER_S3_SECRET_ACCESS_KEY: ${{ secrets.DAGSTER_S3_SECRET_ACCESS_KEY }}
+      DATALAB_S3_ENDPOINT: ${{ secrets.DATALAB_S3_ENDPOINT }}
+      DATALAB_S3_REGION: ${{ secrets.DATALAB_S3_REGION }}
+      DATALAB_S3_ACCESS_KEY: ${{ secrets.DATALAB_S3_ACCESS_KEY }}
+      DATALAB_S3_SECRET_ACCESS_KEY: ${{ secrets.DATALAB_S3_SECRET_ACCESS_KEY }}
+      DATALAB_S3_RAW_BUCKET: ${{ secrets.DATALAB_S3_RAW_BUCKET }}
+      DATALAB_S3_CURATED_BUCKET: ${{ secrets.DATALAB_S3_CURATED_BUCKET }}
+      DUCKLAKE_DB_HOST: ${{ secrets.DUCKLAKE_DB_HOST }}
+      DUCKLAKE_DB_NAME: ${{ secrets.DUCKLAKE_DB_NAME }}
+      DUCKLAKE_DB_USERNAME: ${{ secrets.DUCKLAKE_DB_USERNAME }}
+      DUCKLAKE_DB_PASSWORD: ${{ secrets.DUCKLAKE_DB_PASSWORD }}
+      SNOWFLAKE_ACCOUNT: ${{ secrets.SNOWFLAKE_ACCOUNT }}
+      SNOWFLAKE_USER: ${{ secrets.SNOWFLAKE_USER }}
+      SNOWFLAKE_PRIVATE_KEY: ${{ secrets.SNOWFLAKE_PRIVATE_KEY }}
+      # The compute log manager has no credential settings: boto3 reads only the AWS_* names.
+      AWS_ACCESS_KEY_ID: ${{ secrets.DAGSTER_S3_ACCESS_KEY }}
+      AWS_SECRET_ACCESS_KEY: ${{ secrets.DAGSTER_S3_SECRET_ACCESS_KEY }}
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          persist-credentials: false
+      # Before anything is installed, with the runner's own Python (machine.py is standard library only).
+      - name: Runner resources available
+        run: |
+          python3 dagster/data_lab_dagster/machine.py available "$GITHUB_WORKSPACE" | tee "$RUNNER_TEMP/available.json"
+          nproc; free -h; df -h "$GITHUB_WORKSPACE" /tmp
+      - uses: astral-sh/setup-uv@v6
+      # The stack and the ClickHouse and Snowflake adapters; not the dev group.
+      - run: uv sync --locked --no-dev --group platforms
+      - name: Start ClickHouse
+        if: matrix.platform == 'clickhouse'
+        run: data-platforms/clickhouse/start.sh
+      - name: Parse the dbt project
+        working-directory: dbt
+        run: uv run --no-sync dbt parse --profiles-dir .
+      - name: Start sampling resource use
+        run: |
+          nohup python3 dagster/data_lab_dagster/machine.py sample "$RUNNER_TEMP/usage.csv" >/dev/null 2>&1 &
+          echo $! >"$RUNNER_TEMP/sampler.pid"
+      - name: Run ${{ matrix.platform }} at sf${{ needs.plan.outputs.scale }}
+        working-directory: dagster
+        env:
+          PLATFORM: ${{ matrix.platform }}
+          SCALE: ${{ needs.plan.outputs.scale }}
+        run: |
+          uv run --no-sync dagster job execute -m data_lab_dagster.definitions -j data_platforms_job \
+            --tags "{\"dagster/partition\": \"$PLATFORM\", \"scale\": \"$SCALE\"}"
+      - name: Runner resources used
+        if: always()
+        env:
+          PLATFORM: ${{ matrix.platform }}
+          SCALE: ${{ needs.plan.outputs.scale }}
+        run: |
+          kill "$(cat "$RUNNER_TEMP/sampler.pid")" 2>/dev/null || true
+          sleep 2
+          M=dagster/data_lab_dagster/machine.py
+          python3 $M summary "$RUNNER_TEMP/usage.csv" | tee "$RUNNER_TEMP/usage.json"
+          {
+            echo "### $PLATFORM, TPC-H sf$SCALE, run ${{ matrix.repeat }}"
+            echo
+            python3 $M markdown "$RUNNER_TEMP/available.json" "$RUNNER_TEMP/usage.csv"
+          } | tee -a "$GITHUB_STEP_SUMMARY"
+          if [ "$PLATFORM" = clickhouse ]; then docker stats --no-stream platforms-clickhouse || true; fi
+          uv run --no-sync python - <<'EOF'
+          import json, os, sys
+          sys.path.insert(0, "dagster")
+          from data_lab_dagster.platforms import curated_bucket, prefix, s3_client
+          tmp = os.environ["RUNNER_TEMP"]
+          body = {
+              "label": os.environ["PLATFORMS_RUN_LABEL"],
+              "available": json.load(open(f"{tmp}/available.json")),
+              "used": json.load(open(f"{tmp}/usage.json")),
+          }
+          scale = f"{float(os.environ['SCALE']):g}"
+          key = f"{prefix(os.environ['PLATFORM'], scale)}/runs/{body['label']}_usage.json"
+          s3_client().put_object(Bucket=curated_bucket(), Key=key, Body=json.dumps(body, indent=2))
+          print(f"s3://{curated_bucket()}/{key}")
+          EOF
+      - name: Stop ClickHouse
+        if: always() && matrix.platform == 'clickhouse'
+        run: data-platforms/clickhouse/start.sh stop
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: resources-${{ matrix.platform }}-sf${{ needs.plan.outputs.scale }}-${{ matrix.repeat }}
+          path: |
+            ${{ runner.temp }}/available.json
+            ${{ runner.temp }}/usage.csv
+            ${{ runner.temp }}/usage.json

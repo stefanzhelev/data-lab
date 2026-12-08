@@ -65,7 +65,11 @@ export const STACK = {
 	superset: { name: 'Apache Superset', light: asset('logos/apachesuperset.svg'), dark: asset('logos/apachesuperset.svg') },
 	streamlit: { name: 'Streamlit', light: asset('logos/streamlit.svg'), dark: asset('logos/streamlit.svg') },
 	dash: { name: 'Dash', light: asset('logos/plotly.svg'), dark: asset('logos/plotly.svg') },
-	hex: { name: 'Hex', light: monogram('H', '#666666'), dark: monogram('H', '#9c9c9c') }
+	hex: { name: 'Hex', light: monogram('H', '#666666'), dark: monogram('H', '#9c9c9c') },
+	// Data platforms compared in /data-stack/data-platforms/: monograms until their logos are copied in.
+	clickhouse: { name: 'ClickHouse', light: monogram('C', '#666666'), dark: monogram('C', '#9c9c9c') },
+	iceberg: { name: 'Apache Iceberg', light: monogram('I', '#666666'), dark: monogram('I', '#9c9c9c') },
+	snowflake: { name: 'Snowflake', light: monogram('S', '#29b5e8'), dark: monogram('S', '#29b5e8') }
 };
 
 /** A placeholder icon for a tool without a logo here: its initial in a rounded square. @param {string} letter @param {string} color */

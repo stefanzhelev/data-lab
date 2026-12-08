@@ -31,6 +31,12 @@ dev = [
     "sqlglot>=30.35.0",
     "jupyterlab",
 ]
+# The data platforms benchmark's other dbt adapters (data-platforms/README.md): not installed by default,
+# `uv sync --group platforms`; its workflow installs them with the stack and without dev.
+platforms = [
+    "dbt-clickhouse>=1.10.4",
+    "dbt-snowflake>=1.12.6",
+]
 
 [tool.uv]
 package = false

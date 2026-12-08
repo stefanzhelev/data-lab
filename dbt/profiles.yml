@@ -11,6 +11,10 @@
 # files under s3://<DATALAB_S3_CURATED_BUCKET>/lake/<schema>/<table>/. Every source moved to DuckLake is
 # a schema in it (aei, euai, ...): see `+database` in dbt_project.yml. Those models build into the lake
 # on that target and in memory on dev, so dev never needs Neon.
+#
+# `--target clickhouse` and `--target snowflake` are only for the data platforms benchmark
+# (models/data-platforms/, data-platforms/README.md); their adapters are in the `platforms` dependency
+# group (uv sync --group platforms). dbt reads only the target it runs, so the rest work without them.
 data_lab:
   target: dev
   outputs:
@@ -62,3 +66,26 @@ data_lab:
             data_path: "s3://{{ env_var('DATALAB_S3_CURATED_BUCKET', 'data-lab-curated') }}/lake/"
             metadata_schema: lake
             meta_secret: neon_ducklake
+    # A ClickHouse server started for the run by data-platforms/clickhouse/start.sh, which also defines
+    # the named collections hf_raw and hf_curated the models read and write S3 with.
+    clickhouse:
+      type: clickhouse
+      driver: http
+      host: "{{ env_var('PLATFORMS_CLICKHOUSE_HOST', 'localhost') }}"
+      port: 8123
+      user: default
+      password: "{{ env_var('PLATFORMS_CLICKHOUSE_PASSWORD', '') }}"
+      schema: default
+      threads: 4
+    # Snowflake on AWS us-east-1, next to the Hugging Face buckets. Key-pair login; the role, warehouse
+    # and database are created once by hand (data-platforms/README.md).
+    snowflake:
+      type: snowflake
+      account: "{{ env_var('SNOWFLAKE_ACCOUNT', '') }}"
+      user: "{{ env_var('SNOWFLAKE_USER', '') }}"
+      private_key: "{{ env_var('SNOWFLAKE_PRIVATE_KEY', '') }}"
+      role: PLATFORMS
+      warehouse: PLATFORMS_WH
+      database: DATA_LAB_PLATFORMS
+      schema: PUBLIC
+      threads: 4
