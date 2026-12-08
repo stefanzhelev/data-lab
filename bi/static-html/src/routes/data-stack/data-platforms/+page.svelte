@@ -17,10 +17,15 @@
 
 	let { data } = $props();
 	const f = $derived(objects(data.findings)[0]);
+	/** What goes in and what comes out at sf1 (sizes.json). */
+	const z = $derived(objects(data.sizes)[0]);
 	/** Average seconds per step, by platform label (steps.json), fastest platform first. */
 	const steps = $derived(objects(data.steps));
 	/** Median seconds raw to curated, by platform label. */
 	const total = $derived(Object.fromEntries(objects(data.dbt_time).map((r) => [r.platform, r.seconds])));
+
+	/** The fastest and the slowest platform's time, raw to curated. */
+	const times = $derived(Object.values(total).filter((v) => v != null));
 
 	/** @param {number | null | undefined} v */
 	const s = (v) => (v == null ? '–' : `${format(v, 'num1')} s`);
@@ -134,8 +139,11 @@
 
 <p class="lede">
 	A data platform is three things: cold storage for the files that come in and go out, hot storage for the tables in between, and
-	compute to turn one into the other. This article runs one pipeline, from raw files to curated parquet, on several platforms, and
-	weighs two things for each: how fast it gets there, and what its extra layer adds on the way.
+	compute to turn one into the other. This article runs one pipeline, from raw files to curated parquet, on five platforms, and
+	weighs two things for each: how fast it gets there, and what its extra layer adds on the way. In go {z.raw_gb} GB of raw parquet:
+	{z.raw_files} files, {format(z.raw_rows / 1e6, 'num1')} million rows of TPC-H at scale factor 1. Out come {z.curated_gb} GB of
+	curated parquet: {z.curated_files} marts, {format(z.curated_rows, 'num0')} rows ({z.curated_mb_min}–{z.curated_mb_max} MB, depending
+	on the engine that writes them). In between, the platforms take from {s(Math.min(...times))} to {s(Math.max(...times))}.
 </p>
 <p>
 	Cold storage stays the same throughout: the raw files and the curated parquet are in S3 (the Hugging Face buckets the lab already

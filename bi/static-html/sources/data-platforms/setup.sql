@@ -11,3 +11,14 @@ CREATE SECRET hf_s3 (
     URL_STYLE 'path',
     SCOPE 's3://data-lab-curated/data-platforms/'
 );
+
+-- The raw files too (sizes.sql): the same key, scoped to the benchmark's raw folder.
+CREATE SECRET hf_s3_raw (
+    TYPE s3,
+    KEY_ID '${DATALAB_S3_ACCESS_KEY}',
+    SECRET '${DATALAB_S3_SECRET_ACCESS_KEY}',
+    REGION '${DATALAB_S3_REGION}',
+    ENDPOINT regexp_replace('${DATALAB_S3_ENDPOINT}', '^https?://', ''),  -- host only
+    URL_STYLE 'path',
+    SCOPE 's3://data-lab-raw/data-platforms/'
+);
