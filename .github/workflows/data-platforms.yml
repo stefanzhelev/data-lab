@@ -28,11 +28,6 @@ on:
         options: ['1', '3', '5']
         default: '1'
 
-  # TEMPORARY, for testing on the branch before the workflow is on main: remove before merging.
-  push:
-    branches: [data-platforms-benchmark]
-    paths: [.github/workflows/data-platforms.yml, dagster/**, dbt/**, data-platforms/**]
-
 permissions:
   contents: read
 
@@ -45,11 +40,10 @@ jobs:
       scale: ${{ steps.plan.outputs.scale }}
     steps:
       - id: plan
-        # A push (the branch test) has no inputs: DuckDB and ClickHouse once, at sf0.1.
         env:
-          PLATFORM: ${{ inputs.platform || 'duckdb,clickhouse' }}
-          REPEATS: ${{ inputs.repeats || '1' }}
-          SCALE: ${{ inputs.scale || '0.1' }}
+          PLATFORM: ${{ inputs.platform }}
+          REPEATS: ${{ inputs.repeats }}
+          SCALE: ${{ inputs.scale }}
         run: |
           [ "$PLATFORM" = all ] && PLATFORM=duckdb,ducklake,clickhouse,snowflake
           echo "platforms=[\"${PLATFORM//,/\",\"}\"]" >>"$GITHUB_OUTPUT"
