@@ -73,3 +73,10 @@ FROM record AS r, json_each(r.j -> '$.dbt.nodes') AS n
 WHERE r.j ->> '$.run_id' IN (SELECT run_id FROM runs)
 UNION ALL
 SELECT run_id, 'iceberg', 'Publish as Iceberg', publish_seconds FROM runs WHERE publish_seconds IS NOT NULL;
+
+-- The Iceberg publish, table by table: its rows and seconds, per run.
+CREATE TABLE iceberg_tables AS
+SELECT r.j ->> '$.run_id' AS run_id, t.key AS table_name,
+    (t.value ->> '$.rows')::BIGINT AS rows, (t.value ->> '$.seconds')::DOUBLE AS seconds
+FROM record AS r, json_each(r.j -> '$.iceberg.tables') AS t
+WHERE r.j ->> '$.run_id' IN (SELECT run_id FROM runs);

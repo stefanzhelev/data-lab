@@ -188,13 +188,14 @@
 	</table>
 </div>
 <p>
-	Reading the raw files and building the staging tables is the biggest step everywhere: {s(f.duckdb_staging)} in memory,
-	{s(f.clickhouse_staging)} on ClickHouse, which copies each file into its own tables first, and {s(f.ducklake_staging)} on DuckLake,
-	which also writes each staging table back to S3 and records it in its catalog. Persisting is what separates the platforms after
-	that: in memory, the marts and tests take seconds ({s(f.duckdb_models)} for every model, {s(f.duckdb_tests)} for every test); on
+	Reading the raw files and building the staging tables is most of the work in memory ({s(f.duckdb_staging)}) and on ClickHouse
+	({s(f.clickhouse_staging)}, which copies each file into its own tables first). On DuckLake it takes {s(f.ducklake_staging)},
+	because each staging table is also written back to S3 and recorded in the catalog, and persisting is what separates the platforms
+	from there on: in memory, the marts and tests take seconds ({s(f.duckdb_models)} for every model, {s(f.duckdb_tests)} for every test); on
 	DuckLake every model is an upload ({s(f.ducklake_models)}) and every test a download ({s(f.ducklake_tests)}).
 	{#if f.iceberg_publish != null}
-		Publishing as Iceberg adds one more step, {s(f.iceberg_publish)}, for metadata alone.
+		Publishing as Iceberg adds one more step, {s(f.iceberg_publish)}, for metadata alone: it copies no data, but every table
+		is a commit to a catalog.
 	{/if}
 </p>
 <div class="panel">
@@ -277,11 +278,13 @@
 	</li>
 	{#if f.iceberg != null}
 		<li>
-			<strong>Iceberg readers come almost for free.</strong> Publishing every DuckLake table as Iceberg took {s(f.iceberg_publish)},
-			because nothing is copied: DuckLake’s parquet files carry the column ids Iceberg expects, so each Iceberg table lists the same
-			files, and only its metadata is written. The whole run took {s(f.iceberg)}, against DuckLake’s {s(f.ducklake)}
-			({f.iceberg_adds > 0 ? '+' : ''}{format(f.iceberg_adds, 'num1')} s, within the spread of the runs). For that, Spark, Trino,
-			Snowflake or PyIceberg can read the same tables, without DuckDB, from a catalog in the same Postgres database.
+			<strong>Iceberg readers cost per table, not per row.</strong> Publishing every DuckLake table as Iceberg took
+			{s(f.iceberg_publish)} for {f.iceberg_tables} tables, and the whole run {s(f.iceberg)} against DuckLake’s {s(f.ducklake)}. No
+			data is copied: DuckLake’s parquet files carry the column ids Iceberg expects, so each Iceberg table lists the same files and
+			only its metadata is written. That makes the cost a fixed price per table, a few round trips to the catalog and a few small
+			files in S3: the order lines ({format(f.iceberg_lineitem_rows, 'num0')} rows) took {s(f.iceberg_lineitem_s)}, the five
+			regions {s(f.iceberg_region_s)}. Ten times the data would cost about the same; ten times the tables would not. For that, Spark,
+			Trino, Snowflake or PyIceberg can read the same tables without DuckDB, from a catalog in the same Postgres database.
 		</li>
 	{/if}
 	<li>
