@@ -2,8 +2,8 @@ version: 2
 
 # The data platforms benchmark's raw input: TPC-H tables that DuckDB's tpch extension generates
 # (dbgen) at a scale factor, written as parquet by the Dagster pipeline's raw step
-# (dagster/data_lab_dagster/platforms.py) to each platform's own folder:
-#   s3://<DATALAB_S3_RAW_BUCKET>/data-platforms/<platform>/tpch/sf<scale>/<table>.parquet
+# (dagster/data_lab_dagster/platforms.py) once per scale, to the folder every platform reads:
+#   s3://<DATALAB_S3_RAW_BUCKET>/data-platforms/_tpch/sf<scale>/<table>.parquet
 # The models read them with the plat_raw() macro, not source(), because each adapter reads S3 its own way
 # (macros/plat.sql); `-- depends_on: {{ source(...) }}` in the staging models keeps the lineage. The
 # column types are DuckDB's; Snowflake's reader uses them to cast the parquet fields.

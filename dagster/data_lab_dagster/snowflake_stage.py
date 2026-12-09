@@ -4,7 +4,8 @@ Snowflake reads and writes S3-compatible storage only at endpoints its support h
 Face one is not ("Endpoint ... not allowed"). So the cold storage stays the buckets, and the run copies
 through Snowflake's own internal stages, in the same container:
 
-    in   each raw parquet file from s3://<raw>/<prefix>/<table>.parquet, PUT to @plat_raw/<prefix>/, then
+    in   each raw parquet file from the shared s3://<raw>/data-platforms/_tpch/sf<scale>/<table>.parquet,
+         PUT to @plat_raw/<prefix>/, then
          loaded with COPY INTO a table typed from the file's own schema, PUBLIC.RAW_<TABLE>, which the
          staging models read (macros/plat.sql's snowflake__plat_raw)
     out  each mart, which dbt's on-run-end has COPied to @plat_curated/<prefix>/mart/<mart>.parquet,
@@ -23,7 +24,7 @@ from pathlib import Path
 
 import snowflake.connector
 
-from data_lab_dagster.platforms import TABLES, curated_bucket, prefix, raw_bucket, s3_client
+from data_lab_dagster.platforms import TABLES, curated_bucket, prefix, raw_bucket, s3_client, shared
 
 DATABASE, SCHEMA, WAREHOUSE, ROLE = "DATA_LAB_PLATFORMS", "PUBLIC", "PLATFORMS_WH", "PLATFORMS"
 THREADS = 4  # PUT and GET's parallel transfers, as dbt's threads
@@ -70,7 +71,7 @@ def put_raw(platform: str, scale: str, log=print) -> dict:
         cur.execute(f"remove @{DATABASE}.{SCHEMA}.plat_raw/{folder}/")
         for table in TABLES:
             local = Path(tmp) / f"{table}.parquet"
-            s3.download_file(raw_bucket(), f"{folder}/{table}.parquet", str(local))
+            s3.download_file(raw_bucket(), f"{shared(scale)}/{table}.parquet", str(local))
             total += local.stat().st_size
             cur.execute(
                 f"put 'file://{local}' @{DATABASE}.{SCHEMA}.plat_raw/{folder}/"

@@ -10,9 +10,11 @@
     which builds into its own schema of the DuckLake (plat_iceberg, dbt_project.yml) and its own folders;
     Dagster then publishes those tables as Iceberg (dagster/data_lab_dagster/iceberg.py).
 
-    Each platform reads and writes its own folders of the two buckets:
-        raw      s3://<DATALAB_S3_RAW_BUCKET>/data-platforms/<platform>/tpch/sf<scale>/<table>.parquet
+    Every platform reads the same raw files, generated once per scale, and writes its own curated folder:
+        raw      s3://<DATALAB_S3_RAW_BUCKET>/data-platforms/_tpch/sf<scale>/<table>.parquet
         curated  s3://<DATALAB_S3_CURATED_BUCKET>/data-platforms/<platform>/tpch/sf<scale>/mart/<mart>.parquet
+    (The raw files were copied into each platform's own folder at first; the buckets copy no file over a few GB
+    server-side, so from sf100 on every platform reads the one shared copy, as all of them now do.)
     and the scale factor is the var plat_scale (default 1). -#}
 
 {% macro plat_platform() -%}
@@ -24,18 +26,23 @@
     {{- return("data-platforms/" ~ plat_platform() ~ "/tpch/sf" ~ var("plat_scale", 1)) -}}
 {%- endmacro %}
 
+{#- The shared folder of the raw files at this scale (dagster/data_lab_dagster/platforms.py's shared()). -#}
+{% macro plat_raw_prefix() -%}
+    {{- return("data-platforms/_tpch/sf" ~ var("plat_scale", 1)) -}}
+{%- endmacro %}
+
 {#- A raw table, as something to select from. -#}
 {% macro plat_raw(table) -%}
     {{- return(adapter.dispatch("plat_raw")(table)) -}}
 {%- endmacro %}
 
 {% macro default__plat_raw(table) -%}
-    read_parquet('s3://{{ env_var("DATALAB_S3_RAW_BUCKET", "data-lab-raw") }}/{{ plat_prefix() }}/{{ table }}.parquet')
+    read_parquet('s3://{{ env_var("DATALAB_S3_RAW_BUCKET", "data-lab-raw") }}/{{ plat_raw_prefix() }}/{{ table }}.parquet')
 {%- endmacro %}
 
 {#- The named collection hf_raw (start.sh) holds the endpoint, bucket and keys, so they stay out of the SQL. -#}
 {% macro clickhouse__plat_raw(table) -%}
-    s3(hf_raw, filename = '{{ plat_prefix() }}/{{ table }}.parquet', format = 'Parquet')
+    s3(hf_raw, filename = '{{ plat_raw_prefix() }}/{{ table }}.parquet', format = 'Parquet')
 {%- endmacro %}
 
 {#- Snowflake: the raw table the Dagster step loaded with COPY INTO from its internal stage, typed from
