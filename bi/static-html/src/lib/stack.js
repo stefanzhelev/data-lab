@@ -66,10 +66,12 @@ export const STACK = {
 	streamlit: { name: 'Streamlit', light: asset('logos/streamlit.svg'), dark: asset('logos/streamlit.svg') },
 	dash: { name: 'Dash', light: asset('logos/plotly.svg'), dark: asset('logos/plotly.svg') },
 	hex: { name: 'Hex', light: monogram('H', '#666666'), dark: monogram('H', '#9c9c9c') },
-	// Data platforms compared in /data-stack/data-platforms/: monograms until their logos are copied in.
-	clickhouse: { name: 'ClickHouse', light: monogram('C', '#666666'), dark: monogram('C', '#9c9c9c') },
-	iceberg: { name: 'Apache Iceberg', light: monogram('I', '#666666'), dark: monogram('I', '#9c9c9c') },
-	snowflake: { name: 'Snowflake', light: monogram('S', '#29b5e8'), dark: monogram('S', '#29b5e8') }
+	// Data platforms compared in /data-stack/data-platforms/. ClickHouse's is a 128px copy of
+	// assets.stefanzhelev.com/logos/clickhouse/clickhouse_128x128.png; Snowflake's is its Simple Icon (CC0)
+	// in its brand blue; Iceberg's is the Apache Iceberg mark from homarr-labs/dashboard-icons.
+	clickhouse: { name: 'ClickHouse', light: asset('logos/clickhouse.png'), dark: asset('logos/clickhouse.png') },
+	iceberg: { name: 'Apache Iceberg', light: asset('logos/iceberg.svg'), dark: asset('logos/iceberg.svg') },
+	snowflake: { name: 'Snowflake', light: asset('logos/snowflake.svg'), dark: asset('logos/snowflake.svg') }
 };
 
 /** A placeholder icon for a tool without a logo here: its initial in a rounded square. @param {string} letter @param {string} color */

@@ -15,7 +15,7 @@ on:
       platform:
         description: Platform (the job's partition)
         type: choice
-        options: [all, duckdb, ducklake, clickhouse, snowflake]
+        options: [all, duckdb, ducklake, ducklake_iceberg, clickhouse, snowflake]
         default: duckdb
       scale:
         description: TPC-H scale factor (1 = about 6 million order lines)
@@ -45,7 +45,7 @@ jobs:
           REPEATS: ${{ inputs.repeats }}
           SCALE: ${{ inputs.scale }}
         run: |
-          [ "$PLATFORM" = all ] && PLATFORM=duckdb,ducklake,clickhouse,snowflake
+          [ "$PLATFORM" = all ] && PLATFORM=duckdb,ducklake,ducklake_iceberg,clickhouse,snowflake
           echo "platforms=[\"${PLATFORM//,/\",\"}\"]" >>"$GITHUB_OUTPUT"
           echo "repeats=[$(seq -s, 1 "$REPEATS")]" >>"$GITHUB_OUTPUT"
           echo "scale=$SCALE" >>"$GITHUB_OUTPUT"

@@ -6,18 +6,29 @@
         clickhouse  a ClickHouse server started for the run (data-platforms/clickhouse/start.sh)
         snowflake   Snowflake on AWS us-east-1, the region of the Hugging Face buckets
 
-    Each platform reads and writes its own folders of the two buckets:
-        raw      s3://<DATALAB_S3_RAW_BUCKET>/data-platforms/<platform>/tpch/sf<scale>/<table>.parquet
+    One platform shares a target: ducklake_iceberg is --target lake with the var plat_platform set to it,
+    which builds into its own schema of the DuckLake (plat_iceberg, dbt_project.yml) and its own folders;
+    Dagster then publishes those tables as Iceberg (dagster/data_lab_dagster/iceberg.py).
+
+    Every platform reads the same raw files, generated once per scale, and writes its own curated folder:
+        raw      s3://<DATALAB_S3_RAW_BUCKET>/data-platforms/_tpch/sf<scale>/<table>.parquet
         curated  s3://<DATALAB_S3_CURATED_BUCKET>/data-platforms/<platform>/tpch/sf<scale>/mart/<mart>.parquet
+    (The raw files were copied into each platform's own folder at first; the buckets copy no file over a few GB
+    server-side, so from sf100 on every platform reads the one shared copy, as all of them now do.)
     and the scale factor is the var plat_scale (default 1). -#}
 
 {% macro plat_platform() -%}
-    {{- return({"dev": "duckdb", "lake": "ducklake"}.get(target.name, target.name)) -}}
+    {{- return(var("plat_platform", {"dev": "duckdb", "lake": "ducklake", "lake_local": "ducklake_local"}.get(target.name, target.name))) -}}
 {%- endmacro %}
 
 {#- The folder, inside either bucket, of this platform and scale. -#}
 {% macro plat_prefix() -%}
     {{- return("data-platforms/" ~ plat_platform() ~ "/tpch/sf" ~ var("plat_scale", 1)) -}}
+{%- endmacro %}
+
+{#- The shared folder of the raw files at this scale (dagster/data_lab_dagster/platforms.py's shared()). -#}
+{% macro plat_raw_prefix() -%}
+    {{- return("data-platforms/_tpch/sf" ~ var("plat_scale", 1)) -}}
 {%- endmacro %}
 
 {#- A raw table, as something to select from. -#}
@@ -26,24 +37,19 @@
 {%- endmacro %}
 
 {% macro default__plat_raw(table) -%}
-    read_parquet('s3://{{ env_var("DATALAB_S3_RAW_BUCKET", "data-lab-raw") }}/{{ plat_prefix() }}/{{ table }}.parquet')
+    read_parquet('s3://{{ env_var("DATALAB_S3_RAW_BUCKET", "data-lab-raw") }}/{{ plat_raw_prefix() }}/{{ table }}.parquet')
 {%- endmacro %}
 
 {#- The named collection hf_raw (start.sh) holds the endpoint, bucket and keys, so they stay out of the SQL. -#}
 {% macro clickhouse__plat_raw(table) -%}
-    s3(hf_raw, filename = '{{ plat_prefix() }}/{{ table }}.parquet', format = 'Parquet')
+    s3(hf_raw, filename = '{{ plat_raw_prefix() }}/{{ table }}.parquet', format = 'Parquet')
 {%- endmacro %}
 
-{#- Snowflake reads parquet from a stage as one variant per row: cast each field the source declares. -#}
+{#- Snowflake: the raw table the Dagster step loaded with COPY INTO from its internal stage, typed from
+    the parquet file's own schema (dagster/data_lab_dagster/snowflake_stage.py). The first runs queried the
+    staged files instead, one variant per row; COPY INTO is how Snowflake is meant to be loaded. -#}
 {% macro snowflake__plat_raw(table) -%}
-    {%- set node = graph.sources.values() | selectattr("source_name", "equalto", "plat_raw")
-        | selectattr("name", "equalto", table) | first -%}
-    (select
-        {%- for column in node.columns.values() %}
-        $1:{{ column.name }}::{{ column.data_type }} as {{ column.name }}{{ "," if not loop.last }}
-        {%- endfor %}
-    from @{{ target.database }}.public.plat_raw/{{ plat_prefix() }}/{{ table }}.parquet
-        (file_format => '{{ target.database }}.public.plat_parquet'))
+    {{ target.database }}.public.raw_{{ table }}
 {%- endmacro %}
 
 {#- The first day of a date's month. -#}
@@ -72,19 +78,13 @@
     dateDiff('day', {{ from_date }}, {{ to_date }})
 {%- endmacro %}
 
-{#- on-run-start: Snowflake's stages on the Hugging Face buckets (S3-compatible storage), and the parquet
-    format the models read with. Nothing on the other platforms. -#}
+{#- on-run-start: for ducklake_iceberg, no inlining in its DuckLake schema: DuckLake keeps a small table's
+    rows in its catalog rather than a file, and Iceberg can only list files. Nothing on the other platforms
+    (Snowflake's stages are created by the Dagster step that fills them, dagster/data_lab_dagster/snowflake_stage.py). -#}
 {% macro plat_setup() -%}
-    {%- if execute and target.type == "snowflake" -%}
-        {%- set endpoint = env_var("DATALAB_S3_ENDPOINT", "") | replace("https://", "") | replace("http://", "") -%}
-        {%- for name, bucket in [("plat_raw", env_var("DATALAB_S3_RAW_BUCKET", "data-lab-raw")),
-                                 ("plat_curated", env_var("DATALAB_S3_CURATED_BUCKET", "data-lab-curated"))] -%}
-            {%- do run_query("create stage if not exists " ~ target.database ~ ".public." ~ name
-                ~ " url = 's3compat://" ~ bucket ~ "/' endpoint = '" ~ endpoint ~ "'"
-                ~ " credentials = (aws_key_id = '" ~ env_var("DATALAB_S3_ACCESS_KEY", "")
-                ~ "' aws_secret_key = '" ~ env_var("DATALAB_S3_SECRET_ACCESS_KEY", "") ~ "')") -%}
-        {%- endfor -%}
-        {%- do run_query("create file format if not exists " ~ target.database ~ ".public.plat_parquet type = parquet") -%}
+    {%- if execute and target.name == "lake" and plat_platform() == "ducklake_iceberg" -%}
+        {%- do run_query("create schema if not exists lake.plat_iceberg") -%}
+        {%- do run_query("call lake.set_option('data_inlining_row_limit', 0, schema => 'plat_iceberg')") -%}
     {%- endif -%}
 {%- endmacro %}
 
@@ -108,7 +108,9 @@
                     {%- set relation = api.Relation.create(database=r.node.database, schema=r.node.schema, identifier=r.node.alias) -%}
                     {%- do run_query(adapter.dispatch("plat_copy_out")(relation, bucket, key)) -%}
                     {%- set rows = run_query("select count(*) from " ~ relation).columns[0].values()[0] | int -%}
-                    {%- do log("plat_export " ~ tojson({"mart": name, "rows": rows, "path": "s3://" ~ bucket ~ "/" ~ key}), info=True) -%}
+                    {#- Snowflake's go to its internal stage; the Dagster step copies them to the bucket. -#}
+                    {%- set path = ("@plat_curated/" if target.type == "snowflake" else "s3://" ~ bucket ~ "/") ~ key -%}
+                    {%- do log("plat_export " ~ tojson({"mart": name, "rows": rows, "path": path}), info=True) -%}
                 {%- endfor -%}
             {%- endif -%}
         {%- endif -%}
