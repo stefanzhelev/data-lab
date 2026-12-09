@@ -53,6 +53,7 @@ import time
 import boto3
 import dagster as dg
 import duckdb
+from boto3.s3.transfer import TransferConfig
 from botocore.config import Config
 from botocore.exceptions import ClientError
 from dagster_dbt import DbtCliResource, dbt_assets, get_asset_key_for_model
@@ -103,7 +104,8 @@ def prefix(platform: str, scale: str) -> str:
     return f"{FOLDER}/{platform}/tpch/sf{scale}"
 
 
-def s3_client():
+def s3_client(**config):
+    """boto3 for the buckets; `config` adds to its botocore Config (generate() waits longer on large uploads)."""
     return boto3.client(
         "s3",
         endpoint_url=os.environ["DATALAB_S3_ENDPOINT"],
@@ -115,6 +117,7 @@ def s3_client():
             s3={"addressing_style": "path"},
             request_checksum_calculation="when_required",
             response_checksum_validation="when_required",
+            **config,
         ),
     )
 
@@ -170,7 +173,10 @@ def generate(scale: str, log=print) -> None:
     memory, in steps from sf30 up (dbgen's children/step), so large scales fit a machine's disk, not its RAM.
     Each table is written to a local file and uploaded with boto3, which retries: DuckDB's own S3 writer
     does not retry a multipart upload's completion, and at sf100 the order lines are ~13 GB."""
-    s3 = s3_client()
+    # The buckets take minutes to complete a multi-GB multipart upload: boto3's 60 s read timeout gave up on
+    # sf100's orders. Wait up to 30 minutes a request, retry more, and send larger parts (fewer to assemble).
+    s3 = s3_client(read_timeout=1800, retries={"max_attempts": 10, "mode": "standard"})
+    transfer = TransferConfig(multipart_chunksize=256 * 1024 * 1024, max_concurrency=8)
     todo = [t for t in TABLES if not head(s3, raw_bucket(), f"{shared(scale)}/{t}.parquet")]
     if not todo:
         return
@@ -189,7 +195,7 @@ def generate(scale: str, log=print) -> None:
         for table in todo:
             local = f"{tmp}/{table}.parquet"
             con.execute(f"copy {table} to '{local}' (format parquet, compression zstd, row_group_size 1000000)")
-            s3.upload_file(local, raw_bucket(), f"{shared(scale)}/{table}.parquet")
+            s3.upload_file(local, raw_bucket(), f"{shared(scale)}/{table}.parquet", Config=transfer)
             os.remove(local)
             log(f"wrote s3://{raw_bucket()}/{shared(scale)}/{table}.parquet")
         con.close()
