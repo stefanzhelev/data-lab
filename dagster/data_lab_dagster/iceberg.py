@@ -92,8 +92,8 @@ def _ducklake():
     return con
 
 
-def publish(schema: str, namespace: str, warehouse: str, log=print) -> dict:
-    """Every table of the DuckLake schema, as an Iceberg table in `namespace`. Returns what it did."""
+def publish(schema: str, namespace: str, warehouse: str, log=print, only: list[str] | None = None) -> dict:
+    """Every table of the DuckLake schema (or `only` these), as an Iceberg table in `namespace`."""
     started = time.perf_counter()
     con = _ducklake()
     tables = [
@@ -103,6 +103,8 @@ def publish(schema: str, namespace: str, warehouse: str, log=print) -> dict:
             [schema],
         ).fetchall()
     ]
+    if only:
+        tables = [t for t in tables if t in only]
     if not tables:
         raise RuntimeError(f"no tables in the DuckLake schema {schema}")
     cat = catalog(warehouse)

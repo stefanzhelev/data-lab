@@ -16,7 +16,7 @@
     and the scale factor is the var plat_scale (default 1). -#}
 
 {% macro plat_platform() -%}
-    {{- return(var("plat_platform", {"dev": "duckdb", "lake": "ducklake"}.get(target.name, target.name))) -}}
+    {{- return(var("plat_platform", {"dev": "duckdb", "lake": "ducklake", "lake_local": "ducklake_local"}.get(target.name, target.name))) -}}
 {%- endmacro %}
 
 {#- The folder, inside either bucket, of this platform and scale. -#}
@@ -38,18 +38,11 @@
     s3(hf_raw, filename = '{{ plat_prefix() }}/{{ table }}.parquet', format = 'Parquet')
 {%- endmacro %}
 
-{#- Snowflake reads parquet from a stage as one variant per row: cast each field the source declares. The
-    graph is empty while dbt parses, so the columns are looked up only when it executes. -#}
+{#- Snowflake: the raw table the Dagster step loaded with COPY INTO from its internal stage, typed from
+    the parquet file's own schema (dagster/data_lab_dagster/snowflake_stage.py). The first runs queried the
+    staged files instead, one variant per row; COPY INTO is how Snowflake is meant to be loaded. -#}
 {% macro snowflake__plat_raw(table) -%}
-    {%- if not execute -%}{{ return("(select 1)") }}{%- endif -%}
-    {%- set node = graph.sources.values() | selectattr("source_name", "equalto", "plat_raw")
-        | selectattr("name", "equalto", table) | first -%}
-    (select
-        {%- for column in node.columns.values() %}
-        $1:{{ column.name }}::{{ column.data_type }} as {{ column.name }}{{ "," if not loop.last }}
-        {%- endfor %}
-    from @{{ target.database }}.public.plat_raw/{{ plat_prefix() }}/{{ table }}.parquet
-        (file_format => '{{ target.database }}.public.plat_parquet'))
+    {{ target.database }}.public.raw_{{ table }}
 {%- endmacro %}
 
 {#- The first day of a date's month. -#}

@@ -26,6 +26,8 @@ export AWS_CONFIG_FILE=${AWS_CONFIG_FILE:-$REPO/dagster/aws_config}
 # Dagster's compute log manager reads only the AWS_* names (dagster/.envrc does the same).
 export AWS_ACCESS_KEY_ID=${AWS_ACCESS_KEY_ID:-${DAGSTER_S3_ACCESS_KEY:-}}
 export AWS_SECRET_ACCESS_KEY=${AWS_SECRET_ACCESS_KEY:-${DAGSTER_S3_SECRET_ACCESS_KEY:-}}
+# ducklake_local's catalog: the same file for dbt's lake_local target and the Dagster step's measurements.
+export PLATFORMS_LOCAL_CATALOG=${PLATFORMS_LOCAL_CATALOG:-${TMPDIR:-/tmp}/plat_ducklake_local.ducklake}
 OUT=${PLATFORMS_OUT:-$(mktemp -d)}
 mkdir -p "$OUT"
 M=dagster/data_lab_dagster/machine.py

@@ -80,7 +80,7 @@ AWS's published us-east-1 ranges). Once, as ACCOUNTADMIN:
 ```sql
 create role platforms;
 create warehouse platforms_wh warehouse_size = xsmall auto_suspend = 60 auto_resume = true initially_suspended = true;
-grant usage on warehouse platforms_wh to role platforms;
+grant usage, modify, monitor on warehouse platforms_wh to role platforms;  -- modify: each run sets its size
 create database data_lab_platforms;
 grant ownership on database data_lab_platforms to role platforms;
 grant role platforms to role sysadmin;

@@ -88,4 +88,5 @@ models:
     # for ducklake_iceberg, the same target with its own tables (the ones it publishes as Iceberg).
     data-platforms:
       +schema: "{{ 'plat_iceberg' if var('plat_platform', '') == 'ducklake_iceberg' else 'plat' }}"
+      +database: "{{ 'lake' if target.name in ['lake', 'lake_local'] else target.database }}"
       +meta: {dagster: {group: data_platforms}}

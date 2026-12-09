@@ -66,6 +66,18 @@ data_lab:
             data_path: "s3://{{ env_var('DATALAB_S3_CURATED_BUCKET', 'data-lab-curated') }}/lake/"
             metadata_schema: lake
             meta_secret: neon_ducklake
+    # The data platforms benchmark's DuckLake with its catalog next to the compute: a DuckDB file in the
+    # run's container (gone with it), data in the benchmark's own folder. Measures what DuckLake's catalog
+    # in Neon (us-east-2, a region from the buckets) costs.
+    lake_local:
+      <<: *dev
+      extensions: [httpfs, ducklake]
+      attach:
+        - path: "ducklake:{{ env_var('PLATFORMS_LOCAL_CATALOG', '/tmp/plat_ducklake_local.ducklake') }}"
+          alias: lake
+          is_ducklake: true
+          options:
+            data_path: "s3://{{ env_var('DATALAB_S3_CURATED_BUCKET', 'data-lab-curated') }}/data-platforms/ducklake_local/lake/"
     # A ClickHouse server started for the run by data-platforms/clickhouse/start.sh, which also defines
     # the named collections hf_raw and hf_curated the models read and write S3 with.
     clickhouse:
