@@ -158,25 +158,18 @@ def shared(scale: str) -> str:
 
 
 def generate(scale: str, log=print) -> None:
-    """TPC-H at the scale into the shared folder, unless it is there. Into a DuckDB file rather than memory,
-    in steps from sf30 up (dbgen's children/step), so large scales fit a machine's disk, not its RAM."""
+    """TPC-H at the scale into the shared folder, the tables not there yet. Into a DuckDB file rather than
+    memory, in steps from sf30 up (dbgen's children/step), so large scales fit a machine's disk, not its RAM.
+    Each table is written to a local file and uploaded with boto3, which retries: DuckDB's own S3 writer
+    does not retry a multipart upload's completion, and at sf100 the order lines are ~13 GB."""
     s3 = s3_client()
-    if all(head(s3, raw_bucket(), f"{shared(scale)}/{t}.parquet") for t in TABLES):
+    todo = [t for t in TABLES if not head(s3, raw_bucket(), f"{shared(scale)}/{t}.parquet")]
+    if not todo:
         return
     import tempfile
 
     with tempfile.TemporaryDirectory(dir=os.environ.get("PLATFORMS_TMP")) as tmp:
         con = duckdb.connect(f"{tmp}/tpch.duckdb")
-        endpoint = os.environ["DATALAB_S3_ENDPOINT"].removeprefix("https://").removeprefix("http://")
-        con.execute(
-            "create secret (type s3, key_id ?, secret ?, region ?, endpoint ?, url_style 'path')",
-            [
-                os.environ["DATALAB_S3_ACCESS_KEY"],
-                os.environ["DATALAB_S3_SECRET_ACCESS_KEY"],
-                os.environ.get("DATALAB_S3_REGION", "us-east-1"),
-                endpoint,
-            ],
-        )
         con.execute(f"set temp_directory = '{tmp}/spill'")
         con.execute("install tpch; load tpch")
         sf = float(scale)
@@ -185,10 +178,12 @@ def generate(scale: str, log=print) -> None:
             chunk = f", children = {steps}, step = {step}" if steps > 1 else ""
             con.execute(f"call dbgen(sf = {sf}{chunk})")
             log(f"generated TPC-H sf{scale}, step {step + 1} of {steps}")
-        for table in TABLES:
-            path = f"s3://{raw_bucket()}/{shared(scale)}/{table}.parquet"
-            con.execute(f"copy {table} to '{path}' (format parquet, compression zstd, row_group_size 1000000)")
-            log(f"wrote {path}")
+        for table in todo:
+            local = f"{tmp}/{table}.parquet"
+            con.execute(f"copy {table} to '{local}' (format parquet, compression zstd, row_group_size 1000000)")
+            s3.upload_file(local, raw_bucket(), f"{shared(scale)}/{table}.parquet")
+            os.remove(local)
+            log(f"wrote s3://{raw_bucket()}/{shared(scale)}/{table}.parquet")
         con.close()
 
 

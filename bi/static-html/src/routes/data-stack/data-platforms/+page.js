@@ -5,5 +5,5 @@ import { tables } from '#lib/data.js';
 export const _DIR = 'data-platforms';
 
 export async function load({ fetch }) {
-	return tables(fetch, _DIR, ['dbt_time', 'steps', 'results', 'findings', 'sizes']);
+	return tables(fetch, _DIR, ['dbt_time', 'steps', 'results', 'findings', 'sizes', 'scale', 'parity', 'kept', 'reads', 'snowflake', 'catalog']);
 }
