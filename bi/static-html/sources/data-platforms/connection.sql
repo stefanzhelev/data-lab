@@ -1,9 +1,7 @@
--- The benchmark's runs: one row per successful run on Hugging Face Jobs at sf1 or more, with what it used
--- of its container. Only Hugging Face Jobs: every run gets the same hardware, so the platforms are compared
--- on equal terms (GitHub Actions' runners change CPU from run to run; laptop runs and the sf0.1 smoke tests
--- were development). A usage summary without `scope` comes from before machine.py measured a container's
--- own use (it is the shared host's), so it is left out.
--- Records are runs/<time>_<run id>.json (they start with the year), usage summaries runs/<label>_usage.json.
+-- The benchmark's runs on Hugging Face Jobs (every run the same hardware, so the platforms are compared on
+-- equal terms; GitHub Actions' runners change CPU from run to run, and laptop runs and the sf0.1 smoke tests
+-- were development). Records are runs/<time>_<run id>.json (they start with the year), usage summaries
+-- runs/<label>_usage.json. A usage summary without `scope` is the shared host's, not the container's: left out.
 CREATE TABLE record AS
 SELECT content::JSON AS j
 FROM read_text('s3://data-lab-curated/data-platforms/*/tpch/*/runs/2*.json');
@@ -17,7 +15,8 @@ SELECT
     content::JSON ->> '$.used.scope' AS scope
 FROM read_text('s3://data-lab-curated/data-platforms/*/tpch/*/runs/*_usage.json');
 
-CREATE TABLE runs AS
+-- Every run at sf1 or more, successful or not, with everything the page uses.
+CREATE TABLE runs_all AS
 SELECT
     j ->> '$.platform' AS platform_key,
     CASE j ->> '$.platform'
@@ -26,7 +25,10 @@ SELECT
         WHEN 'clickhouse' THEN 'ClickHouse'
         WHEN 'snowflake' THEN 'Snowflake'
         WHEN 'ducklake_iceberg' THEN 'DuckLake + Iceberg'
+        WHEN 'ducklake_local' THEN 'DuckLake, local catalog'
     END AS platform,
+    j ->> '$.status' AS status,
+    coalesce((j ->> '$.record_version')::INTEGER, 1) AS version,
     (j ->> '$.scale')::DOUBLE AS scale,
     (j ->> '$.started')::TIMESTAMP AS started,
     j ->> '$.machine.cpu_model' AS cpu_model,
@@ -43,26 +45,47 @@ SELECT
     (j ->> '$.iceberg.seconds')::DOUBLE AS publish_seconds,
     (j ->> '$.stage.in.seconds')::DOUBLE AS stage_in_seconds,
     (j ->> '$.stage.out.seconds')::DOUBLE AS stage_out_seconds,
+    -- How Snowflake got its raw data: queried in its stage (the first runs) or loaded with COPY INTO.
+    CASE WHEN j ->> '$.platform' = 'snowflake' THEN coalesce(j ->> '$.stage.in.load', 'stage_query') END AS load,
+    coalesce(j ->> '$.snowflake.size', CASE WHEN j ->> '$.platform' = 'snowflake' THEN 'XSMALL' END) AS warehouse,
+    (j ->> '$.snowflake.credits')::DOUBLE AS credits,
     (j ->> '$.dbt.seconds_by_kind.model')::DOUBLE AS model_seconds,
     (j ->> '$.dbt.seconds_by_kind.test')::DOUBLE AS test_seconds,
     (j ->> '$.dbt.seconds_by_kind.operation')::DOUBLE AS export_seconds,
     (j ->> '$.dagster_step_seconds')::DOUBLE AS step_seconds,
+    (j ->> '$.footprint.kept_bytes')::DOUBLE AS kept_bytes,
+    (j ->> '$.footprint.tables_bytes')::DOUBLE AS tables_bytes,
+    (j ->> '$.footprint.raw_tables_bytes')::DOUBLE AS raw_tables_bytes,
+    (j ->> '$.footprint.iceberg_metadata_bytes')::DOUBLE AS iceberg_metadata_bytes,
+    (j ->> '$.reads.total_seconds')::DOUBLE AS read_seconds,
+    j ->> '$.reads.reader' AS reader,
+    j -> '$.reads.seconds' AS read_by_query,
+    (j ->> '$.rerun.seconds')::DOUBLE AS rerun_seconds,
+    j ->> '$.rerun.from' AS rerun_from,
+    (j ->> '$.rerun.nodes')::INTEGER AS rerun_nodes,
+    (j ->> '$.dbt_max_rss_mb')::DOUBLE AS dbt_rss_mb,
     u.mem_used_gb,
     u.cpu_pct_peak
 FROM record
 LEFT JOIN usage AS u
     ON u.label = j ->> '$.machine.label'
     AND u.scope IS NOT NULL
-WHERE j ->> '$.status' = 'success'
-  AND (j ->> '$.scale')::DOUBLE >= 1
-  AND j ->> '$.machine.compute' = 'hf-jobs'
-  -- The first DuckLake + Iceberg runs published one table at a time, where dbt builds four at a time:
-  -- only runs that publish on the same terms as dbt (iceberg.threads in the record) count.
-  AND (j ->> '$.platform' <> 'ducklake_iceberg' OR j ->> '$.iceberg.threads' IS NOT NULL);
+WHERE (j ->> '$.scale')::DOUBLE >= 1
+  AND j ->> '$.machine.compute' = 'hf-jobs';
 
--- Every dbt node of every run above, with its step of the pipeline (one row per node and run), the Iceberg
--- publish as one more step, and Snowflake's copies: raw into its stage as a step of their own, curated out
--- of it as part of the export.
+-- The comparison: the five platforms' successful runs with every measurement (record version 2), Snowflake
+-- on its smallest warehouse, loading with COPY INTO. The local-catalog DuckLake and the other warehouse sizes
+-- are experiments with their own sections; the first runs (version 1) only in the Snowflake section.
+CREATE TABLE runs AS
+SELECT * FROM runs_all
+WHERE status = 'success'
+  AND version >= 2
+  AND platform_key IN ('duckdb', 'clickhouse', 'ducklake', 'ducklake_iceberg', 'snowflake')
+  AND (platform_key <> 'snowflake' OR warehouse = 'XSMALL');
+
+-- Every dbt node of every run, with its step of the pipeline (one row per node and run), the Iceberg
+-- publish as one more step, and Snowflake's copies: raw into its tables as a step of their own, curated out
+-- of its stage as part of the export.
 CREATE TABLE nodes AS
 SELECT
     r.j ->> '$.run_id' AS run_id,
@@ -77,13 +100,13 @@ SELECT
     END AS step,
     (n.value ->> '$.seconds')::DOUBLE AS seconds
 FROM record AS r, json_each(r.j -> '$.dbt.nodes') AS n
-WHERE r.j ->> '$.run_id' IN (SELECT run_id FROM runs)
+WHERE r.j ->> '$.run_id' IN (SELECT run_id FROM runs_all WHERE status = 'success')
 UNION ALL
-SELECT run_id, 'iceberg', 'Publish as Iceberg', publish_seconds FROM runs WHERE publish_seconds IS NOT NULL
+SELECT run_id, 'iceberg', 'Publish as Iceberg', publish_seconds FROM runs_all WHERE publish_seconds IS NOT NULL
 UNION ALL
-SELECT run_id, 'stage_in', 'Copy raw into Snowflake', stage_in_seconds FROM runs WHERE stage_in_seconds IS NOT NULL
+SELECT run_id, 'stage_in', 'Load raw into Snowflake', stage_in_seconds FROM runs_all WHERE stage_in_seconds IS NOT NULL
 UNION ALL
-SELECT run_id, 'stage_out', 'Export to curated', stage_out_seconds FROM runs WHERE stage_out_seconds IS NOT NULL;
+SELECT run_id, 'stage_out', 'Export to curated', stage_out_seconds FROM runs_all WHERE stage_out_seconds IS NOT NULL;
 
 -- The Iceberg publish, table by table: its rows and seconds, per run.
 CREATE TABLE iceberg_tables AS
@@ -91,3 +114,9 @@ SELECT r.j ->> '$.run_id' AS run_id, t.key AS table_name,
     (t.value ->> '$.rows')::BIGINT AS rows, (t.value ->> '$.seconds')::DOUBLE AS seconds
 FROM record AS r, json_each(r.j -> '$.iceberg.tables') AS t
 WHERE r.j ->> '$.run_id' IN (SELECT run_id FROM runs);
+
+-- Prices, for the cost section (list prices, December 2026): a Hugging Face Jobs cpu-upgrade container
+-- ($0.03 an hour, `hf jobs hardware`), Snowflake Standard edition in AWS us-east-1 ($2 a credit, $23 a TB
+-- a month stored), Hugging Face private storage ($18 a TB a month, huggingface.co/storage).
+CREATE TABLE prices AS
+SELECT 0.03 AS hf_job_per_hour, 2.00 AS snowflake_per_credit, 23.0 AS snowflake_per_tb_month, 18.0 AS hf_per_tb_month;

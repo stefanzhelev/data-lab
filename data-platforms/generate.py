@@ -1,6 +1,7 @@
 """TPC-H raw files for one scale, once, into the folder every platform copies them from:
 s3://<raw>/data-platforms/_tpch/sf<scale>/<table>.parquet (dagster/data_lab_dagster/platforms.py's generate()).
 
+    (cd dbt && uv run --no-sync dbt parse --profiles-dir . --quiet)   # the Dagster code loads dbt's manifest
     uv run --no-sync python data-platforms/generate.py 100
 
 The benchmark's raw step does the same when the files are missing; for large scales run it once on its own,

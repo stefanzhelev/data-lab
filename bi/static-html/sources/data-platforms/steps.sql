@@ -15,7 +15,7 @@ total AS (
 )
 SELECT
     a.platform,
-    round(coalesce(sum(seconds) FILTER (step = 'Copy raw into Snowflake'), 0), 1) AS "Copy raw into Snowflake",
+    round(coalesce(sum(seconds) FILTER (step = 'Load raw into Snowflake'), 0), 1) AS "Load raw into Snowflake",
     round(sum(seconds) FILTER (step = 'Read raw, staging'), 1) AS "Read raw, staging",
     round(sum(seconds) FILTER (step = 'Wide table'), 1) AS "Wide table",
     round(sum(seconds) FILTER (step = 'Marts'), 1) AS "Marts",
