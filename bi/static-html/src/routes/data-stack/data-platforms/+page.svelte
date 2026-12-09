@@ -233,7 +233,7 @@
 	<strong>TPC-H at scale factors 1 and 10 on {f.platforms} platforms, last run on {f.last_run}.</strong>
 	Three runs per platform at each scale, each in a fresh container on the same hardware: {f.cpus} CPUs and
 	{f.memory_gb} GB ({f.cpu_model}), in the cloud region of the buckets (Snowflake’s compute is its own warehouse, in the same
-	region). Besides the time: whether the answers agree, what each platform keeps, how fast it reads, a re-run, and the cost.
+	region). Besides the time: whether the answers agree, what each platform keeps, how fast its kept tables answer queries, a re-run, and the cost.
 </aside>
 
 <div class="kpis">
@@ -457,11 +457,19 @@
 	Travel. Persisting is a storage bill and a cleanup job, as well as a time cost.
 </p>
 
-<h2>Reading the tables</h2>
+<h2>Querying the kept tables</h2>
 <p>
-	What the kept tables are for: being read. Four TPC-H queries on the kept staging tables, each timed on its first run: by DuckDB in the run’s
-	own container (at sf10, for the DuckLake platforms, in a separate container of the same hardware, after the run’s own reads were
-	throttled), and on Snowflake’s warehouse with its result cache off.
+	What consumers read is the curated layer: that is what the processing is for. It is the same on every platform, the four marts as
+	parquet in the same bucket, {z.curated_mb_min}–{z.curated_mb_max} MB at sf1, so whoever reads them gets the same answer at the same
+	speed, whichever platform wrote them. Reading the curated layer doesn’t separate the platforms, and isn’t timed here.
+</p>
+<p>
+	The kept tables in hot storage are for something else: exploring the wide table before a mart exists, tracing a wrong number back
+	to its staging rows, or pointing a tool at the warehouse instead of the curated files. That is what persisting adds, and how
+	well each platform does it is the question here. Four TPC-H queries on the kept staging tables, each timed on its first run: by
+	DuckDB in the run’s own container (at sf10, for the DuckLake platforms, in a separate container of the same hardware, after the
+	run’s own reads were throttled), and on Snowflake’s warehouse with its result cache off. DuckDB and ClickHouse keep nothing, so
+	there is nothing of theirs to query.
 </p>
 <div class="table-wrap">
 	<table class="nums">
@@ -486,12 +494,13 @@
 	</table>
 </div>
 <p>
-	Here the warehouse earns its keep. Snowflake answered all four in {s(at(kept, 'Snowflake', BIG).read_seconds)} at sf10, against
+	For this use the warehouse is built: Snowflake answered all four in {s(at(kept, 'Snowflake', BIG).read_seconds)} at sf10, against
 	{s(at(kept, 'DuckLake', BIG).read_seconds)} through DuckLake and {s(at(kept, 'DuckLake + Iceberg', BIG).read_seconds)} through
 	DuckDB’s Iceberg reader: its storage sits next to its compute, while DuckDB downloads every column it reads from the bucket first.
-	The two DuckDB readers are within a few seconds of each other, so reading the tables as Iceberg costs next to nothing over reading
+	The two DuckDB readers are within a few seconds of each other, so querying the tables as Iceberg costs next to nothing over querying
 	them through DuckLake. At sf1 the gap is the same shape, smaller: {s(at(kept, 'Snowflake', 1).read_seconds)} against
-	{s(at(kept, 'DuckLake', 1).read_seconds)}.
+	{s(at(kept, 'DuckLake', 1).read_seconds)}. It counts in proportion to how often anyone queries the hot layer: for a pipeline whose
+	readers only read curated files, not at all.
 </p>
 
 <h2>Re-runs</h2>
@@ -688,7 +697,7 @@
 		<strong>Iceberg readers cost per table, not per row.</strong> Publishing every DuckLake table as Iceberg took
 		{s(f.iceberg_publish)} for {f.iceberg_tables} tables at sf1 and {s(at(objects(data.results), 'DuckLake + Iceberg', BIG).publish_seconds)}
 		at sf10, ten times the data: no data is copied, since DuckLake’s parquet files carry the column ids Iceberg expects, and only
-		metadata is written. Reading the tables through Iceberg was within a few seconds of reading them through DuckLake. For a fixed
+		metadata is written. Querying the kept tables through Iceberg was within a few seconds of querying them through DuckLake. For a fixed
 		price per table, Spark, Trino, Snowflake or PyIceberg can read the same tables without DuckDB.
 	</li>
 	<li>
@@ -699,12 +708,13 @@
 		and its users, at the cost of running it.
 	</li>
 	<li>
-		<strong>Snowflake reads fastest and loads slowest, here, and costs the most.</strong> On its smallest warehouse it answered the
-		four read queries in {s(at(kept, 'Snowflake', BIG).read_seconds)} at sf10, a fraction of DuckDB’s time on the kept tables, and
-		re-ran a changed mart in {s(at(kept, 'Snowflake', BIG).rerun_seconds)}. But loading it is most of its {timeAt('Snowflake', BIG)}
-		at sf10: <code>COPY INTO</code> loads each file on one thread, and each table here is one large file, so no warehouse size
-		shortens it. Loaded in files of a few hundred megabytes, it would scale with the warehouse. At {usd(at(kept, 'Snowflake', BIG).usd_per_run)} a run it costs over a hundred times any self-run platform, still cents.
-		It adds the most: managed storage, Time Travel, roles and grants to a column, and nothing to run.
+		<strong>Snowflake is the slowest to load and the most expensive, and adds the most.</strong> Loading is most of its
+		{timeAt('Snowflake', BIG)} at sf10: <code>COPY INTO</code> loads each file on one thread, and each table here is one large file,
+		so no warehouse size shortens it; loaded in files of a few hundred megabytes, it would scale with the warehouse. At
+		{usd(at(kept, 'Snowflake', BIG).usd_per_run)} a run it costs over a hundred times any self-run platform, still cents. Once loaded,
+		it re-ran a changed mart in {s(at(kept, 'Snowflake', BIG).rerun_seconds)}, and its kept tables answer queries in seconds where
+		DuckDB pulls them from the bucket first, which matters to whoever queries the hot layer rather than the curated files. It adds
+		the most: managed storage, Time Travel, roles and grants to a column, and nothing to run.
 	</li>
 	<li>
 		<strong>Every platform gives the same answer, once the SQL is made to.</strong> All four marts matched DuckDB’s row for row at
