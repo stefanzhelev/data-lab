@@ -135,7 +135,8 @@ DUCKDB_HTTP = {"http_retries": 8, "http_retry_throttled_wait_ms": 1000, "http_re
 def duckdb_s3() -> duckdb.DuckDBPyConnection:
     """An in-memory DuckDB that reads and writes both buckets."""
     con = duckdb.connect()
-    con.execute("load httpfs")
+    # installed here too: ClickHouse's and Snowflake's runs have no dbt-duckdb to install it first
+    con.execute("install httpfs; load httpfs")
     for name, value in DUCKDB_HTTP.items():
         con.execute(f"set {name} = {str(value).lower()}")
     endpoint = os.environ["DATALAB_S3_ENDPOINT"].removeprefix("https://").removeprefix("http://")
