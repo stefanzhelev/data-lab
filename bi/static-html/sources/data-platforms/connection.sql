@@ -44,6 +44,7 @@ SELECT
     (j ->> '$.dbt.elapsed_seconds')::DOUBLE AS dbt_seconds,
     (j ->> '$.iceberg.seconds')::DOUBLE AS publish_seconds,
     (j ->> '$.stage.in.seconds')::DOUBLE AS stage_in_seconds,
+    (j ->> '$.stage.in.put_seconds')::DOUBLE AS stage_put_seconds,
     (j ->> '$.stage.out.seconds')::DOUBLE AS stage_out_seconds,
     -- How Snowflake got its raw data: queried in its stage (the first runs) or loaded with COPY INTO.
     CASE WHEN j ->> '$.platform' = 'snowflake' THEN coalesce(j ->> '$.stage.in.load', 'stage_query') END AS load,
@@ -71,7 +72,18 @@ LEFT JOIN usage AS u
     ON u.label = j ->> '$.machine.label'
     AND u.scope IS NOT NULL
 WHERE (j ->> '$.scale')::DOUBLE >= 1
-  AND j ->> '$.machine.compute' = 'hf-jobs';
+  -- sf1 and sf10 only. At sf100 DuckDB and ClickHouse outgrew the container (its memory, then its 50 GB disk),
+  -- and the rest were not run: the raw files alone took a third of the buckets' 100 GB quota.
+  AND (j ->> '$.scale')::DOUBLE <= 10
+  -- sf1 and sf10 only: at sf100, DuckDB and ClickHouse outgrew the container (its 50 GB disk, its memory) and
+  -- the benchmark stopped there, before every platform had a run; the page says so instead of showing half a column.
+  AND (j ->> '$.scale')::DOUBLE <= 10
+  AND j ->> '$.machine.compute' = 'hf-jobs'
+  -- Runs with every measurement (record version 2) count from this time: before it, DuckDB gave up on the
+  -- Hugging Face buckets' throttling (HTTP 503 SlowDown) after a few retries, so runs failed or had their
+  -- times inflated. From it, DuckDB waits throttling out (profiles.yml's settings), with two runs at a time.
+  -- The first runs (version 1) are kept for Snowflake's comparison of loads.
+  AND (coalesce((j ->> '$.record_version')::INTEGER, 1) = 1 OR (j ->> '$.started')::TIMESTAMP >= TIMESTAMP '2026-12-09 13:13:24');
 
 -- The comparison: the five platforms' successful runs with every measurement (record version 2), Snowflake
 -- on its smallest warehouse, loading with COPY INTO. The local-catalog DuckLake and the other warehouse sizes
@@ -120,3 +132,24 @@ WHERE r.j ->> '$.run_id' IN (SELECT run_id FROM runs);
 -- a month stored), Hugging Face private storage ($18 a TB a month, huggingface.co/storage).
 CREATE TABLE prices AS
 SELECT 0.03 AS hf_job_per_hour, 2.00 AS snowflake_per_credit, 23.0 AS snowflake_per_tb_month, 18.0 AS hf_per_tb_month;
+
+-- The read queries, one row per query: from each run of the comparison whose own reads worked, and from
+-- data-platforms/reads.py where they did not (the DuckLake platforms at sf10, which the buckets throttled:
+-- measured again on their own, the same hardware, four threads). `threads` is DuckDB's (null for Snowflake).
+CREATE TABLE reads AS
+SELECT r.platform, r.platform_key, r.scale, r.run_id AS source,
+    q.key AS query, (q.value)::DOUBLE AS seconds,
+    (j ->> '$.reads.threads')::INTEGER AS threads
+FROM runs AS r
+JOIN record ON record.j ->> '$.run_id' = r.run_id,
+    json_each(r.read_by_query) AS q
+WHERE r.read_by_query IS NOT NULL
+UNION ALL
+SELECT names.platform, p.platform_key, p.scale, 'reads.py', q.key, (q.value)::DOUBLE, p.threads
+FROM (SELECT DISTINCT platform_key, platform FROM runs) AS names
+JOIN (
+    SELECT content::JSON ->> '$.platform' AS platform_key, (content::JSON ->> '$.scale')::DOUBLE AS scale,
+        content::JSON -> '$.reads.seconds' AS by_query, (content::JSON ->> '$.reads.threads')::INTEGER AS threads
+    FROM read_text('s3://data-lab-curated/data-platforms/*/tpch/*/reads/*.json')
+) AS p USING (platform_key),
+    json_each(p.by_query) AS q;

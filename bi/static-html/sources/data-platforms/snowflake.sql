@@ -8,9 +8,12 @@ SELECT
     count(*) AS runs,
     round(median(seconds), 1) AS seconds,
     round(median(stage_in_seconds), 1) AS load_seconds,
+    round(median(stage_put_seconds), 1) AS put_seconds,
+    round(median(stage_in_seconds - stage_put_seconds), 1) AS copy_seconds,
     round(median(dbt_seconds), 1) AS dbt_seconds,
     round(median(credits), 4) AS credits,
-    round(median(seconds) / 3600 * any_value(p.hf_job_per_hour) + coalesce(median(credits), 0) * any_value(p.snowflake_per_credit), 4) AS usd_per_run
+    -- The first runs' credits were not measured: no cost for them rather than the container's alone
+    round(median(seconds) / 3600 * any_value(p.hf_job_per_hour) + median(credits) * any_value(p.snowflake_per_credit), 4) AS usd_per_run
 FROM runs_all, prices AS p
 WHERE platform_key = 'snowflake' AND status = 'success'
 GROUP BY load_method, warehouse, scale

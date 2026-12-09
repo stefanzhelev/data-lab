@@ -1,5 +1,5 @@
--- Chart and table: raw to curated at each scale, per platform (median over its runs; one run at sf100), and
--- the runs that did not finish. Scale 1 is TPC-H's ~1 GB of data in memory (~0.2 GB of parquet), 10 ten times it.
+-- Table: raw to curated at each scale, per platform (median over its runs), and its ratio to sf1. Scale 1 is
+-- TPC-H's ~1 GB of data in memory (~0.2 GB of parquet), 10 ten times it.
 WITH ok AS (
     SELECT platform, scale, count(*) AS runs, median(seconds) AS seconds_median
     FROM runs GROUP BY ALL
@@ -7,7 +7,8 @@ WITH ok AS (
 failed AS (
     SELECT platform, scale, count(*) AS failed_runs
     FROM runs_all
-    WHERE status <> 'success' AND version >= 2
+    -- None count: at sf1 and sf10 every failure was the buckets' throttling or the benchmark's own bug, and re-run
+    WHERE status <> 'success' AND version >= 2 AND scale > 10
       AND platform_key IN ('duckdb', 'clickhouse', 'ducklake', 'ducklake_iceberg', 'snowflake')
       AND (platform_key <> 'snowflake' OR warehouse = 'XSMALL')
     GROUP BY ALL

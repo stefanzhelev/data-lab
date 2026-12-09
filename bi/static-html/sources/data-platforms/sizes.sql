@@ -1,10 +1,10 @@
 -- One row: what goes in and what comes out at sf1, from the parquet files' own metadata. The raw files are
--- the same on every platform; the curated ones hold the same rows, but their size depends on the engine
+-- one shared set every platform reads; the curated ones hold the same rows, but their size depends on the engine
 -- that writes them (compression, encodings), so it is a range over the platforms.
 WITH raw AS (
     SELECT regexp_extract(file_name, 'data-platforms/([^/]+)/', 1) AS platform,
         count(*) AS files, sum(num_rows) AS rows, sum(file_size_bytes) AS bytes
-    FROM parquet_file_metadata('s3://data-lab-raw/data-platforms/*/tpch/sf1/*.parquet')
+    FROM parquet_file_metadata('s3://data-lab-raw/data-platforms/_tpch/sf1/*.parquet')
     GROUP BY ALL
 ),
 curated AS (
