@@ -49,6 +49,7 @@ QUERIES = {
             and discount between 0.05 and 0.07 and quantity < 24""",
 }
 TABLES = ["lineitem", "orders", "customer", "supplier", "nation", "region"]
+READ_THREADS = 4
 
 
 def _bytes_under(bucket: str, key_prefix: str) -> tuple[int, int]:
@@ -154,8 +155,16 @@ def reads(platform: str, scale: str) -> dict | None:
         con = _lake(platform)
         names = {t: f"lake.plat.plat_stg_{t}" for t in TABLES}
         reader = "DuckDB, through DuckLake"
+    # Four threads, as dbt's: with DuckDB's default (one per CPU), the sf10 scans' parallel requests had the
+    # Hugging Face buckets throttle them (503 SlowDown) past every retry. The first sf1 runs read with eight.
+    con.execute(f"set threads = {READ_THREADS}")
     for name, sql in QUERIES.items():
         t0 = time.perf_counter()
         con.execute(sql.format(**names)).fetchall()
         seconds[name] = round(time.perf_counter() - t0, 2)
-    return {"reader": reader, "seconds": seconds, "total_seconds": round(sum(seconds.values()), 2)}
+    return {
+        "reader": reader,
+        "threads": READ_THREADS,
+        "seconds": seconds,
+        "total_seconds": round(sum(seconds.values()), 2),
+    }
