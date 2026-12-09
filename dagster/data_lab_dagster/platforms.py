@@ -128,9 +128,16 @@ def head(s3, bucket: str, key: str) -> dict | None:
         raise
 
 
+# Wait out the buckets' throttling (HTTP 503 SlowDown) rather than fail: as dbt's profiles.yml sets it.
+DUCKDB_HTTP = {"http_retries": 8, "http_retry_throttled_wait_ms": 1000, "http_retry_quota_throttled": False}
+
+
 def duckdb_s3() -> duckdb.DuckDBPyConnection:
     """An in-memory DuckDB that reads and writes both buckets."""
     con = duckdb.connect()
+    con.execute("load httpfs")
+    for name, value in DUCKDB_HTTP.items():
+        con.execute(f"set {name} = {str(value).lower()}")
     endpoint = os.environ["DATALAB_S3_ENDPOINT"].removeprefix("https://").removeprefix("http://")
     con.execute(
         "create secret (type s3, key_id ?, secret ?, region ?, endpoint ?, url_style 'path')",

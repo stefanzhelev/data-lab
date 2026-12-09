@@ -26,6 +26,13 @@ data_lab:
       config_options:
         # Set when the database opens: don't load secrets stored in ~/.duckdb by other tools, only the one below.
         allow_persistent_secrets: false
+      # The Hugging Face buckets throttle an account's requests (HTTP 503 SlowDown). DuckDB gives each host
+      # a small retry quota and by default refuses throttled retries once it is spent, failing the query:
+      # wait the throttling out instead, from 1 s, up to 8 times (platforms.py's DUCKDB_HTTP sets the same).
+      settings:
+        http_retries: 8
+        http_retry_throttled_wait_ms: 1000
+        http_retry_quota_throttled: false
       secrets:
         - type: s3
           key_id: "{{ env_var('DATALAB_S3_ACCESS_KEY', '') }}"
