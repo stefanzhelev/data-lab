@@ -49,7 +49,7 @@
 	const reads = $derived(objects(data.reads));
 	const sf = $derived(objects(data.snowflake));
 	const catalog = $derived(objects(data.catalog));
-	/** The scales measured, smallest first. BIG: the largest with three runs of every platform. */
+	/** The scales measured, smallest first. BIG: the largest with at least three runs of every platform. */
 	const scales = $derived([...new Set(scaleRows.map((r) => r.scale))].sort((a, b) => a - b));
 	const BIG = 10;
 	/** @param {string} platform @param {number} scale */
@@ -257,7 +257,7 @@
 
 <aside class="callout">
 	<strong>TPC-H at scale factors 1 and 10 on {f.platforms} platforms, last run on {f.last_run}.</strong>
-	Three runs per platform at each scale, each in a fresh container on the same hardware: {f.cpus} CPUs and
+	At least three runs per platform at each scale (six of ClickHouse In Memory, and of Snowflake at sf1), each in a fresh container on the same hardware: {f.cpus} CPUs and
 	{f.memory_gb} GB ({f.cpu_model}), in the cloud region of the buckets (Snowflake’s compute is its own warehouse, in the same
 	region). Besides the time: whether the answers agree, what each platform keeps, how fast its kept tables answer queries, a re-run, and the cost.
 </aside>
@@ -339,13 +339,13 @@
 		data={data.dbt_time}
 		label="Median time, raw to curated, TPC-H sf1, by platform"
 		height={220}
-		option={barChart(data.dbt_time, { xName: 'Seconds, raw to curated (median of 3 runs)', fmt: 'num0', unit: ' s' })}
+		option={barChart(data.dbt_time, { xName: 'Seconds, raw to curated (median over the runs)', fmt: 'num0', unit: ' s' })}
 	/>
 </div>
 
 <h2>At scale</h2>
 <p>
-	The same pipeline at ten times the data: TPC-H’s scale factor 10, about 60 million order lines, three runs per platform on the
+	The same pipeline at ten times the data: TPC-H’s scale factor 10, about 60 million order lines, at least three runs per platform on the
 	same machine. The ratio is the time against the platform’s own at sf1: ten times the data, ideally not ten times the time.
 </p>
 <div class="table-wrap">
@@ -546,7 +546,7 @@
 		data={rerunChart}
 		label="Seconds until curated again at sf{BIG}: a full run against one changed mart, by platform"
 		height={240}
-		option={barChart(rerunChart, { grouped: true, xName: `Seconds at sf${BIG} (median of 3 runs)`, fmt: 'num0', unit: ' s' })}
+		option={barChart(rerunChart, { grouped: true, xName: `Seconds at sf${BIG} (median over the runs)`, fmt: 'num0', unit: ' s' })}
 	/>
 </div>
 <p>
@@ -810,7 +810,7 @@
 		leave it out.
 	</li>
 	<li>
-		<strong>Two scales, small samples.</strong> Three runs per platform at sf1 and sf10, medians shown. sf100 was attempted and
+		<strong>Two scales, small samples.</strong> Three to six runs per platform at sf1 and sf10, medians shown. sf100 was attempted and
 		stopped: DuckDB In Memory and ClickHouse In Memory outgrew the container’s memory and 50 GB disk, and the raw files alone filled a third of the
 		buckets’ 100 GB quota, so the platforms that persist were not run at it. The data is TPC-H’s and one of its queries shapes a
 		mart, but this is not a TPC-H benchmark result.
