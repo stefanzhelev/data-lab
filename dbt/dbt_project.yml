@@ -89,6 +89,9 @@ models:
     data-platforms:
       # A table, but on duckdb_lake parquet in S3 and a view over it (macros/plat_lake.sql).
       +materialized: "{{ 'plat_lake' if target.name == 'duckdb_lake' else 'table' }}"
+      # duckdb_lake: added to each model's COPY to S3. A new file every 512 MB, DuckLake's default file size.
+      # The other targets don't read it.
+      +options: {file_size_bytes: '512MB'}
       +schema: "{{ 'plat_iceberg' if var('plat_platform', '') == 'ducklake_iceberg' else 'plat' }}"
       +database: "{{ 'lake' if target.name in ['lake', 'lake_local'] else target.database }}"
       +meta: {dagster: {group: data_platforms}}

@@ -10,11 +10,12 @@
     run's commit (one PUT, atomic: a reader attaches the old file or the new one).
 
     Where a model has `plat_partition_by` (its config in _plat_models.yml), its parquet is hive-partitioned by
-    that column, a month: <model>/<column>=<yyyy-mm-01>/data_0.parquet. With the var plat_period (yyyy-mm),
-    the partitioned models build that month only (plat_period_filter()) and replace its folder's file; the
-    view reads every month in S3, so the catalog sees all of them whichever month a run built. Models without
-    a partition column are rebuilt whole every run: the dimensions, and the marts, which aggregate the views
-    over every month.
+    that column, a year: <model>/<column>=<yyyy>/data_0.parquet. With the var plat_period (yyyy), the
+    partitioned models build that year only (plat_period_filter()) and replace its folder's files; the view
+    reads every year in S3, so the catalog sees all of them whichever year a run built. Models without a
+    partition column are rebuilt whole every run: the dimensions, and the marts, which aggregate the views
+    over every year. (By year, not month: TPC-H's seven years make 7 folders per table, where its 80 months
+    made files of a few megabytes, each one more request for every query.)
 
     Two things dbt-duckdb's own `external` materialization does that this one does not:
     - a result with no rows is not written as one row of nulls (partitioned, that row would land in a
@@ -22,12 +23,21 @@
       file with no rows;
     - it does not build the result into a table first: COPY writes the query straight to S3.
 
-    A full run starts from an empty folder (the Dagster step deletes it), so no month a run no longer has
-    is left behind. A month's run replaces that month's data_0.parquet: DuckDB writes one file per folder
-    while there are no more months than partitioned_write_max_open_files (100; TPC-H has 80). -#}
+    A model's `options` (dbt-duckdb's config for an external table's COPY, set for the benchmark's models in
+    dbt_project.yml) are added to its COPY as they are: file_size_bytes '512MB', DuckLake's default file size,
+    starts a new file, data_1.parquet and on, each time one passes it. With file_size_bytes (or partition_by,
+    or per_thread_output) the model is a folder of files; without any of them, the one file data_0.parquet.
+
+    A full run starts from an empty folder (the Dagster step deletes it), so no year a run no longer has
+    is left behind. A year's run replaces that year's files, data_0.parquet on: one per folder while the
+    year is under file_size_bytes. A year that once took more files than a later run writes keeps the extra
+    ones until the next full run. -#}
 
 {% materialization plat_lake, adapter="duckdb" %}
     {%- set partition_by = config.get("plat_partition_by") -%}
+    {%- set options = config.get("options", {}) -%}
+    {#- DuckDB writes a folder of files when a file has a size limit, a partition or one per thread -#}
+    {%- set to_folder = partition_by or options.get("file_size_bytes") or options.get("per_thread_output") -%}
     {%- set location = plat_lake_location(this) -%}
     {%- set files = location ~ ("/*/*.parquet" if partition_by else "/*.parquet") -%}
     {%- set target_relation = this.incorporate(type="view") -%}
@@ -36,15 +46,21 @@
     {{ run_hooks(pre_hooks, inside_transaction=False) }}
     {{ run_hooks(pre_hooks, inside_transaction=True) }}
 
-    {#- Partitioned: into the model's folder, one file per month folder; overwrite_or_ignore writes into a
-        folder that exists, replacing the months written, keeping the others. Otherwise one file. -#}
+    {#- Into the model's folder (data_0.parquet on, in a folder per year where partitioned): overwrite_or_ignore
+        writes into a folder that exists, replacing the files written, keeping the others. Otherwise one file.
+        The model's options last, as they are (strings quoted). -#}
+    {%- set copy_options = ["format parquet", "compression zstd"] -%}
+    {%- if to_folder -%}
+        {%- do copy_options.extend(["overwrite_or_ignore true", "filename_pattern 'data_{i}'"]) -%}
+    {%- endif -%}
+    {%- if partition_by -%}
+        {%- do copy_options.append("partition_by (" ~ partition_by ~ ")") -%}
+    {%- endif -%}
+    {%- for key, value in options.items() -%}
+        {%- do copy_options.append(key ~ " " ~ ("'" ~ value ~ "'" if value is string else value)) -%}
+    {%- endfor -%}
     {% call statement("copy", fetch_result=True) -%}
-        {%- if partition_by %}
-        copy ({{ sql }}) to '{{ location }}'
-            (format parquet, compression zstd, partition_by ({{ partition_by }}), overwrite_or_ignore true, filename_pattern 'data_{i}')
-        {%- else %}
-        copy ({{ sql }}) to '{{ location }}/data_0.parquet' (format parquet, compression zstd)
-        {%- endif %}
+        copy ({{ sql }}) to '{{ location ~ ("" if to_folder else "/data_0.parquet") }}' ({{ copy_options | join(", ") }})
     {%- endcall %}
     {%- set rows = load_result("copy")["data"][0][0] | int -%}
 
@@ -75,22 +91,22 @@
     {{- return("s3://" ~ env_var("DATALAB_S3_CURATED_BUCKET", "data-lab-curated") ~ "/" ~ plat_prefix() ~ "/lake/" ~ relation.identifier) -}}
 {%- endmacro %}
 
-{#- The month column a partitioned model is split by, on duckdb_lake only (", <month> as <name>"); nothing
+{#- The year column a partitioned model is split by, on duckdb_lake only (", <year> as <name>"); nothing
     on the other platforms, whose tables keep the same columns as before. -#}
 {% macro plat_partition_column(name, column) -%}
     {%- if target.name == "duckdb_lake" -%}
-        , {{ plat_month(column) }} as {{ name }}
+        , cast(year({{ column }}) as integer) as {{ name }}
     {%- endif -%}
 {%- endmacro %}
 
-{#- With the var plat_period (yyyy-mm): only that month of a partitioned model ("where <month of column> =
-    <the month>"). Nothing without it: the benchmark builds every month in one run, as the other platforms do. -#}
+{#- With the var plat_period (yyyy): only that year of a partitioned model ("where <year of column> = <the
+    year>"). Nothing without it: the benchmark builds every year in one run, as the other platforms do. -#}
 {% macro plat_period_filter(column) -%}
     {%- set period = var("plat_period", none) -%}
     {%- if period -%}
-        {%- if not modules.re.fullmatch("[0-9]{4}-[0-9]{2}", period | string) -%}
-            {{ exceptions.raise_compiler_error("plat_period must be yyyy-mm, got " ~ period) }}
+        {%- if not modules.re.fullmatch("[0-9]{4}", period | string) -%}
+            {{ exceptions.raise_compiler_error("plat_period must be a year, yyyy, got " ~ period) }}
         {%- endif -%}
-        where {{ plat_month(column) }} = date '{{ period }}-01'
+        where year({{ column }}) = {{ period }}
     {%- endif -%}
 {%- endmacro %}

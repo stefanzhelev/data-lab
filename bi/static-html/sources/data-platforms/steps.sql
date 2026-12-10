@@ -1,5 +1,6 @@
 -- Chart: where the time goes, at sf1: per platform, the seconds each step of the pipeline took, summed over
--- its models or tests and averaged over the runs. dbt runs four nodes at a time, so a platform's steps add
+-- its models or tests, the median over the runs (as every time on the page: one run the buckets throttled
+-- does not move it). dbt runs four nodes at a time, so a platform's steps add
 -- up to more than its raw-to-curated time. Fastest platform first; one column per step, in pipeline order.
 WITH per_run AS (
     SELECT r.platform, n.run_id, n.step, sum(n.seconds) AS seconds
@@ -8,7 +9,7 @@ WITH per_run AS (
     GROUP BY ALL
 ),
 avg_step AS (
-    SELECT platform, step, avg(seconds) AS seconds FROM per_run GROUP BY ALL
+    SELECT platform, step, median(seconds) AS seconds FROM per_run GROUP BY ALL
 ),
 total AS (
     SELECT platform, median(seconds) AS total FROM runs WHERE scale = 1 GROUP BY ALL

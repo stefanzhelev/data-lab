@@ -20,15 +20,19 @@ CREATE TABLE runs_all AS
 SELECT
     j ->> '$.platform' AS platform_key,
     CASE j ->> '$.platform'
-        WHEN 'duckdb' THEN 'DuckDB'
+        WHEN 'duckdb' THEN 'DuckDB In Memory'
         WHEN 'ducklake' THEN 'DuckLake'
-        WHEN 'clickhouse' THEN 'ClickHouse'
+        WHEN 'clickhouse' THEN 'ClickHouse In Memory'
         WHEN 'snowflake' THEN 'Snowflake'
         WHEN 'ducklake_iceberg' THEN 'DuckLake + Iceberg'
         WHEN 'ducklake_local' THEN 'DuckLake, local catalog'
-        WHEN 'duckdb_lake' THEN 'DuckDB + catalog file'
+        WHEN 'duckdb_lake' THEN 'DuckDB'
     END AS platform,
     j ->> '$.status' AS status,
+    -- DuckDB (duckdb_lake): how its parquet is split, by month (the first runs, which recorded no layout) or year.
+    CASE WHEN j ->> '$.platform' = 'duckdb_lake' THEN
+        CASE WHEN j ->> '$.layout.partition_by.plat_stg_lineitem' LIKE '%\_year' ESCAPE '\' THEN 'year' ELSE 'month' END
+    END AS layout,
     coalesce((j ->> '$.record_version')::INTEGER, 1) AS version,
     (j ->> '$.scale')::DOUBLE AS scale,
     (j ->> '$.started')::TIMESTAMP AS started,
@@ -37,7 +41,7 @@ SELECT
     (j ->> '$.machine.cgroup.memory_gb')::DOUBLE AS memory_gb,
     j ->> '$.run_id' AS run_id,
     -- Raw to curated: dbt's time, plus publishing as Iceberg for the platform that does, uploading the
-    -- catalog file for DuckDB + catalog file, and Snowflake's copies between the buckets and its internal
+    -- catalog file for DuckDB (duckdb_lake), and Snowflake's copies between the buckets and its internal
     -- stages (it cannot use the Hugging Face S3 endpoint).
     (j ->> '$.dbt.elapsed_seconds')::DOUBLE
         + coalesce((j ->> '$.iceberg.seconds')::DOUBLE, 0)
@@ -97,7 +101,9 @@ SELECT * FROM runs_all
 WHERE status = 'success'
   AND version >= 2
   AND platform_key IN ('duckdb', 'clickhouse', 'ducklake', 'ducklake_iceberg', 'duckdb_lake', 'snowflake')
-  AND (platform_key <> 'snowflake' OR warehouse = 'XSMALL');
+  AND (platform_key <> 'snowflake' OR warehouse = 'XSMALL')
+  -- DuckDB split by month: the layout the article compares (the year layout is an experiment, runs_all keeps it)
+  AND (platform_key <> 'duckdb_lake' OR layout = 'month');
 
 -- Every dbt node of every run, with its step of the pipeline (one row per node and run), the Iceberg
 -- publish as one more step, and Snowflake's copies: raw into its tables as a step of their own, curated out

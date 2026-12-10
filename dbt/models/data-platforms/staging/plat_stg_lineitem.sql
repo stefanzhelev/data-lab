@@ -13,6 +13,6 @@ select
     l_commitdate as commit_date,
     l_receiptdate as receipt_date,
     l_shipmode as ship_mode
-    {{- plat_partition_column('ship_month', 'l_shipdate') }}
+    {{- plat_partition_column('ship_year', 'l_shipdate') }}
 from {{ plat_raw('lineitem') }}
 {{ plat_period_filter('l_shipdate') }}

@@ -16,7 +16,7 @@ partition of the same assets, and the dbt target the dbt step runs:
                 container, data in S3 as usual: what the Neon catalog's distance costs (an experiment,
                 not a platform anyone would run: the catalog goes with the container)
     duckdb_lake  dbt target duckdb_lake: plain DuckDB as a lake for one writer and many readers. Every model
-                is parquet in S3 (the fact tables split by month) and a view over it in a DuckDB file that
+                is parquet in S3 (the fact tables split by year) and a view over it in a DuckDB file that
                 holds nothing else (dbt/macros/plat_lake.sql); after dbt, the file is uploaded as the lake's
                 catalog, catalog/latest.duckdb, and readers attach it from S3, read only. The upload is
                 part of its time, in the record as catalog.seconds
@@ -317,8 +317,8 @@ def plat_dbt_models(context: dg.AssetExecutionContext, dbt: DbtCliResource):
                     os.remove(path)
             delete_prefix(curated_bucket(), f"{FOLDER}/ducklake_local/lake/")
         if platform == "duckdb_lake":
-            # A full build: a new DuckDB file, and an empty data folder, so no month a run no longer has stays
-            # behind (a month's run, var plat_period, would keep the others: macros/plat_lake.sql).
+            # A full build: a new DuckDB file, and an empty data folder, so no year a run no longer has stays
+            # behind (a year's run, var plat_period, would keep the others: macros/plat_lake.sql).
             path = duckdb_lake_path()
             for p in (path, f"{path}.wal"):
                 if os.path.exists(p):
@@ -378,6 +378,10 @@ def plat_dbt_models(context: dg.AssetExecutionContext, dbt: DbtCliResource):
         if catalog:
             # Uploading the catalog, after dbt: part of this platform's raw-to-curated time.
             record["catalog"] = catalog
+        if platform == "duckdb_lake":
+            # How its parquet is split, model by model (the column names the grain: *_year, *_month), so runs of
+            # different layouts can be told apart.
+            record["layout"] = {"partition_by": _partitions()}
         # Measured after the run, outside its time: footprint, reads, re-run, Snowflake's credits.
         record |= after_run
         record["record_version"] = 2
@@ -457,6 +461,16 @@ def _rerun(dbt: DbtCliResource, platform: str, scale: str, log) -> dict:
         "extra_seconds": round(extra, 2),
         "nodes": len(timings.get("nodes", {})),
         "wall_seconds": round(time.perf_counter() - t0, 2),
+    }
+
+
+def _partitions() -> dict:
+    """duckdb_lake's partition column per model, from the dbt manifest (plat_partition_by in _plat_models.yml)."""
+    nodes = json.loads(dbt_project.manifest_path.read_text())["nodes"].values()
+    return {
+        n["name"]: n["config"]["plat_partition_by"]
+        for n in nodes
+        if n["resource_type"] == "model" and n["config"].get("plat_partition_by")
     }
 
 

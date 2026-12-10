@@ -19,7 +19,7 @@
 	const f = $derived(objects(data.findings)[0]);
 	/** What goes in and what comes out at sf1 (sizes.json). */
 	const z = $derived(objects(data.sizes)[0]);
-	/** Average seconds per step, by platform label (steps.json), fastest platform first. */
+	/** Median seconds per step, by platform label (steps.json), fastest platform first. */
 	const steps = $derived(objects(data.steps));
 	/** Median seconds raw to curated, by platform label. */
 	const total = $derived(Object.fromEntries(objects(data.dbt_time).map((r) => [r.platform, r.seconds])));
@@ -65,11 +65,15 @@
 
 	/**
 	 * The platforms: hot storage + compute (cold storage is S3 for all of them), with what each adds.
-	 * `logos` are STACK keys (src/lib/stack.js); `label` is the platform's name in the data.
+	 * `logos` are STACK keys (src/lib/stack.js); `label` is the platform's name in the data; `tag` says in a few
+	 * words what sets it apart, under its name wherever the page lists the platforms (DuckDB In Memory and
+	 * DuckDB share an engine and a logo, and differ in everything the tag says; ClickHouse In Memory, like
+	 * DuckDB In Memory, keeps nothing after the run).
 	 */
 	const PLATFORMS = [
 		{
-			label: 'DuckDB',
+			label: 'DuckDB In Memory',
+			tag: 'Keeps nothing after the run',
 			logos: ['duckdb'],
 			hot: 'None: tables live in memory for one run',
 			compute: 'DuckDB (dbt-duckdb)',
@@ -77,13 +81,14 @@
 			readers: 'Readers of the curated parquet',
 			history: 'None',
 			runs: 'Nothing',
-			why: 'The baseline. Reads raw from S3, builds and tests every model in memory, exports the curated parquet and keeps nothing else.',
+			why: 'The baseline. Reads raw from S3, builds and tests every model in memory, exports the curated parquet and keeps nothing else: when the run ends, its tables are gone. DuckDB, without In Memory, is the same engine keeping every table in S3.',
 			access: 'The bucket’s keys: whoever can read the curated folder reads every mart',
 			format: 'Parquet in, parquet out; nothing in between to move',
 			setup: 'A dbt target. Nothing to run or keep'
 		},
 		{
-			label: 'ClickHouse',
+			label: 'ClickHouse In Memory',
+			tag: 'A server per run, keeps nothing',
 			logos: ['clickhouse'],
 			hot: 'MergeTree tables on the machine’s disk, discarded after the run',
 			compute: 'ClickHouse server started for the run (dbt-clickhouse)',
@@ -91,27 +96,29 @@
 			readers: 'Readers of the curated parquet',
 			history: 'None',
 			runs: 'Nothing here; a deployed server otherwise',
-			why: 'A different engine on the same terms as in-memory DuckDB: no deployed instance; reads and writes S3 with its s3() function.',
+			why: 'A different engine on the same terms as DuckDB In Memory: no deployed instance; reads and writes S3 with its s3() function.',
 			access: 'Here, the bucket’s keys. A deployed server has users, roles, grants and row policies of its own',
 			format: 'MergeTree, ClickHouse’s own, inside; parquet out',
 			setup: 'A server started in the container, named collections for S3, and two SQL fixes (alias shadowing, decimal casts)'
 		},
 		{
-			label: 'DuckDB + catalog file',
+			label: 'DuckDB',
+			tag: 'Every table in S3, catalog file in S3',
 			logos: ['duckdb'],
-			hot: 'Parquet in S3 (order lines, orders and the wide table split by month), and a DuckDB file of views over it',
+			hot: 'Every dbt model as parquet in S3 (dbt-duckdb’s external tables; order lines, orders and the wide table split by month), and a DuckDB file of views over them, the catalog, in S3 too',
 			compute: 'DuckDB (dbt-duckdb)',
 			keeps: 'Every table, as parquet in S3: one copy, replaced in place',
-			readers: 'Any DuckDB that attaches the catalog file from S3, read only',
+			readers: 'Any DuckDB that attaches the catalog file from S3, read only: every dbt model, for ad-hoc checks',
 			history: 'None: the views come from the dbt project in git, so a lost catalog is rebuilt by a run',
 			runs: 'Nothing: the catalog is a file in the bucket',
-			why: 'A lake for one writer and many readers with no catalog server. Each model is written as parquet and a view over it; after a passing run the DuckDB file, views only, is uploaded over the one readers attach. That upload is the commit, and counts in its time.',
+			why: 'Not DuckDB In Memory: the same engine, but every table outlives the run. A lake for one writer and many readers with no catalog server: each dbt model is written to S3 as parquet with a view over it, and after a passing run the DuckDB file of those views is uploaded as the catalog anyone can attach. That upload is the commit, and counts in its time.',
 			access: 'The bucket’s keys, all or nothing, as with the curated parquet',
 			format: 'Plain parquet, hive-partitioned; the catalog is a DuckDB file, so DuckDB is its only reader, but any engine reads the parquet',
 			setup: 'A dbt target with a DuckDB file, a materialization that writes parquet and a view, and an upload after the run'
 		},
 		{
 			label: 'DuckLake',
+			tag: 'Catalog in Postgres, snapshots',
 			logos: ['ducklake'],
 			hot: 'DuckLake: catalog in Postgres (Neon, us-east-2), data as parquet in S3',
 			compute: 'DuckDB (dbt-duckdb)',
@@ -126,6 +133,7 @@
 		},
 		{
 			label: 'DuckLake + Iceberg',
+			tag: 'DuckLake, readable as Iceberg',
 			logos: ['ducklake', 'iceberg'],
 			hot: 'DuckLake, and Iceberg metadata for every table, listing DuckLake’s own files',
 			compute: 'DuckDB, then PyIceberg for the metadata',
@@ -140,6 +148,7 @@
 		},
 		{
 			label: 'Snowflake',
+			tag: 'Managed warehouse',
 			logos: ['snowflake'],
 			hot: 'Snowflake tables (its own storage, on AWS)',
 			compute: 'An XSMALL Snowflake warehouse on AWS us-east-1 (dbt-snowflake)',
@@ -169,7 +178,7 @@
 		{ name: 'Tests', what: '23 tests: unique and non-null keys, relationships, accepted values, and revenue reconciling across the marts.' },
 		{ name: 'Export to curated', what: 'The four marts written to the curated bucket as parquet (on Snowflake, unloaded to its stage, then copied to the bucket).' },
 		{ name: 'Publish as Iceberg', what: 'Iceberg metadata for every table, pointing at DuckLake’s files.' },
-		{ name: 'Publish catalog file', what: 'The DuckDB file of views uploaded over the catalog readers attach: one PUT, the run’s commit.' }
+		{ name: 'Publish catalog file', what: 'DuckDB only (not In Memory): its DuckDB file of views uploaded over the catalog readers attach, one PUT, the run’s commit.' }
 	];
 
 	/** The capabilities each platform adds, row by row, against its time. @type {{key: 'keeps' | 'readers' | 'history' | 'runs', label: string}[]} */
@@ -186,8 +195,8 @@
 		's3://data-lab-curated/data-platforms/<platform>/tpch/sf<scale>/mart/<mart>.parquet',
 		's3://data-lab-curated/data-platforms/<platform>/tpch/sf<scale>/runs/<run>.json',
 		's3://data-lab-curated/data-platforms/ducklake_iceberg/tpch/sf<scale>/iceberg/   (Iceberg metadata)',
-		's3://data-lab-curated/data-platforms/duckdb_lake/tpch/sf<scale>/lake/<model>/   (parquet, by month where split)',
-		's3://data-lab-curated/data-platforms/duckdb_lake/tpch/sf<scale>/catalog/latest.duckdb   (the views readers attach)'
+		's3://data-lab-curated/data-platforms/duckdb_lake/tpch/sf<scale>/lake/<model>/   (DuckDB: every table, by month where split)',
+		's3://data-lab-curated/data-platforms/duckdb_lake/tpch/sf<scale>/catalog/latest.duckdb   (DuckDB: the catalog readers attach)'
 	].join('\n');
 
 	/** The read queries, as TPC-H numbers them. */
@@ -198,7 +207,7 @@
 		{ key: 'q6_forecast_revenue_change', label: 'Q6, revenue change', what: 'one filtered scan' }
 	];
 	/** The platforms that keep tables to read. */
-	const READERS = ['DuckDB + catalog file', 'DuckLake', 'DuckLake + Iceberg', 'Snowflake'];
+	const READERS = ['DuckDB', 'DuckLake', 'DuckLake + Iceberg', 'Snowflake'];
 	/** A full run against one changed mart, at BIG, as a chart's table. */
 	const rerunChart = $derived({
 		columns: ['platform', 'Full run', 'One mart changed'],
@@ -217,7 +226,7 @@
 
 <p class="lede">
 	A data platform is three things: cold storage for the files that come in and go out, hot storage for the tables in between, and
-	compute to turn one into the other. This article runs one pipeline, from raw files to curated parquet, on five platforms, and
+	compute to turn one into the other. This article runs one pipeline, from raw files to curated parquet, on {f.platforms} platforms, and
 	weighs two things for each: how fast it gets there, and what its extra layer adds on the way. At scale factor 1 the platforms
 	take from {s(Math.min(...times))} to {s(Math.max(...times))}; at ten times the data, from {s(Math.min(...scaleRows.filter((r) => r.scale === BIG && r.seconds != null).map((r) => r.seconds)))}
 	to {s(Math.max(...scaleRows.filter((r) => r.scale === BIG && r.seconds != null).map((r) => r.seconds)))}. Every one of them gives the same answer.
@@ -260,6 +269,7 @@
 				{#each p.logos as key (key)}<Logo {key} size={18} />{/each}
 				{p.label}
 			</p>
+			<p class="kpi-tag">{p.tag}</p>
 			<p class="kpi-value">{total[p.label] == null ? 'Not run yet' : s(total[p.label])}</p>
 		</div>
 	{/each}
@@ -267,8 +277,7 @@
 
 <h2>Where the time goes</h2>
 <p>
-	The pipeline is the same five steps on every platform, with one more on the platform that publishes Iceberg, one on the
-	platform that uploads its catalog file, and one on Snowflake, which has to load the raw files first. Each step adds its own share: on average, over three runs at scale factor 1, in seconds summed over its models or tests. dbt runs four at a time, so a
+	The pipeline is the same five steps on every platform, with one more on the platform that publishes Iceberg, one on DuckDB, which uploads its catalog file, and one on Snowflake, which has to load the raw files first. Each step adds its own share: the median over a platform’s runs at scale factor 1, in seconds summed over its models or tests. dbt runs four at a time, so a
 	platform’s steps add up to more than its time from raw to curated.
 </p>
 <div class="table-wrap">
@@ -296,11 +305,13 @@
 	</table>
 </div>
 <p>
-	Reading the raw files and building the staging tables is most of the work in memory ({s(f.duckdb_staging)}) and on ClickHouse
+	Reading the raw files and building the staging tables is most of the work on DuckDB In Memory ({s(f.duckdb_staging)}) and ClickHouse In Memory
 	({s(f.clickhouse_staging)}, which copies each file into its own tables first). On DuckLake it takes {s(f.ducklake_staging)},
 	because each staging table is also written back to S3 and recorded in the catalog, and persisting is what separates the platforms
-	from there on: in memory, the marts and tests take seconds ({s(f.duckdb_models)} for every model, {s(f.duckdb_tests)} for every test); on
+	from there on: on DuckDB In Memory, the marts and tests take seconds ({s(f.duckdb_models)} for every model, {s(f.duckdb_tests)} for every test); on
 	DuckLake every model is an upload ({s(f.ducklake_models)}) and every test a download ({s(f.ducklake_tests)}).
+	DuckDB persists every table too, but writes plain parquet and no catalog entries: staging takes {s(f.duckdb_lake_staging)}, every model {s(f.duckdb_lake_models)} and every test {s(f.duckdb_lake_tests)}, and its one extra step, uploading the catalog
+	file, {s(f.duckdb_lake_catalog)}.
 	{#if f.iceberg_publish != null}
 		Publishing as Iceberg adds one more step, {s(f.iceberg_publish)}, for metadata alone: it copies no data, but every table
 		is a commit to a catalog.
@@ -310,9 +321,9 @@
 	<Chart
 		name="data-platforms-steps"
 		data={data.steps}
-		label="Seconds per step of the pipeline, raw to curated, TPC-H sf1, by platform (average of 3 runs, summed over models or tests)"
+		label="Seconds per step of the pipeline, raw to curated, TPC-H sf1, by platform (median over the runs, summed over models or tests)"
 		height={260}
-		option={barChart(data.steps, { xName: 'Seconds per step (average of 3 runs, summed over dbt’s nodes)', fmt: 'num0', unit: ' s' })}
+		option={barChart(data.steps, { xName: 'Seconds per step (median over the runs, summed over dbt’s nodes)', fmt: 'num0', unit: ' s' })}
 	/>
 </div>
 
@@ -360,21 +371,21 @@
 	</table>
 </div>
 <p>
-	DuckDB in memory scales best: ten times the data took {format(at(scaleRows, 'DuckDB', BIG).times_sf1, 'num1')}× the time,
-	because at sf1 most of its {s(at(scaleRows, 'DuckDB', 1).seconds)} is fixed cost, and its CPUs had room to spare. ClickHouse took
-	{format(at(scaleRows, 'ClickHouse', BIG).times_sf1, 'num1')}× ({timeAt('ClickHouse', BIG)}): it copies every raw file into its own
+	DuckDB In Memory scales best: ten times the data took {format(at(scaleRows, 'DuckDB In Memory', BIG).times_sf1, 'num1')}× the time,
+	because at sf1 most of its {s(at(scaleRows, 'DuckDB In Memory', 1).seconds)} is fixed cost, and its CPUs had room to spare. ClickHouse In Memory took
+	{format(at(scaleRows, 'ClickHouse In Memory', BIG).times_sf1, 'num1')}× ({timeAt('ClickHouse In Memory', BIG)}): it copies every raw file into its own
 	tables before any model runs, and that copy grows with the data. The platforms that keep their tables grow with the number of
 	requests to the bucket, which grows with the data too: DuckLake {format(at(scaleRows, 'DuckLake', BIG).times_sf1, 'num1')}×, to
-	{timeAt('DuckLake', BIG)}. Snowflake’s time at sf10 ({timeAt('Snowflake', BIG)}) is mostly loading the data, which the
-	Snowflake section below takes apart. At sf100 the benchmark stopped: DuckDB in memory and ClickHouse outgrew the container (DuckDB
-	spilled past its 50 GB disk, ClickHouse cancelled the wide table), and the rest were not run, because the raw files alone took a
+	{timeAt('DuckLake', BIG)}, and DuckDB {format(at(scaleRows, 'DuckDB', BIG).times_sf1, 'num1')}×, to
+	{timeAt('DuckDB', BIG)}, the fastest at sf10 of the platforms that keep their tables in the bucket. Snowflake’s time at sf10 ({timeAt('Snowflake', BIG)}) is mostly loading the data, which the
+	Snowflake section below takes apart. At sf100 the benchmark stopped: DuckDB In Memory and ClickHouse In Memory outgrew the container
+	(DuckDB In Memory spilled past its 50 GB disk, ClickHouse In Memory cancelled the wide table), and the rest were not run, because the raw files alone took a
 	third of the 100 GB the buckets may hold.
 </p>
 
 <h2>Same answer everywhere</h2>
 <p>
-	Fast is worth nothing if the answer differs. Every platform’s four marts were read back from the curated bucket and compared with
-	DuckDB’s row by row, on their keys: counts and decimal sums must be equal, averages within a millionth.
+	Fast is worth nothing if the answer differs. Every platform’s four marts were read back from the curated bucket and compared with DuckDB In Memory’s row by row, on their keys: counts and decimal sums must be equal, averages within a millionth.
 </p>
 <div class="table-wrap">
 	<table class="nums">
@@ -385,7 +396,7 @@
 			</tr>
 		</thead>
 		<tbody>
-			{#each PLATFORMS.filter((p) => p.label !== 'DuckDB') as p (p.label)}
+			{#each PLATFORMS.filter((p) => p.label !== 'DuckDB In Memory') as p (p.label)}
 				<tr>
 					<th scope="row"><span class="named">{#each p.logos as key (key)}<Logo {key} size={16} />{/each}{p.label}</span></th>
 					{#each scales as sc (sc)}
@@ -409,7 +420,7 @@
 
 <h2>What the extra layers add</h2>
 <p>
-	Speed is half of it. In memory, nothing survives the run but the curated files, which is all a pipeline that rebuilds from raw
+	Speed is half of it. On DuckDB In Memory and ClickHouse In Memory, nothing survives the run but the curated files, which is all a pipeline that rebuilds from raw
 	every time needs. Each layer on top costs time and buys something: tables that outlive the run, more readers for them, and a
 	history to go back to.
 </p>
@@ -422,6 +433,7 @@
 					<th>
 						<span class="logos">{#each p.logos as key (key)}<Logo {key} size={18} />{/each}</span>
 						{p.label}
+						<span class="status">{p.tag}</span>
 					</th>
 				{/each}
 			</tr>
@@ -448,7 +460,7 @@
 <h2>What each platform keeps</h2>
 <p>
 	Hot storage that outlives the run takes room: the bytes of every table a platform keeps after a run, staging to marts.
-	DuckDB and ClickHouse keep nothing here, only the curated parquet in the bucket that every platform writes.
+	DuckDB In Memory and ClickHouse In Memory keep nothing here, only the curated parquet in the bucket that every platform writes.
 </p>
 <div class="table-wrap">
 	<table class="nums">
@@ -467,11 +479,12 @@
 </div>
 <p>
 	DuckLake keeps {gb(at(kept, 'DuckLake', BIG).kept_gb)} at sf10, more than the raw parquet it starts from, because the wide
-	table repeats every order line with its order, customer and nation. Iceberg adds only its metadata on top, about a megabyte at
+	table repeats every order line with its order, customer and nation. DuckDB keeps the same tables in
+	{gb(at(kept, 'DuckDB', BIG).kept_gb)}, its catalog file a few hundred kilobytes of it: the same rows, in parquet it writes with zstd compression. Iceberg adds only its metadata on top, about a megabyte at
 	sf1. Snowflake keeps the most ({gb(at(kept, 'Snowflake', BIG).kept_gb)}), since it also keeps the raw tables it loads to work
 	from. These are the tables as they stand; history comes on top. DuckLake and Iceberg keep every rebuilt table’s old files until
-	their snapshots are expired, so each full run adds about its size again until a cleanup runs, and Snowflake keeps a day of Time
-	Travel. Persisting is a storage bill and a cleanup job, as well as a time cost.
+	their snapshots are expired, so each full run adds about its size again until a cleanup runs, and Snowflake keeps a day of Time Travel. DuckDB keeps no history: a run
+	replaces its files in place, so it never grows past one copy. Persisting is a storage bill and a cleanup job, as well as a time cost.
 </p>
 
 <h2>Querying the kept tables</h2>
@@ -483,9 +496,10 @@
 <p>
 	The kept tables in hot storage are for something else: exploring the wide table before a mart exists, tracing a wrong number back
 	to its staging rows, or pointing a tool at the warehouse instead of the curated files. That is what persisting adds, and how
-	well each platform does it is the question here. Four TPC-H queries on the kept staging tables, each timed on its first run: by
-	DuckDB in the run’s own container (at sf10, for the DuckLake platforms, in a separate container of the same hardware, after the
-	run’s own reads were throttled), and on Snowflake’s warehouse with its result cache off. DuckDB and ClickHouse keep nothing, so
+	well each platform does it is the question here. On DuckDB it is what the catalog file is for: attached read only from S3,
+	it puts every dbt model, staging to marts, in front of an ad-hoc query or a check, with nothing else to run. Four TPC-H queries on the kept staging tables, each timed on its first run: by a DuckDB reader in the run’s own container (at sf10, for the DuckLake platforms, in a separate container of the same hardware, after the
+	run’s own reads were throttled; for DuckDB, with its catalog file attached from S3), and on Snowflake’s warehouse with its result cache off. DuckDB In Memory and
+	ClickHouse In Memory keep nothing, so
 	there is nothing of theirs to query.
 </p>
 <div class="table-wrap">
@@ -513,10 +527,10 @@
 <p>
 	For this use the warehouse is built: Snowflake answered all four in {s(at(kept, 'Snowflake', BIG).read_seconds)} at sf10, against
 	{s(at(kept, 'DuckLake', BIG).read_seconds)} through DuckLake and {s(at(kept, 'DuckLake + Iceberg', BIG).read_seconds)} through
-	DuckDB’s Iceberg reader: its storage sits next to its compute, while DuckDB downloads every column it reads from the bucket first.
-	The two DuckDB readers are within a few seconds of each other, so querying the tables as Iceberg costs next to nothing over querying
-	them through DuckLake. At sf1 the gap is the same shape, smaller: {s(at(kept, 'Snowflake', 1).read_seconds)} against
-	{s(at(kept, 'DuckLake', 1).read_seconds)}. It counts in proportion to how often anyone queries the hot layer: for a pipeline whose
+	DuckDB’s Iceberg reader: its storage sits next to its compute, while a DuckDB reader downloads every column it reads from the bucket first. The two DuckLake readers are within a few seconds of each other, so querying the tables as Iceberg costs next to nothing over querying
+	them through DuckLake. Through DuckDB’s catalog file the four took {s(at(kept, 'DuckDB', BIG).read_seconds)}, about the same: a reader
+	attaches a file rather than a database, and what is left is downloading the columns from the bucket, as through DuckLake. At sf1 the gap is the same shape, smaller: {s(at(kept, 'Snowflake', 1).read_seconds)} against
+	{s(at(kept, 'DuckLake', 1).read_seconds)} through DuckLake and {s(at(kept, 'DuckDB', 1).read_seconds)} through DuckDB’s catalog file. It counts in proportion to how often anyone queries the hot layer: for a pipeline whose
 	readers only read curated files, not at all.
 </p>
 
@@ -539,8 +553,10 @@
 	This is where persisted tables pay back: one mart took DuckLake {s(at(kept, 'DuckLake', BIG).rerun_seconds)} against
 	{s(at(scaleRows, 'DuckLake', BIG).seconds)} for everything, {format(at(kept, 'DuckLake', BIG).rerun_share * 100, 'num0')}% of a
 	full run, and Snowflake {s(at(kept, 'Snowflake', BIG).rerun_seconds)}, {format(at(kept, 'Snowflake', BIG).rerun_share * 100, 'num0')}%.
-	ClickHouse, keeping nothing, starts from raw and needed {s(at(kept, 'ClickHouse', BIG).rerun_seconds)}. And still DuckDB in
-	memory rebuilt the mart from the raw files in {s(at(kept, 'DuckDB', BIG).rerun_seconds)}, faster than DuckLake read its own
+	DuckDB took {s(at(kept, 'DuckDB', BIG).rerun_seconds)}, {format(at(kept, 'DuckDB', BIG).rerun_share * 100, 'num0')}%:
+	the most variable time here from run to run: its mart reads the wide table back through a view over its monthly files, many
+	requests for a bucket that throttles them. At sf1 it was the quicker of the two ({s(at(kept, 'DuckDB', 1).rerun_seconds)} against {s(at(kept, 'DuckLake', 1).rerun_seconds)}).
+	ClickHouse In Memory, keeping nothing, starts from raw and needed {s(at(kept, 'ClickHouse In Memory', BIG).rerun_seconds)}. And still DuckDB In Memory rebuilt the mart from the raw files in {s(at(kept, 'DuckDB In Memory', BIG).rerun_seconds)}, faster than DuckLake read its own
 	kept tables back. At this size, recomputing in memory beats reusing from object storage; persisted tables pay back once the
 	rebuild from raw is the expensive part, or someone else needs to read the tables in between.
 </p>
@@ -550,7 +566,8 @@
 	What a run costs, and a month of one run a day: the container’s time while raw becomes curated (a Hugging Face Jobs CPU container
 	at $0.03 an hour), Snowflake’s credits on top for its warehouse ($2 a credit, Standard edition), and the kept tables stored for the
 	month ($18 a TB in the Hugging Face buckets, $23 in Snowflake). The raw and curated files in the buckets are the same for every
-	platform and left out; so is Neon, whose free tier holds DuckLake’s catalog.
+	platform and left out; so is Neon, whose free tier holds DuckLake’s catalog. DuckDB’s catalog is a file in the bucket,
+	counted with its tables.
 </p>
 <div class="table-wrap">
 	<table class="nums">
@@ -671,6 +688,7 @@
 					<th>
 						<span class="logos">{#each p.logos as key (key)}<Logo {key} size={18} />{/each}</span>
 						{p.label}
+						<span class="status">{p.tag}</span>
 					</th>
 				{/each}
 			</tr>
@@ -691,24 +709,34 @@
 	Access is where the managed warehouse is furthest ahead: in Snowflake a grant can stop at a column, while every other platform here
 	is as open as its bucket keys and its catalog login. Formats run the other way: the files DuckDB, DuckLake and Iceberg leave behind
 	are parquet that any engine reads, and with Iceberg’s metadata on top, most engines can read them as tables; Snowflake’s tables
-	are Snowflake’s until they are unloaded. Setup tracks what a platform adds: nothing for DuckDB, a server for ClickHouse, a database
-	for DuckLake, a second catalog for Iceberg, and for Snowflake an account’s worth of objects, plus a detour through its own stages.
+	are Snowflake’s until they are unloaded. DuckDB’s parquet is the plainest of all, folders of files any engine reads, while its catalog is a DuckDB file only the
+	DuckDB engine opens. Setup tracks what a platform adds: nothing for DuckDB In Memory, a server for ClickHouse In Memory, a materialization and an upload for DuckDB, a database for DuckLake, a second catalog for Iceberg, and for Snowflake an account’s worth of objects, plus a detour through its own stages.
 </p>
 
 <h2>Findings</h2>
 <ol class="findings">
 	<li>
-		<strong>In memory is fastest at every size it fits, and the cheapest to re-run.</strong> DuckDB read the raw files once, built
-		and tested everything in RAM and wrote the curated parquet in {s(f.duckdb)} at sf1 and {timeAt('DuckDB', BIG)} at sf10, and it
+		<strong>DuckDB In Memory is fastest at every size it fits, and the cheapest to re-run.</strong> DuckDB In Memory read the raw files once, built
+		and tested everything in RAM and wrote the curated parquet in {s(f.duckdb)} at sf1 and {timeAt('DuckDB In Memory', BIG)} at sf10, and it
 		rebuilt a changed mart from raw faster than any platform rebuilt it from kept tables. Its limit is the machine: at sf100 it spilled past
 		the container’s 50 GB disk and was stopped. And what it adds is nothing: no table to query afterwards, no history.
 	</li>
 	<li>
 		<strong>Persisted tables cost a multiple of the time, and pay back in what they enable, not in speed.</strong> DuckLake took
-		{f.ducklake_vs_duckdb}× DuckDB’s time at sf1 and {format(at(scaleRows, 'DuckLake', BIG).seconds / at(scaleRows, 'DuckDB', BIG).seconds, 'num0')}×
+		{f.ducklake_vs_duckdb}× DuckDB In Memory’s time at sf1 and {format(at(scaleRows, 'DuckLake', BIG).seconds / at(scaleRows, 'DuckDB In Memory', BIG).seconds, 'num0')}×
 		at sf10: every table is written to S3 and recorded in the catalog, and every test reads it back. A changed mart then takes a
 		fraction of a full run ({format(at(kept, 'DuckLake', BIG).rerun_share * 100, 'num0')}% at sf10), and the tables are there for
 		anyone with the catalog, with snapshots to go back to. That is what the time buys; at these sizes it does not buy speed.
+	</li>
+	<li>
+		<strong>DuckDB keeps every table for less than DuckLake’s time, by giving up history.</strong> Every dbt model written
+		to S3 as parquet, with a DuckDB file of views over them as the catalog, also in S3: {s(f.duckdb_lake)} at sf1
+		({f.duckdb_lake_vs_duckdb}× DuckDB In Memory) and {timeAt('DuckDB', BIG)} at sf10, against DuckLake’s
+		{s(f.ducklake)} and {timeAt('DuckLake', BIG)}, in {gb(at(kept, 'DuckDB', BIG).kept_gb)} rather than
+		{gb(at(kept, 'DuckLake', BIG).kept_gb)}. The catalog is a {s(f.duckdb_lake_catalog)} upload and the run’s commit, and anyone
+		with the bucket’s keys attaches it to check any model ad hoc. What it gives up: snapshots and time travel (a run replaces
+		the files in place), a catalog only the DuckDB engine reads, and more than one writer at a time. For one pipeline and many readers, the
+		simplest lake here that keeps its tables.
 	</li>
 	<li>
 		<strong>Iceberg readers cost per table, not per row.</strong> Publishing every DuckLake table as Iceberg took
@@ -718,10 +746,9 @@
 		price per table, Spark, Trino, Snowflake or PyIceberg can read the same tables without DuckDB.
 	</li>
 	<li>
-		<strong>ClickHouse keeps pace at sf1 and falls behind with the data.</strong> {s(f.clickhouse)} at sf1, {f.clickhouse_vs_duckdb}×
-		DuckDB’s, then {timeAt('ClickHouse', BIG)} at sf10, {format(at(scaleRows, 'ClickHouse', BIG).seconds / at(scaleRows, 'DuckDB', BIG).seconds, 'num1')}×:
+		<strong>ClickHouse In Memory keeps pace at sf1 and falls behind with the data.</strong> {s(f.clickhouse)} at sf1, {f.clickhouse_vs_duckdb}× DuckDB In Memory’s, then {timeAt('ClickHouse In Memory', BIG)} at sf10, {format(at(scaleRows, 'ClickHouse In Memory', BIG).seconds / at(scaleRows, 'DuckDB In Memory', BIG).seconds, 'num1')}×:
 		it copies every raw file into its own tables first, with busier CPUs (peak {f.clickhouse_cpu}% against {f.duckdb_cpu}%) and more
-		memory ({f.clickhouse_mem} GB). Run like this, a server per run, it adds nothing over DuckDB; a deployed one would keep its tables
+		memory ({f.clickhouse_mem} GB). Run like this, a server per run, it adds nothing over DuckDB In Memory; a deployed one would keep its tables
 		and its users, at the cost of running it.
 	</li>
 	<li>
@@ -729,16 +756,15 @@
 		{timeAt('Snowflake', BIG)} at sf10: <code>COPY INTO</code> loads each file on one thread, and each table here is one large file,
 		so no warehouse size shortens it; loaded in files of a few hundred megabytes, it would scale with the warehouse. At
 		{usd(at(kept, 'Snowflake', BIG).usd_per_run)} a run it costs over a hundred times any self-run platform, still cents. Once loaded,
-		it re-ran a changed mart in {s(at(kept, 'Snowflake', BIG).rerun_seconds)}, and its kept tables answer queries in seconds where
-		DuckDB pulls them from the bucket first, which matters to whoever queries the hot layer rather than the curated files. It adds
+		it re-ran a changed mart in {s(at(kept, 'Snowflake', BIG).rerun_seconds)}, and its kept tables answer queries in seconds where a DuckDB reader pulls them from the bucket first, which matters to whoever queries the hot layer rather than the curated files. It adds
 		the most: managed storage, Time Travel, roles and grants to a column, and nothing to run.
 	</li>
 	<li>
-		<strong>Every platform gives the same answer, once the SQL is made to.</strong> All four marts matched DuckDB’s row for row at
+		<strong>Every platform gives the same answer, once the SQL is made to.</strong> All four marts matched DuckDB In Memory’s row for row at
 		every scale. Getting there took three fixes. In ClickHouse, a column alias shadows the column it is named after, so
 		<code>sum(revenue) as revenue</code> turned a later <code>sum(revenue * (1 + tax))</code> into an aggregate of an aggregate;
 		the fix is the rule that applies anyway, never naming an aggregate after its column (<code>sum_revenue</code>). ClickHouse’s cast to
-		decimal truncates where DuckDB’s rounds, so every total is rounded before its cast. And Snowflake’s averages are decimals to
+		decimal truncates where the DuckDB engine’s rounds, so every total is rounded before its cast. And Snowflake’s averages are decimals to
 		six places, so averages are compared with a tolerance. One dbt project ran everywhere, with a macro per adapter for what differs
 		(reading and writing S3) and these fixes.
 	</li>
@@ -746,7 +772,7 @@
 		<strong>Object storage is the shared bottleneck, and a noisy one.</strong> Every platform that keeps its tables in the bucket
 		makes many small requests, and the Hugging Face buckets throttle bursts of them (HTTP 503, SlowDown). It made the DuckLake
 		platforms’ times at sf10 vary by more than a minute from run to run ({s(at(objects(data.results), 'DuckLake', BIG).seconds_min)}
-		to {s(at(objects(data.results), 'DuckLake', BIG).seconds_max)}), where DuckDB’s varied by about a second. A lake on object storage
+		to {s(at(objects(data.results), 'DuckLake', BIG).seconds_max)}), where DuckDB In Memory’s varied by about a second. A lake on object storage
 		inherits the storage’s request limits; a lake on the cloud provider’s own S3 would have higher ones.
 	</li>
 </ol>
@@ -765,6 +791,10 @@
 		thread each. Its first runs queried the staged files; the runs compared load them with <code>COPY INTO</code>; both are shown above.
 	</li>
 	<li>
+		<strong>DuckDB adds two columns.</strong> Its order lines, orders and wide table are split by month, so they carry
+		<code>ship_month</code> or <code>order_month</code>, which the other platforms’ tables don’t; the marts are the same everywhere.
+	</li>
+	<li>
 		<strong>DuckLake’s catalog is a region away.</strong> Postgres on Neon in us-east-2, the data in us-east-1: the local-catalog
 		runs show what that costs, a large share at sf1, a small one at sf10.
 	</li>
@@ -774,13 +804,14 @@
 		happens at its first query, so it is inside.
 	</li>
 	<li>
-		<strong>The buckets throttle.</strong> Runs went one at a time, and DuckDB waits throttled requests out (up to eight retries,
+		<strong>The buckets throttle.</strong> Runs went one at a time, and the DuckDB engine waits throttled requests out (up to eight retries,
 		from a second) rather than failing; a throttled run’s waits are in its time. The read queries at sf10 on the DuckLake platforms
-		were measured in a run of their own, on four threads, after the runs’ own were throttled.
+		and DuckDB were measured in a run of their own, on four threads, after the runs’ own were throttled. One of DuckDB’s sf1 runs overlapped its sf10 runs and was throttled to {s(at(objects(data.results), 'DuckDB', 1).seconds_max)}; the medians
+		leave it out.
 	</li>
 	<li>
 		<strong>Two scales, small samples.</strong> Three runs per platform at sf1 and sf10, medians shown. sf100 was attempted and
-		stopped: DuckDB and ClickHouse outgrew the container’s memory and 50 GB disk, and the raw files alone filled a third of the
+		stopped: DuckDB In Memory and ClickHouse In Memory outgrew the container’s memory and 50 GB disk, and the raw files alone filled a third of the
 		buckets’ 100 GB quota, so the platforms that persist were not run at it. The data is TPC-H’s and one of its queries shapes a
 		mart, but this is not a TPC-H benchmark result.
 	</li>
@@ -793,7 +824,7 @@
 
 <h2>All results</h2>
 <p>
-	Medians over the runs. Raw to curated is dbt’s time, plus the Iceberg publish and Snowflake’s stage copies where there are any. Model and test seconds are summed
+	Medians over the runs. Raw to curated is dbt’s time, plus the Iceberg publish, DuckDB’s catalog upload and Snowflake’s stage copies where there are any. Model and test seconds are summed
 	over dbt’s nodes, which run four at a time. Memory is what the run added to the container’s use; CPU peak is a share of its
 	{f.cpus} CPUs.
 </p>
@@ -810,6 +841,7 @@
 		{ key: 'seconds_max', label: 'Max', fmt: 'num1' },
 		{ key: 'dbt_seconds', label: 'dbt (s)', fmt: 'num1' },
 		{ key: 'publish_seconds', label: 'Iceberg (s)', fmt: 'num1' },
+		{ key: 'catalog_seconds', label: 'Catalog file (s)', fmt: 'num2' },
 		{ key: 'stage_seconds', label: 'Stage copies (s)', fmt: 'num1' },
 		{ key: 'model_seconds', label: 'Models (s)', fmt: 'num1' },
 		{ key: 'test_seconds', label: 'Tests (s)', fmt: 'num1' },
@@ -830,6 +862,7 @@
 				<tr>
 					<th scope="row">
 						<span class="named">{#each p.logos as key (key)}<Logo {key} size={18} />{/each}{p.label}</span>
+						<span class="status">{p.tag}</span>
 						{#if total[p.label] == null}<span class="status">Not run yet</span>{/if}
 					</th>
 					<td>{p.hot}</td>
@@ -856,12 +889,15 @@
 	is DuckLake’s target with its own schema, followed by one more step: PyIceberg writes an Iceberg table for each DuckLake table,
 	listing DuckLake’s files, in an Iceberg catalog kept in the same Postgres database, and checks its row count against DuckLake’s.
 	One setting differs from DuckLake’s: DuckLake keeps a small table’s rows in its catalog rather than in a file, which Iceberg
-	cannot list, so that schema writes every table to a file. In
+	cannot list, so that schema writes every table to a file. DuckDB is a target of its own (duckdb_lake), a DuckDB file rather than memory,
+	with one materialization in place of dbt’s table: each model is written to S3 as parquet with DuckDB’s <code>COPY</code>
+	(dbt-duckdb’s external location, split by month where a model has a date to split on, and a new file every 512 MB, DuckLake’s default file size), and a view over the files is created in the
+	file. After a passing run the file, views only, is uploaded as the catalog, and readers attach it read only from S3. In
 	Dagster, the benchmark is one job, and each platform is a partition of its assets: raw files, the dbt build, the curated files.
 </p>
 <p>
 	Every run is a fresh Hugging Face Jobs container with the same hardware, in the AWS region of the buckets, so the platforms differ
-	and the machine does not. ClickHouse runs as a server inside the same container. The time that counts is from the first raw read
+	and the machine does not. ClickHouse In Memory runs ClickHouse as a server inside the same container. The time that counts is from the first raw read
 	to the last curated file, without the orchestrator around it. The container records its limits before the run and, every second,
 	what the run uses of them. Snowflake does its work on an XSMALL warehouse in the same region, so for it the container’s use is only
 	dbt’s; its copies between the buckets and its internal stages count in its time, on the same terms as every other platform’s
@@ -869,11 +905,11 @@
 </p>
 <p>
 	After a run’s tests pass, and outside its time, the same container measures the rest: the bytes of the tables the platform keeps
-	(DuckLake’s file list, Iceberg’s metadata files, Snowflake’s table sizes), the four read queries on them, a re-run with one mart
+	(DuckLake’s file list, Iceberg’s metadata files, DuckDB’s parquet and catalog file, Snowflake’s table sizes), the four read queries on them, a re-run with one mart
 	changed (dbt’s <code>--select</code> of that mart, or of everything it depends on where nothing is kept), and for Snowflake the
 	credits its warehouse used. The raw files are generated once per scale by DuckDB’s TPC-H extension into one shared folder, which
 	every platform reads, so every platform reads the same bytes. The marts of every
-	platform’s latest run are compared with DuckDB’s for the parity table.
+	platform’s latest run are compared with DuckDB In Memory’s for the parity table.
 </p>
 
 <style>
@@ -889,6 +925,11 @@
 	.list li,
 	.findings li {
 		margin-bottom: 0.6rem;
+	}
+	.kpi-tag {
+		margin: 0.1rem 0 0.35rem;
+		font-size: 0.78rem;
+		color: var(--muted);
 	}
 	.callout {
 		margin: 1.25rem 0;
