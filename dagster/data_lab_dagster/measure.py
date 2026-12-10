@@ -13,9 +13,23 @@ Platforms that keep nothing (DuckDB in memory, ClickHouse here) keep 0 bytes and
 import os
 import time
 
-from data_lab_dagster.platforms import curated_bucket, duckdb_s3, local_catalog, prefix, s3_client
+from data_lab_dagster.platforms import (
+    curated_bucket,
+    duckdb_lake_catalog,
+    duckdb_s3,
+    head,
+    local_catalog,
+    prefix,
+    s3_client,
+)
 
-KEEPS = {"ducklake": "plat", "ducklake_iceberg": "plat_iceberg", "ducklake_local": "plat", "snowflake": "PLAT"}
+KEEPS = {
+    "ducklake": "plat",
+    "ducklake_iceberg": "plat_iceberg",
+    "ducklake_local": "plat",
+    "snowflake": "PLAT",
+    "duckdb_lake": "plat",
+}
 
 # TPC-H's Q1, Q3, Q5 and Q6 on the staging tables (models/data-platforms/staging/), in SQL both DuckDB and
 # Snowflake run. {t} is a table's name, as each reader spells it.
@@ -98,6 +112,12 @@ def footprint(platform: str, scale: str) -> dict:
             "raw_tables_bytes": raw[1],
             "kept_bytes": models[1] + raw[1],
         }
+    if platform == "duckdb_lake":
+        # Its parquet (one copy, replaced in place: no history to add), and the catalog file of views.
+        files, data = _bytes_under(curated_bucket(), f"{prefix(platform, scale)}/lake/")
+        info = head(s3_client(), curated_bucket(), duckdb_lake_catalog(scale))
+        catalog = info["ContentLength"] if info else 0
+        return {"tables_bytes": data, "files": files, "catalog_bytes": catalog, "kept_bytes": data + catalog}
     schema = KEEPS[platform]
     con = _lake(platform)
     tables = [
@@ -151,6 +171,12 @@ def reads(platform: str, scale: str) -> dict | None:
             location = cat.load_table((namespace, f"plat_stg_{t}")).metadata_location
             names[t] = f"iceberg_scan('{location}')"
         reader = "DuckDB's Iceberg reader"
+    elif platform == "duckdb_lake":
+        # A reader's DuckDB: the catalog attached from S3, read only, as anyone with the bucket's keys would.
+        con = duckdb_s3()
+        con.execute(f"attach 's3://{curated_bucket()}/{duckdb_lake_catalog(scale)}' as lake (read_only)")
+        names = {t: f"lake.plat.plat_stg_{t}" for t in TABLES}
+        reader = "DuckDB, through the catalog file"
     else:
         con = _lake(platform)
         names = {t: f"lake.plat.plat_stg_{t}" for t in TABLES}

@@ -85,6 +85,11 @@ data_lab:
           is_ducklake: true
           options:
             data_path: "s3://{{ env_var('DATALAB_S3_CURATED_BUCKET', 'data-lab-curated') }}/data-platforms/ducklake_local/lake/"
+    # The data platforms benchmark's duckdb_lake: a DuckDB file of views only, over parquet in S3
+    # (macros/plat_lake.sql). The Dagster step uploads the file as the lake's catalog after the run.
+    duckdb_lake:
+      <<: *dev
+      path: "{{ env_var('PLATFORMS_DUCKDB_LAKE_PATH', '/tmp/plat_duckdb_lake.duckdb') }}"
     # A ClickHouse server started for the run by data-platforms/clickhouse/start.sh, which also defines
     # the named collections hf_raw and hf_curated the models read and write S3 with.
     clickhouse:

@@ -97,6 +97,20 @@
 			setup: 'A server started in the container, named collections for S3, and two SQL fixes (alias shadowing, decimal casts)'
 		},
 		{
+			label: 'DuckDB + catalog file',
+			logos: ['duckdb'],
+			hot: 'Parquet in S3 (order lines, orders and the wide table split by month), and a DuckDB file of views over it',
+			compute: 'DuckDB (dbt-duckdb)',
+			keeps: 'Every table, as parquet in S3: one copy, replaced in place',
+			readers: 'Any DuckDB that attaches the catalog file from S3, read only',
+			history: 'None: the views come from the dbt project in git, so a lost catalog is rebuilt by a run',
+			runs: 'Nothing: the catalog is a file in the bucket',
+			why: 'A lake for one writer and many readers with no catalog server. Each model is written as parquet and a view over it; after a passing run the DuckDB file, views only, is uploaded over the one readers attach. That upload is the commit, and counts in its time.',
+			access: 'The bucket’s keys, all or nothing, as with the curated parquet',
+			format: 'Plain parquet, hive-partitioned; the catalog is a DuckDB file, so DuckDB is its only reader, but any engine reads the parquet',
+			setup: 'A dbt target with a DuckDB file, a materialization that writes parquet and a view, and an upload after the run'
+		},
+		{
 			label: 'DuckLake',
 			logos: ['ducklake'],
 			hot: 'DuckLake: catalog in Postgres (Neon, us-east-2), data as parquet in S3',
@@ -154,7 +168,8 @@
 		{ name: 'Marts', what: 'Four aggregates of the wide table: pricing, revenue by nation and month, customers, suppliers.' },
 		{ name: 'Tests', what: '23 tests: unique and non-null keys, relationships, accepted values, and revenue reconciling across the marts.' },
 		{ name: 'Export to curated', what: 'The four marts written to the curated bucket as parquet (on Snowflake, unloaded to its stage, then copied to the bucket).' },
-		{ name: 'Publish as Iceberg', what: 'Iceberg metadata for every table, pointing at DuckLake’s files.' }
+		{ name: 'Publish as Iceberg', what: 'Iceberg metadata for every table, pointing at DuckLake’s files.' },
+		{ name: 'Publish catalog file', what: 'The DuckDB file of views uploaded over the catalog readers attach: one PUT, the run’s commit.' }
 	];
 
 	/** The capabilities each platform adds, row by row, against its time. @type {{key: 'keeps' | 'readers' | 'history' | 'runs', label: string}[]} */
@@ -170,7 +185,9 @@
 		's3://data-lab-raw/data-platforms/_tpch/sf<scale>/<table>.parquet   (raw, the same files for every platform)',
 		's3://data-lab-curated/data-platforms/<platform>/tpch/sf<scale>/mart/<mart>.parquet',
 		's3://data-lab-curated/data-platforms/<platform>/tpch/sf<scale>/runs/<run>.json',
-		's3://data-lab-curated/data-platforms/ducklake_iceberg/tpch/sf<scale>/iceberg/   (Iceberg metadata)'
+		's3://data-lab-curated/data-platforms/ducklake_iceberg/tpch/sf<scale>/iceberg/   (Iceberg metadata)',
+		's3://data-lab-curated/data-platforms/duckdb_lake/tpch/sf<scale>/lake/<model>/   (parquet, by month where split)',
+		's3://data-lab-curated/data-platforms/duckdb_lake/tpch/sf<scale>/catalog/latest.duckdb   (the views readers attach)'
 	].join('\n');
 
 	/** The read queries, as TPC-H numbers them. */
@@ -181,7 +198,7 @@
 		{ key: 'q6_forecast_revenue_change', label: 'Q6, revenue change', what: 'one filtered scan' }
 	];
 	/** The platforms that keep tables to read. */
-	const READERS = ['DuckLake', 'DuckLake + Iceberg', 'Snowflake'];
+	const READERS = ['DuckDB + catalog file', 'DuckLake', 'DuckLake + Iceberg', 'Snowflake'];
 	/** A full run against one changed mart, at BIG, as a chart's table. */
 	const rerunChart = $derived({
 		columns: ['platform', 'Full run', 'One mart changed'],
@@ -250,8 +267,8 @@
 
 <h2>Where the time goes</h2>
 <p>
-	The pipeline is the same five steps on every platform, with one more on the platform that publishes Iceberg, and one on
-	Snowflake, which has to load the raw files first. Each step adds its own share: on average, over three runs at scale factor 1, in seconds summed over its models or tests. dbt runs four at a time, so a
+	The pipeline is the same five steps on every platform, with one more on the platform that publishes Iceberg, one on the
+	platform that uploads its catalog file, and one on Snowflake, which has to load the raw files first. Each step adds its own share: on average, over three runs at scale factor 1, in seconds summed over its models or tests. dbt runs four at a time, so a
 	platform’s steps add up to more than its time from raw to curated.
 </p>
 <div class="table-wrap">

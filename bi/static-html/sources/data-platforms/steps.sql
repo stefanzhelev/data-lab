@@ -21,7 +21,8 @@ SELECT
     round(sum(seconds) FILTER (step = 'Marts'), 1) AS "Marts",
     round(sum(seconds) FILTER (step = 'Tests'), 1) AS "Tests",
     round(sum(seconds) FILTER (step = 'Export to curated'), 1) AS "Export to curated",
-    round(coalesce(sum(seconds) FILTER (step = 'Publish as Iceberg'), 0), 1) AS "Publish as Iceberg"
+    round(coalesce(sum(seconds) FILTER (step = 'Publish as Iceberg'), 0), 1) AS "Publish as Iceberg",
+    round(coalesce(sum(seconds) FILTER (step = 'Publish catalog file'), 0), 1) AS "Publish catalog file"
 FROM avg_step AS a JOIN total AS t USING (platform)
 GROUP BY a.platform, t.total
 ORDER BY t.total;

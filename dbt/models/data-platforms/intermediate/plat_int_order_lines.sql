@@ -21,8 +21,10 @@ select
     l.commit_date as commit_date,
     l.receipt_date as receipt_date,
     l.ship_mode as ship_mode
+    {{- plat_partition_column('order_month', 'o.order_date') }}
 from {{ ref('plat_stg_lineitem') }} as l
 inner join {{ ref('plat_stg_orders') }} as o on o.order_key = l.order_key
 inner join {{ ref('plat_stg_customer') }} as c on c.customer_key = o.customer_key
 inner join {{ ref('plat_stg_nation') }} as n on n.nation_key = c.nation_key
 inner join {{ ref('plat_stg_region') }} as r on r.region_key = n.region_key
+{{ plat_period_filter('o.order_date') }}

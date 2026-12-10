@@ -87,6 +87,8 @@ models:
     # platform (macros/plat.sql). Schema plat on all of them: in the DuckLake on --target lake; plat_iceberg
     # for ducklake_iceberg, the same target with its own tables (the ones it publishes as Iceberg).
     data-platforms:
+      # A table, but on duckdb_lake parquet in S3 and a view over it (macros/plat_lake.sql).
+      +materialized: "{{ 'plat_lake' if target.name == 'duckdb_lake' else 'table' }}"
       +schema: "{{ 'plat_iceberg' if var('plat_platform', '') == 'ducklake_iceberg' else 'plat' }}"
       +database: "{{ 'lake' if target.name in ['lake', 'lake_local'] else target.database }}"
       +meta: {dagster: {group: data_platforms}}

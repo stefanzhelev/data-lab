@@ -26,6 +26,7 @@ SELECT
         WHEN 'snowflake' THEN 'Snowflake'
         WHEN 'ducklake_iceberg' THEN 'DuckLake + Iceberg'
         WHEN 'ducklake_local' THEN 'DuckLake, local catalog'
+        WHEN 'duckdb_lake' THEN 'DuckDB + catalog file'
     END AS platform,
     j ->> '$.status' AS status,
     coalesce((j ->> '$.record_version')::INTEGER, 1) AS version,
@@ -35,14 +36,17 @@ SELECT
     (j ->> '$.machine.cgroup.cpus')::DOUBLE AS cpus,
     (j ->> '$.machine.cgroup.memory_gb')::DOUBLE AS memory_gb,
     j ->> '$.run_id' AS run_id,
-    -- Raw to curated: dbt's time, plus publishing as Iceberg for the platform that does, and Snowflake's
-    -- copies between the buckets and its internal stages (it cannot use the Hugging Face S3 endpoint).
+    -- Raw to curated: dbt's time, plus publishing as Iceberg for the platform that does, uploading the
+    -- catalog file for DuckDB + catalog file, and Snowflake's copies between the buckets and its internal
+    -- stages (it cannot use the Hugging Face S3 endpoint).
     (j ->> '$.dbt.elapsed_seconds')::DOUBLE
         + coalesce((j ->> '$.iceberg.seconds')::DOUBLE, 0)
+        + coalesce((j ->> '$.catalog.seconds')::DOUBLE, 0)
         + coalesce((j ->> '$.stage.in.seconds')::DOUBLE, 0)
         + coalesce((j ->> '$.stage.out.seconds')::DOUBLE, 0) AS seconds,
     (j ->> '$.dbt.elapsed_seconds')::DOUBLE AS dbt_seconds,
     (j ->> '$.iceberg.seconds')::DOUBLE AS publish_seconds,
+    (j ->> '$.catalog.seconds')::DOUBLE AS catalog_seconds,
     (j ->> '$.stage.in.seconds')::DOUBLE AS stage_in_seconds,
     (j ->> '$.stage.in.put_seconds')::DOUBLE AS stage_put_seconds,
     (j ->> '$.stage.out.seconds')::DOUBLE AS stage_out_seconds,
@@ -85,14 +89,14 @@ WHERE (j ->> '$.scale')::DOUBLE >= 1
   -- The first runs (version 1) are kept for Snowflake's comparison of loads.
   AND (coalesce((j ->> '$.record_version')::INTEGER, 1) = 1 OR (j ->> '$.started')::TIMESTAMP >= TIMESTAMP '2026-12-09 13:13:24');
 
--- The comparison: the five platforms' successful runs with every measurement (record version 2), Snowflake
+-- The comparison: the six platforms' successful runs with every measurement (record version 2), Snowflake
 -- on its smallest warehouse, loading with COPY INTO. The local-catalog DuckLake and the other warehouse sizes
 -- are experiments with their own sections; the first runs (version 1) only in the Snowflake section.
 CREATE TABLE runs AS
 SELECT * FROM runs_all
 WHERE status = 'success'
   AND version >= 2
-  AND platform_key IN ('duckdb', 'clickhouse', 'ducklake', 'ducklake_iceberg', 'snowflake')
+  AND platform_key IN ('duckdb', 'clickhouse', 'ducklake', 'ducklake_iceberg', 'duckdb_lake', 'snowflake')
   AND (platform_key <> 'snowflake' OR warehouse = 'XSMALL');
 
 -- Every dbt node of every run, with its step of the pipeline (one row per node and run), the Iceberg
@@ -115,6 +119,8 @@ FROM record AS r, json_each(r.j -> '$.dbt.nodes') AS n
 WHERE r.j ->> '$.run_id' IN (SELECT run_id FROM runs_all WHERE status = 'success')
 UNION ALL
 SELECT run_id, 'iceberg', 'Publish as Iceberg', publish_seconds FROM runs_all WHERE publish_seconds IS NOT NULL
+UNION ALL
+SELECT run_id, 'catalog', 'Publish catalog file', catalog_seconds FROM runs_all WHERE catalog_seconds IS NOT NULL
 UNION ALL
 SELECT run_id, 'stage_in', 'Load raw into Snowflake', stage_in_seconds FROM runs_all WHERE stage_in_seconds IS NOT NULL
 UNION ALL

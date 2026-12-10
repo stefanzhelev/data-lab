@@ -75,6 +75,7 @@ SELECT
         WHEN 'duckdb' THEN 'DuckDB' WHEN 'ducklake' THEN 'DuckLake' WHEN 'clickhouse' THEN 'ClickHouse'
         WHEN 'snowflake' THEN 'Snowflake' WHEN 'ducklake_iceberg' THEN 'DuckLake + Iceberg'
         WHEN 'ducklake_local' THEN 'DuckLake, local catalog'
+        WHEN 'duckdb_lake' THEN 'DuckDB + catalog file'
     END AS platform,
     scale,
     count(*) AS marts,

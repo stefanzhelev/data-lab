@@ -1,7 +1,9 @@
 version: 2
 
 # The data platforms benchmark: the same TPC-H pipeline on each platform (README.md). Every model is a
-# table in the platform's hot storage; the tests below are the same on every platform.
+# table in the platform's hot storage; the tests below are the same on every platform. On duckdb_lake a
+# model is parquet in S3 and a view over it (macros/plat_lake.sql); plat_partition_by names the month
+# column its parquet is split by there, and nothing on the other platforms.
 models:
   - name: plat_stg_region
     columns:
@@ -27,6 +29,7 @@ models:
           - accepted_values:
               arguments: {values: [AUTOMOBILE, BUILDING, FURNITURE, HOUSEHOLD, MACHINERY]}
   - name: plat_stg_orders
+    config: {plat_partition_by: order_month}
     columns:
       - name: order_key
         data_tests: [unique, not_null]
@@ -34,6 +37,7 @@ models:
         data_tests:
           - relationships: {arguments: {to: ref('plat_stg_customer'), field: customer_key}}
   - name: plat_stg_lineitem
+    config: {plat_partition_by: ship_month}
     columns:
       - name: order_key
         data_tests:
@@ -46,6 +50,7 @@ models:
         data_tests:
           - accepted_values: {arguments: {values: [F, O]}}
   - name: plat_int_order_lines
+    config: {plat_partition_by: order_month}
     description: Every order line with its order, customer, nation and region.
     columns:
       - name: revenue

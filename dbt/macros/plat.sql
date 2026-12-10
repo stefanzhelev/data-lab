@@ -5,6 +5,7 @@
         lake        DuckDB + the data lab's one DuckLake (schema plat: catalog in Neon, data in S3)
         clickhouse  a ClickHouse server started for the run (data-platforms/clickhouse/start.sh)
         snowflake   Snowflake on AWS us-east-1, the region of the Hugging Face buckets
+        duckdb_lake DuckDB with parquet in S3 and a DuckDB file of views over it, the lake's catalog (plat_lake.sql)
 
     One platform shares a target: ducklake_iceberg is --target lake with the var plat_platform set to it,
     which builds into its own schema of the DuckLake (plat_iceberg, dbt_project.yml) and its own folders;
