@@ -14,15 +14,15 @@ select version();
 install httpfs;
 load httpfs;
 
-create persistent secret if not exists datalab_s3 (
-    type s3,
-    key_id '<DATALAB_S3_ACCESS_KEY>',
-    secret '<DATALAB_S3_SECRET_ACCESS_KEY>',
-    region 'us-east-1',
-    endpoint '<DATALAB_S3_ENDPOINT, without https://>',
-    url_style 'path',
-    scope 's3://data-lab-curated/'
-);
+-- create persistent secret if not exists datalab_s3 (
+--     type s3,
+--     key_id '<DATALAB_S3_ACCESS_KEY>',
+--     secret '<DATALAB_S3_SECRET_ACCESS_KEY>',
+--     region 'us-east-1',
+--     endpoint '<DATALAB_S3_ENDPOINT, without https://>',
+--     url_style 'path',
+--     scope 's3://data-lab-curated/'
+-- );
 
 -- 3. Every session: wait out the buckets' throttling (HTTP 503 SlowDown), and attach the catalog read only,
 --    as tpch_lake (DBCode's duckdb-lake connection attaches the sources' lake as lake). sf10 for the larger
