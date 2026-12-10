@@ -44,3 +44,7 @@ _site/
 
 # The combined site laid out by bi/deploy.py
 /dist/
+
+# The local DuckDB an editor connects with to read the duckdb_lake catalog (data-platforms/duckdb-lake/connect.sql)
+data-platforms/duckdb-lake/*.duckdb
+data-platforms/duckdb-lake/*.duckdb.wal

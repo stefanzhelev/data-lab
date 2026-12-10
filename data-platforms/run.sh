@@ -28,6 +28,8 @@ export AWS_ACCESS_KEY_ID=${AWS_ACCESS_KEY_ID:-${DAGSTER_S3_ACCESS_KEY:-}}
 export AWS_SECRET_ACCESS_KEY=${AWS_SECRET_ACCESS_KEY:-${DAGSTER_S3_SECRET_ACCESS_KEY:-}}
 # ducklake_local's catalog: the same file for dbt's lake_local target and the Dagster step's measurements.
 export PLATFORMS_LOCAL_CATALOG=${PLATFORMS_LOCAL_CATALOG:-${TMPDIR:-/tmp}/plat_ducklake_local.ducklake}
+# duckdb_lake's DuckDB file while dbt builds it, before the Dagster step uploads it as the catalog.
+export PLATFORMS_DUCKDB_LAKE_PATH=${PLATFORMS_DUCKDB_LAKE_PATH:-${TMPDIR:-/tmp}/plat_duckdb_lake.duckdb}
 OUT=${PLATFORMS_OUT:-$(mktemp -d)}
 mkdir -p "$OUT"
 M=dagster/data_lab_dagster/machine.py

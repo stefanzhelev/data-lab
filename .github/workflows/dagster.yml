@@ -4,8 +4,8 @@ name: Dagster
 # run history in Neon Postgres, step stdout/stderr in the Hugging Face S3 logs bucket.
 # Config: dagster/dagster_home/dagster.yaml. Secrets: one per variable in .env.example (see dagster/README.md).
 # The source pipelines (<group>_job, dagster/data_lab_dagster/pipeline.py) also read and write data-lab-raw
-# and data-lab-curated (DATALAB_S3_*), keep the DuckLake's catalog in Neon (DUCKLAKE_DB_*) and publish the
-# pages' JSON to R2 (CLOUDFLARE_ACCOUNT_ID, R2_*), with Node for `npm run sources`.
+# and data-lab-curated (DATALAB_S3_*: the lake's parquet and its DuckDB catalog, catalog/lake.duckdb) and
+# publish the pages' JSON to R2 (CLOUDFLARE_ACCOUNT_ID, R2_*), with Node for `npm run sources`.
 # On demand only (Actions tab > Dagster > Run workflow); nothing deploys the site from here.
 
 on:
@@ -34,6 +34,12 @@ on:
 permissions:
   contents: read
 
+# One run at a time: a source pipeline pulls the lake's catalog, adds its views and pushes it back, so two
+# at once would lose one's views (dagster/data_lab_dagster/lake.py). Later runs wait; GitHub keeps one waiting.
+concurrency:
+  group: dagster-lake
+  cancel-in-progress: false
+
 jobs:
   run:
     runs-on: ubuntu-latest
@@ -55,10 +61,6 @@ jobs:
       DATALAB_S3_SECRET_ACCESS_KEY: ${{ secrets.DATALAB_S3_SECRET_ACCESS_KEY }}
       DATALAB_S3_RAW_BUCKET: ${{ secrets.DATALAB_S3_RAW_BUCKET }}
       DATALAB_S3_CURATED_BUCKET: ${{ secrets.DATALAB_S3_CURATED_BUCKET }}
-      DUCKLAKE_DB_HOST: ${{ secrets.DUCKLAKE_DB_HOST }}
-      DUCKLAKE_DB_NAME: ${{ secrets.DUCKLAKE_DB_NAME }}
-      DUCKLAKE_DB_USERNAME: ${{ secrets.DUCKLAKE_DB_USERNAME }}
-      DUCKLAKE_DB_PASSWORD: ${{ secrets.DUCKLAKE_DB_PASSWORD }}
       # The page-data step's R2 upload (bi/static-html/scripts/publish_data.py).
       CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
       R2_ACCESS_KEY_ID: ${{ secrets.R2_ACCESS_KEY_ID }}

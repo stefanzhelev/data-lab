@@ -15,6 +15,11 @@ partition of the same assets, and the dbt target the dbt step runs:
     ducklake_local  dbt target lake_local: DuckLake with its catalog in a DuckDB file in the run's own
                 container, data in S3 as usual: what the Neon catalog's distance costs (an experiment,
                 not a platform anyone would run: the catalog goes with the container)
+    duckdb_lake  dbt target duckdb_lake: plain DuckDB as a lake for one writer and many readers. Every model
+                is parquet in S3 (the fact tables split by year) and a view over it in a DuckDB file that
+                holds nothing else (dbt/macros/duckdb_lake.sql); after dbt, the file is uploaded as the lake's
+                catalog, catalog/latest.duckdb, and readers attach it from S3, read only. The upload is
+                part of its time, in the record as catalog.seconds
 
 The raw files are the same for every platform: generated once per scale into data-platforms/_tpch/sf<scale>/
 and copied (server-side) into each platform's folder. After a successful build the step also measures what
@@ -50,16 +55,14 @@ import os
 import resource
 import time
 
-import boto3
 import dagster as dg
 import duckdb
 from boto3.s3.transfer import TransferConfig
-from botocore.config import Config
-from botocore.exceptions import ClientError
 from dagster_dbt import DbtCliResource, dbt_assets, get_asset_key_for_model
 
 from data_lab_dagster import machine
 from data_lab_dagster.pipeline import dbt_project
+from data_lab_dagster.s3 import curated_bucket, head, raw_bucket, s3_client  # noqa: F401 (also imported from here)
 
 GROUP = "data_platforms"
 FOLDER = "data-platforms"  # dbt/models/<FOLDER>/ and the buckets' <FOLDER>/
@@ -70,21 +73,14 @@ TARGETS = {
     "snowflake": "snowflake",
     "ducklake_iceberg": "lake",
     "ducklake_local": "lake_local",
+    "duckdb_lake": "duckdb_lake",
 }
 # Platforms whose tables outlive the run: a changed mart rebuilds from their kept tables. The others start
 # from the raw files again (DuckDB in memory; ClickHouse's server is gone with its run's container).
-PERSISTENT = {"ducklake", "ducklake_iceberg", "ducklake_local", "snowflake"}
+PERSISTENT = {"ducklake", "ducklake_iceberg", "ducklake_local", "snowflake", "duckdb_lake"}
 RERUN_MART = "plat_mart_customer_value"  # the mart the re-run test changes
 TABLES = ["region", "nation", "supplier", "customer", "orders", "lineitem"]
 PARTITIONS = dg.StaticPartitionsDefinition(list(TARGETS))
-
-
-def raw_bucket() -> str:
-    return os.environ.get("DATALAB_S3_RAW_BUCKET", "data-lab-raw")
-
-
-def curated_bucket() -> str:
-    return os.environ.get("DATALAB_S3_CURATED_BUCKET", "data-lab-curated")
 
 
 def scale_of(context: dg.AssetExecutionContext) -> str:
@@ -102,33 +98,6 @@ def scale_of(context: dg.AssetExecutionContext) -> str:
 def prefix(platform: str, scale: str) -> str:
     """The platform's folder for a scale, in either bucket (macros/plat.sql's plat_prefix())."""
     return f"{FOLDER}/{platform}/tpch/sf{scale}"
-
-
-def s3_client(**config):
-    """boto3 for the buckets; `config` adds to its botocore Config (generate() waits longer on large uploads)."""
-    return boto3.client(
-        "s3",
-        endpoint_url=os.environ["DATALAB_S3_ENDPOINT"],
-        region_name=os.environ.get("DATALAB_S3_REGION", "us-east-1"),
-        aws_access_key_id=os.environ["DATALAB_S3_ACCESS_KEY"],
-        aws_secret_access_key=os.environ["DATALAB_S3_SECRET_ACCESS_KEY"],
-        # The HF S3 API wants path-style URLs and rejects newer boto3 checksum defaults.
-        config=Config(
-            s3={"addressing_style": "path"},
-            request_checksum_calculation="when_required",
-            response_checksum_validation="when_required",
-            **config,
-        ),
-    )
-
-
-def head(s3, bucket: str, key: str) -> dict | None:
-    try:
-        return s3.head_object(Bucket=bucket, Key=key)
-    except ClientError as e:
-        if e.response["Error"]["Code"] in ("404", "NoSuchKey", "NotFound"):
-            return None
-        raise
 
 
 # Wait out the buckets' throttling (HTTP 503 SlowDown) rather than fail: as dbt's profiles.yml sets it.
@@ -161,6 +130,31 @@ def local_catalog() -> str:
 
     default = os.path.join(tempfile.gettempdir(), "plat_ducklake_local.ducklake")
     return os.environ.get("PLATFORMS_LOCAL_CATALOG") or default
+
+
+def duckdb_lake_path() -> str:
+    """duckdb_lake's DuckDB file while it is built: PLATFORMS_DUCKDB_LAKE_PATH (run.sh sets it, dbt's
+    duckdb_lake target reads it)."""
+    import tempfile
+
+    default = os.path.join(tempfile.gettempdir(), "plat_duckdb_lake.duckdb")
+    return os.environ.get("PLATFORMS_DUCKDB_LAKE_PATH") or default
+
+
+def duckdb_lake_catalog(scale: str) -> str:
+    """The key, in the curated bucket, of duckdb_lake's catalog as readers attach it."""
+    return f"{prefix('duckdb_lake', scale)}/catalog/latest.duckdb"
+
+
+def publish_catalog(scale: str, log=print) -> dict:
+    """duckdb_lake's commit: its DuckDB file, views only, uploaded over the catalog readers attach. One PUT,
+    so a reader attaches the old file or the new one, never half of each."""
+    path, key = duckdb_lake_path(), duckdb_lake_catalog(scale)
+    t0 = time.perf_counter()
+    s3_client().upload_file(path, curated_bucket(), key)
+    seconds = round(time.perf_counter() - t0, 2)
+    log(f"catalog s3://{curated_bucket()}/{key}: {os.path.getsize(path)} bytes in {seconds} s")
+    return {"seconds": seconds, "bytes": os.path.getsize(path), "path": f"s3://{curated_bucket()}/{key}"}
 
 
 def shared(scale: str) -> str:
@@ -274,6 +268,7 @@ def plat_dbt_models(context: dg.AssetExecutionContext, dbt: DbtCliResource):
     status = "failed"
     invocation = None
     published = None
+    catalog = None
     staged = {}
     after_run = {}
     try:
@@ -284,6 +279,14 @@ def plat_dbt_models(context: dg.AssetExecutionContext, dbt: DbtCliResource):
                 if os.path.exists(path):
                     os.remove(path)
             delete_prefix(curated_bucket(), f"{FOLDER}/ducklake_local/lake/")
+        if platform == "duckdb_lake":
+            # A full build: a new DuckDB file, and an empty data folder, so no year a run no longer has stays
+            # behind (a year's run, var plat_period, would keep the others: macros/duckdb_lake.sql).
+            path = duckdb_lake_path()
+            for p in (path, f"{path}.wal"):
+                if os.path.exists(p):
+                    os.remove(p)
+            delete_prefix(curated_bucket(), f"{prefix(platform, scale)}/lake/")
         if platform == "snowflake":
             from data_lab_dagster import snowflake_stage  # the connector is in the platforms dependency group only
 
@@ -304,6 +307,8 @@ def plat_dbt_models(context: dg.AssetExecutionContext, dbt: DbtCliResource):
                 warehouse=f"s3://{curated_bucket()}/{prefix(platform, scale)}/iceberg",
                 log=context.log.info,
             )
+        if platform == "duckdb_lake":
+            catalog = publish_catalog(scale, log=context.log.info)
         status = "success"
         after_run = _after_run(context, dbt, platform, scale, started_at)
     finally:
@@ -333,6 +338,13 @@ def plat_dbt_models(context: dg.AssetExecutionContext, dbt: DbtCliResource):
         if published:
             # Publishing as Iceberg, after dbt: part of this platform's raw-to-curated time.
             record["iceberg"] = published
+        if catalog:
+            # Uploading the catalog, after dbt: part of this platform's raw-to-curated time.
+            record["catalog"] = catalog
+        if platform == "duckdb_lake":
+            # How its parquet is split, model by model (the column names the grain: *_year, *_month), so runs of
+            # different layouts can be told apart.
+            record["layout"] = {"partition_by": _partitions()}
         # Measured after the run, outside its time: footprint, reads, re-run, Snowflake's credits.
         record |= after_run
         record["record_version"] = 2
@@ -400,6 +412,8 @@ def _rerun(dbt: DbtCliResource, platform: str, scale: str, log) -> dict:
             log=log,
             only=[RERUN_MART],
         )["seconds"]
+    if platform == "duckdb_lake":
+        extra += publish_catalog(scale, log=log)["seconds"]
     seconds = round(timings.get("elapsed_seconds", 0) + extra, 2)
     log(f"rerun ({selector}): {seconds} s")
     return {
@@ -410,6 +424,16 @@ def _rerun(dbt: DbtCliResource, platform: str, scale: str, log) -> dict:
         "extra_seconds": round(extra, 2),
         "nodes": len(timings.get("nodes", {})),
         "wall_seconds": round(time.perf_counter() - t0, 2),
+    }
+
+
+def _partitions() -> dict:
+    """duckdb_lake's partition column per model, from the dbt manifest (plat_partition_by in _plat_models.yml)."""
+    nodes = json.loads(dbt_project.manifest_path.read_text())["nodes"].values()
+    return {
+        n["name"]: n["config"]["plat_partition_by"]
+        for n in nodes
+        if n["resource_type"] == "model" and n["config"].get("plat_partition_by")
     }
 
 

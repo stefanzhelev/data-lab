@@ -51,7 +51,7 @@
 	1985, from <a href="https://github.com/owid/energy-data">Our World in Data</a> (CC BY 4.0). A Dagster job caches
 	OWID's dataset by date and builds it with dbt (<a
 		href="https://github.com/stefanzhelev/data-lab/tree/main/dbt/models/owid-energy">dbt/models/owid-energy</a
-	>) into a DuckLake; the Evidence and marimo versions of this page read a fixed copy of it
+	>) into DuckDB with its data in S3; the Evidence and marimo versions of this page read a fixed copy of it
 	(<a href="https://data.stefanzhelev.com/lab-input/energy/owid_energy.csv"><code>owid_energy.csv</code></a>) with the same SQL.
 </p>
 

@@ -93,7 +93,7 @@
 
 <p class="lede">
 	<strong>Dagster’s lineage view, as a static page.</strong> Every asset the data lab’s Dagster knows about, from the raw files
-	cached in S3 through the dbt models in DuckLake and the parquet marts to the JSON these pages draw, with what each one
+	cached in S3 through the dbt models in DuckDB (parquet in S3) and the parquet marts to the JSON these pages draw, with what each one
 	reads, when it was last materialized and whether its checks passed. No Dagster server behind it: a script exports the
 	graph and its state to JSON, and the page draws them.
 </p>

@@ -6,11 +6,12 @@ For the source in dbt/models/<folder>/ (models prefixed <prefix>_, in schema <pr
 1. raw (<prefix>_raw/<table>, keyed like the dbt source <prefix>_raw): dbt/scripts/<prefix>_cache_raw.py
    copies the source's files, byte for byte, to s3://data-lab-raw/<folder>/<snapshot or commit>/. Once a
    file is there, every later step can be replayed from it.
-2. lake (<prefix>/<model>): the dbt models, `dbt build --target lake`, as tables in schema <prefix> of the
-   DuckLake `lake` (catalog in Neon, data in s3://data-lab-curated/lake/<prefix>/), where they can also
-   be queried directly.
+2. lake (<prefix>/<model>): the dbt models, `dbt build --target prod`: each one parquet in
+   s3://data-lab-curated/<folder>/lake/<model>/ and a view over it in schema <prefix> of the lake's catalog,
+   a DuckDB file of views only at s3://data-lab-curated/catalog/lake.duckdb (lake.py), pulled before the
+   build and pushed after it. Any DuckDB attaches the catalog read only and queries every source.
 3. curated (<prefix>_curated/<mart>): each mart copied to s3://data-lab-curated/<folder>/mart/<mart>.parquet,
-   readable without DuckLake (curated.py).
+   the files the pages read (curated.py).
 4. page data (static_html/<pages>): `npm run sources -- <pages>` turns the parquet into the JSON the
    static-html pages draw, and bi/static-html/scripts/publish_data.py replaces lab-data/<pages>/ in R2
    with it. The site picks it up on its next deploy (`npm run deploy`, by hand). If any step fails, R2
@@ -21,7 +22,7 @@ so its cache is keyed by date: the day the run was created (UTC), so all steps a
 midnight, or the run's `snapshot` tag (YYYY-MM-DD) to rebuild from an earlier one. A source without
 it is pinned in dbt_project.yml (the Anthropic Economic Index's aei_commit) and always rebuilds that.
 
-Environment: DATALAB_S3_* (the raw and curated buckets), DUCKLAKE_DB_* (the lake's catalog), and for
+Environment: DATALAB_S3_* (the raw and curated buckets, the lake's data and catalog), and for
 step 4 CLOUDFLARE_ACCOUNT_ID, R2_ACCESS_KEY_ID, R2_SECRET_ACCESS_KEY (R2) and Node with
 bi/static-html's packages installed (npm ci). See ../README.md.
 """
@@ -38,6 +39,7 @@ import dagster as dg
 import yaml
 from dagster_dbt import DbtCliResource, DbtProject, dbt_assets
 
+from data_lab_dagster import lake as duckdb_lake
 from data_lab_dagster.curated import curated_parquet_assets
 
 REPO = Path(__file__).resolve().parents[2]
@@ -113,12 +115,15 @@ def build(source: Source) -> tuple[list[dg.AssetsDefinition], object]:
     # 2. lake
     @dbt_assets(manifest=dbt_project.manifest_path, select=f"data_lab.{source.folder}", name=f"{prefix}_dbt_models")
     def lake(context: dg.AssetExecutionContext, dbt: DbtCliResource):
-        args = ["build", "--target", "lake"]
+        # The catalog without this source's views; dbt creates them again, and only a passing build is pushed.
+        duckdb_lake.pull(drop_schema=prefix, log=context.log.info)
+        args = ["build", "--target", duckdb_lake.DBT_TARGET]
         snapshot = snapshot_of(context)
         if snapshot:
             context.log.info(f"building {source.folder} from raw snapshot {snapshot}")
             args += ["--vars", json.dumps({snapshot_var: snapshot})]
         yield from dbt.cli(args, context=context).stream()
+        duckdb_lake.push(log=context.log.info)
 
     # 3. curated
     curated = curated_parquet_assets(
@@ -153,7 +158,7 @@ def build(source: Source) -> tuple[list[dg.AssetsDefinition], object]:
     job = dg.define_asset_job(
         f"{source.group}_job",
         selection=dg.AssetSelection.assets(raw, lake, curated, page_data),
-        description=f"{source.title}: cache the raw files, build them into DuckLake, export the marts to "
-        "parquet and publish the pages' JSON to R2.",
+        description=f"{source.title}: cache the raw files, build them into the lake (parquet in S3, views in "
+        "its DuckDB catalog), export the marts to parquet and publish the pages' JSON to R2.",
     )
     return [raw, lake, curated, page_data], job

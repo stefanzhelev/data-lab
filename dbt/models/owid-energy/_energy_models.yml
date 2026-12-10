@@ -1,8 +1,8 @@
 version: 2
 
 # Our World in Data, energy: sources (as published, typed) -> mart (page-ready, also exported to
-# s3://<DATALAB_S3_CURATED_BUCKET>/owid-energy/mart/<name>.parquet). On --target lake every model is a
-# table in schema energy of the DuckLake `lake`. See README.md here.
+# s3://<DATALAB_S3_CURATED_BUCKET>/owid-energy/mart/<name>.parquet). On --target prod every model is
+# parquet in S3 and a view in schema energy of the lake's DuckDB catalog. See README.md here.
 
 models:
   - name: energy_src_energy_data

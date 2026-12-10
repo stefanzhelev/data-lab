@@ -49,7 +49,7 @@
 	unless a chart says otherwise; the latest year differs between datasets. A Dagster job caches the Eurostat API's
 	data by date and builds it with dbt (<a
 		href="https://github.com/stefanzhelev/data-lab/tree/main/dbt/models/eurostat-energy">dbt/models/eurostat-energy</a
-	>) into a DuckLake, and every section ends with the full list of Eurostat datasets in its group.
+	>) into DuckDB with its data in S3, and every section ends with the full list of Eurostat datasets in its group.
 </p>
 
 <nav class="contents" aria-label="Sections">

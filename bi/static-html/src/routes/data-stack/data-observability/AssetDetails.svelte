@@ -23,7 +23,7 @@
 
 	const LAYERS = {
 		raw: 'Raw: the source’s files, cached in S3',
-		lake: 'Lake: a dbt model in DuckLake',
+		lake: 'Lake: a dbt model, parquet in S3 and a view in DuckDB',
 		curated: 'Curated: a mart as parquet in S3',
 		page: 'Page data: JSON in R2',
 		other: 'Other'

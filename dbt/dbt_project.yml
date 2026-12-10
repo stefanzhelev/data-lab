@@ -17,8 +17,9 @@ vars:
   # The S3-backed pipelines share two Hugging Face S3 buckets (same endpoint and keys, DATALAB_S3_*),
   # each with one folder per data source, named like its models/ folder: DATALAB_S3_RAW_BUCKET
   # (default data-lab-raw) holds the raw caches scripts/*_cache_raw.py take (<source>/<snapshot or
-  # commit>/...), DATALAB_S3_CURATED_BUCKET (default data-lab-curated) the mart parquet (<source>/mart/)
-  # and the one DuckLake's data files (lake/<schema>/<table>/, e.g. lake/euai/). They're
+  # commit>/...), DATALAB_S3_CURATED_BUCKET (default data-lab-curated) every model's parquet on --target prod
+  # (<source>/lake/<model>/), the mart parquet (<source>/mart/) and the lake's catalog (catalog/lake.duckdb).
+  # They're
   # read with env_var() where they're used (the sources' external_location, macros/export_mart_parquet.sql,
   # profiles.yml): vars here aren't rendered.
   # Anthropic Economic Index (models/anthropic-economic-index/): the dataset commit the raw cache is
@@ -50,14 +51,15 @@ vars:
 
 models:
   data_lab:
-    +materialized: table
-    # Every source's models are tables in the DuckLake `lake` on --target lake (profiles.yml, what the
-    # Dagster pipelines run), one schema per source (+schema below); in the in-memory database on dev.
-    +database: "{{ 'lake' if target.name == 'lake' else target.database }}"
+    # On --target prod (profiles.yml, what the Dagster pipelines run) every source's model is parquet in
+    # s3://<DATALAB_S3_CURATED_BUCKET>/<folder>/lake/<model>/ and a view over it in the lake's catalog, a
+    # DuckDB file of views only (macros/duckdb_lake.sql, dagster/data_lab_dagster/lake.py), one schema per
+    # source (+schema below); a table in the in-memory database on dev.
+    +materialized: "{{ 'duckdb_lake' if target.name == 'prod' else 'table' }}"
     # Each source's folder: its schema (also its models' prefix) and its Dagster asset group, which the
     # pipeline's raw, curated and page-data assets share (dagster/data_lab_dagster/pipeline.py). Its marts
     # are copied to s3://<DATALAB_S3_CURATED_BUCKET>/<folder>/mart/<name>.parquet by the pipeline's
-    # curated step, not a post-hook: by hand, `dbt run-operation export_marts --target lake --args
+    # curated step, not a post-hook: by hand, `dbt run-operation export_marts --target prod --args
     # '{folder: <folder>}'` (macros/export_mart_parquet.sql).
     anthropic-economic-index:
       +schema: aei
@@ -87,6 +89,11 @@ models:
     # platform (macros/plat.sql). Schema plat on all of them: in the DuckLake on --target lake; plat_iceberg
     # for ducklake_iceberg, the same target with its own tables (the ones it publishes as Iceberg).
     data-platforms:
+      # A table, but on duckdb_lake parquet in S3 and a view over it (macros/duckdb_lake.sql).
+      +materialized: "{{ 'duckdb_lake' if target.name == 'duckdb_lake' else 'table' }}"
+      # duckdb_lake: added to each model's COPY to S3. A new file every 512 MB, DuckLake's default file size.
+      # The other targets don't read it.
+      +options: {file_size_bytes: '512MB'}
       +schema: "{{ 'plat_iceberg' if var('plat_platform', '') == 'ducklake_iceberg' else 'plat' }}"
       +database: "{{ 'lake' if target.name in ['lake', 'lake_local'] else target.database }}"
       +meta: {dagster: {group: data_platforms}}

@@ -1,9 +1,9 @@
-"""The curated parquet layer of a DuckLake pipeline, as Dagster assets: one per mart.
+"""The curated parquet layer of a source's pipeline, as Dagster assets: one per mart.
 
-Each mart table in the DuckLake is copied to s3://<DATALAB_S3_CURATED_BUCKET>/<folder>/mart/<name>.parquet,
-so the data can be read without dbt or DuckLake (the static-html pages read these files). The copy is
-the dbt macro export_marts (dbt/macros/export_mart_parquet.sql), run with `dbt run-operation --target
-lake` after the models are built: the same connection and lake as the build, from profiles.yml.
+Each mart in the lake is copied to s3://<DATALAB_S3_CURATED_BUCKET>/<folder>/mart/<name>.parquet, one file
+at a path that doesn't change, read without the lake's catalog (the static-html pages read these files).
+The copy is the dbt macro export_marts (dbt/macros/export_mart_parquet.sql), run with `dbt run-operation
+--target prod` after the models are built, on the catalog as the lake step pushed it (lake.py).
 
 The assets are keyed <schema>_curated/<name> (e.g. aei_curated/global_trends), each downstream of its
 mart model, and can be materialized one at a time: only the selected files are rewritten.
@@ -14,6 +14,8 @@ from pathlib import Path
 
 import dagster as dg
 from dagster_dbt import DbtCliResource, get_asset_key_for_model
+
+from data_lab_dagster import lake
 
 LOG_PREFIX = "export_marts "  # the macro's log line per file: export_marts {"mart", "rows", "path"}
 
@@ -49,8 +51,9 @@ def curated_parquet_assets(
         args = {"folder": folder}
         if len(selected) < len(marts):
             args["marts"] = selected
+        lake.pull(log=context.log.info)
         invocation = dbt.cli(
-            ["run-operation", "export_marts", "--target", "lake", "--args", json.dumps(args)],
+            ["run-operation", "export_marts", "--target", lake.DBT_TARGET, "--args", json.dumps(args)],
             manifest=manifest_path,
         )
         done = set()

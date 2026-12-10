@@ -9,7 +9,7 @@ failed AS (
     FROM runs_all
     -- None count: at sf1 and sf10 every failure was the buckets' throttling or the benchmark's own bug, and re-run
     WHERE status <> 'success' AND version >= 2 AND scale > 10
-      AND platform_key IN ('duckdb', 'clickhouse', 'ducklake', 'ducklake_iceberg', 'snowflake')
+      AND platform_key IN ('duckdb', 'clickhouse', 'ducklake', 'ducklake_iceberg', 'duckdb_lake', 'snowflake')
       AND (platform_key <> 'snowflake' OR warehouse = 'XSMALL')
     GROUP BY ALL
 ),

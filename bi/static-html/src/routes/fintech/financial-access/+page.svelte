@@ -267,7 +267,7 @@
 	How it's made: a Dagster job caches the IMF's dataset by date in S3, then runs a dbt project (<a
 		href="https://github.com/stefanzhelev/data-lab/tree/main/dbt/models/imf-financial-access"
 		>dbt/models/imf-financial-access</a
-	>) into a DuckLake (catalog in Postgres, data in S3) that picks the comparable series, drops implausible values and writes three mart
+	>) into DuckDB (parquet in S3, a DuckDB catalog of views) that picks the comparable series, drops implausible values and writes three mart
 	tables as parquet;
 	<code>npm run sources</code> reads them and writes the small JSON files this page draws.
 </p>

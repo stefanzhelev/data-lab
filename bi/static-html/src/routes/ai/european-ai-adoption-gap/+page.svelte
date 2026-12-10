@@ -2,7 +2,7 @@
 	import PageTitle from '#lib/PageTitle.svelte';
 	// How far AI has spread in Europe, from Eurostat's ICT usage surveys: enterprises using AI (by
 	// country, size and sector, 2021-2025) and people using generative AI tools (2025). The dbt models in
-	// dbt/models/eurostat-ai-adoption/ build the marts (run by Dagster, into a DuckLake); the SQL for each
+	// dbt/models/eurostat-ai-adoption/ build the marts (run by Dagster, into DuckDB with its data in S3); the SQL for each
 	// chart is in sources/eurostat-ai-adoption/; this page only draws the JSON.
 	import BigValue from '#lib/BigValue.svelte';
 	import Chart from '#lib/Chart.svelte';
@@ -235,7 +235,7 @@
 <p>
 	How it's made: a Dagster job caches Eurostat's datasets by date, then runs a dbt project (<a
 		href="https://github.com/stefanzhelev/data-lab/tree/main/dbt/models/eurostat-ai-adoption">dbt/models/eurostat-ai-adoption</a
-	>) into a DuckLake (catalog in Postgres, data in S3) and writes five mart tables as parquet;
+	>) into DuckDB (parquet in S3, a DuckDB catalog of views) and writes five mart tables as parquet;
 	<code>npm run sources</code> reads them and writes the small JSON files this page draws.
 </p>
 

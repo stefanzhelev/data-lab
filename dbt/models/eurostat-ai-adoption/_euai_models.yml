@@ -2,7 +2,7 @@ version: 2
 
 # Eurostat AI adoption: sources (as published) -> calc (one enterprise table, countries, labels) -> mart
 # (page-ready, also exported to s3://<DATALAB_S3_CURATED_BUCKET>/eurostat-ai-adoption/mart/<name>.parquet). On --target
-# lake every model is a table in schema euai of the DuckLake `lake`. See README.md here.
+# prod every model is parquet in S3 and a view in schema euai of the lake's DuckDB catalog. See README.md here.
 
 models:
   # ── sources ──────────────────────────────────────────────────────────────

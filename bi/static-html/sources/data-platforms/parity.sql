@@ -72,9 +72,10 @@ checks AS (
 )
 SELECT
     CASE platform_key
-        WHEN 'duckdb' THEN 'DuckDB' WHEN 'ducklake' THEN 'DuckLake' WHEN 'clickhouse' THEN 'ClickHouse'
+        WHEN 'duckdb' THEN 'DuckDB In Memory' WHEN 'ducklake' THEN 'DuckLake' WHEN 'clickhouse' THEN 'ClickHouse In Memory'
         WHEN 'snowflake' THEN 'Snowflake' WHEN 'ducklake_iceberg' THEN 'DuckLake + Iceberg'
         WHEN 'ducklake_local' THEN 'DuckLake, local catalog'
+        WHEN 'duckdb_lake' THEN 'DuckDB'
     END AS platform,
     scale,
     count(*) AS marts,
