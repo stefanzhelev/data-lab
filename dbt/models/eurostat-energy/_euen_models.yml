@@ -4,7 +4,7 @@ version: 2
 # the Eurostat API responses (sources/), each also exported to
 # s3://<DATALAB_S3_CURATED_BUCKET>/eurostat-energy/mart/<name>.parquet. The page's own SQL
 # (bi/static-html/sources/eurostat/: shared views and queries) shapes them for the charts. On --target
-# lake every model is a table in schema euen of the DuckLake `lake`. See README.md here.
+# prod every model is parquet in S3 and a view in schema euen of the lake's DuckDB catalog. See README.md here.
 
 models:
   - name: euen_mart_countries

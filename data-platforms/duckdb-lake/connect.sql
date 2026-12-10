@@ -1,7 +1,7 @@
 -- Connecting to the duckdb_lake catalog from an editor (VS Code with DBCode, the DuckDB CLI, ...): run the
 -- statements one at a time in a DuckDB connection to the local file next to this one, reader.duckdb (git
 -- ignores it; any new DuckDB file works the same).
--- The catalog is a DuckDB file of views over parquet in S3 (dbt/macros/plat_lake.sql, data-platforms/README.md).
+-- The catalog is a DuckDB file of views over parquet in S3 (dbt/macros/duckdb_lake.sql, data-platforms/README.md).
 
 -- 1. The DuckDB the editor runs. The catalog is written by the repo's DuckDB (2.0.1): an older one can't
 --    open it, so this must be 2.0 or newer.

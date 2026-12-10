@@ -20,71 +20,71 @@ export const cards = [
 		href: '/energy/electricity-transition/',
 		published: '2026-12-01',
 		topic: 'Energy',
-		stack: ['dagster', 'dbt', 'ducklake', 'html', 'claude-code'],
-		description: 'Who is moving off fossil electricity? OWID energy data in six charts, with Dagster, dbt and DuckLake.'
+		stack: ['dagster', 'dbt', 'duckdb', 'html', 'claude-code'],
+		description: 'Who is moving off fossil electricity? OWID energy data in six charts, with Dagster, dbt and DuckDB.'
 	},
 	{
 		title: 'EU Energy Report',
 		href: '/energy/eurostat/',
 		published: '2026-12-01',
 		topic: 'Energy',
-		stack: ['dagster', 'dbt', 'ducklake', 'html', 'claude-code'],
+		stack: ['dagster', 'dbt', 'duckdb', 'html', 'claude-code'],
 		description:
-			'The EU energy system in fourteen sections, from supply and imports to prices, on Eurostat data with Dagster, dbt and DuckLake.'
+			'The EU energy system in fourteen sections, from supply and imports to prices, on Eurostat data with Dagster, dbt and DuckDB.'
 	},
 	{
 		title: 'Anthropic Economic Index',
 		href: '/ai/anthropic-economic-index/',
 		published: '2026-12-02',
 		topic: 'AI',
-		stack: ['dagster', 'dbt', 'ducklake', 'html', 'claude-code'],
+		stack: ['dagster', 'dbt', 'duckdb', 'html', 'claude-code'],
 		description:
-			'How people use Claude: use cases, automation, countries and tasks across five periods of Anthropic’s Economic Index, with Dagster, dbt and DuckLake.'
+			'How people use Claude: use cases, automation, countries and tasks across five periods of Anthropic’s Economic Index, with Dagster, dbt and DuckDB.'
 	},
 	{
 		title: 'AI Data Centers',
 		href: '/ai/ai-data-centers/',
 		published: '2026-12-02',
 		topic: 'AI',
-		stack: ['dagster', 'dbt', 'ducklake', 'html', 'claude-code'],
+		stack: ['dagster', 'dbt', 'duckdb', 'html', 'claude-code'],
 		description:
-			'How fast AI compute is being built: power, chips and cost of the largest AI data centers, built and planned, on Epoch AI data with Dagster, dbt and DuckLake.'
+			'How fast AI compute is being built: power, chips and cost of the largest AI data centers, built and planned, on Epoch AI data with Dagster, dbt and DuckDB.'
 	},
 	{
 		title: 'The European AI Adoption Gap',
 		href: '/ai/european-ai-adoption-gap/',
 		published: '2026-12-03',
 		topic: 'AI',
-		stack: ['dagster', 'dbt', 'ducklake', 'html', 'claude-code'],
+		stack: ['dagster', 'dbt', 'duckdb', 'html', 'claude-code'],
 		description:
-			'How far AI has spread in Europe: enterprises by country, size and sector, and people using generative AI, on Eurostat data with Dagster, dbt and DuckLake.'
+			'How far AI has spread in Europe: enterprises by country, size and sector, and people using generative AI, on Eurostat data with Dagster, dbt and DuckDB.'
 	},
 	{
 		title: 'Financial Access',
 		href: '/fintech/financial-access/',
 		published: '2026-12-03',
 		topic: 'Fintech',
-		stack: ['dagster', 'dbt', 'ducklake', 'html', 'claude-code'],
+		stack: ['dagster', 'dbt', 'duckdb', 'html', 'claude-code'],
 		description:
-			'Who can reach a bank: branches, ATMs, accounts, mobile money and the gender gap in about 190 countries, on the IMF’s Financial Access Survey with Dagster, dbt and DuckLake.'
+			'Who can reach a bank: branches, ATMs, accounts, mobile money and the gender gap in about 190 countries, on the IMF’s Financial Access Survey with Dagster, dbt and DuckDB.'
 	},
 	{
 		title: 'Global Findex',
 		href: '/fintech/global-findex/',
 		published: '2026-12-03',
 		topic: 'Fintech',
-		stack: ['dagster', 'dbt', 'ducklake', 'html', 'claude-code'],
+		stack: ['dagster', 'dbt', 'duckdb', 'html', 'claude-code'],
 		description:
-			'Who has an account, and how adults pay, save, borrow and cope with emergencies in about 140 economies, on the World Bank’s Global Findex 2025 with Dagster, dbt and DuckLake.'
+			'Who has an account, and how adults pay, save, borrow and cope with emergencies in about 140 economies, on the World Bank’s Global Findex 2025 with Dagster, dbt and DuckDB.'
 	},
 	{
 		title: 'Cashless Payments',
 		href: '/fintech/cashless-payments/',
 		published: '2026-12-03',
 		topic: 'Fintech',
-		stack: ['dagster', 'dbt', 'ducklake', 'html', 'claude-code'],
+		stack: ['dagster', 'dbt', 'duckdb', 'html', 'claude-code'],
 		description:
-			'How people pay in 26 economies: cards, credit transfers, fast payments, cheques and cash, on the BIS’s CPMI payment statistics with Dagster, dbt and DuckLake.'
+			'How people pay in 26 economies: cards, credit transfers, fast payments, cheques and cash, on the BIS’s CPMI payment statistics with Dagster, dbt and DuckDB.'
 	},
 	{
 		title: 'The Self-Hosted Data Stack',
@@ -101,7 +101,7 @@ export const cards = [
 		href: '/data-stack/data-observability/',
 		published: '2026-12-06',
 		topic: 'Data Engineering',
-		stack: ['dagster', 'dbt', 'ducklake', 'html', 'claude-code'],
+		stack: ['dagster', 'dbt', 'duckdb', 'html', 'claude-code'],
 		description:
 			'Dagster’s lineage view as a static page: every asset from raw files to page data, its last materialization, its dbt checks and the latest runs, exported to JSON.'
 	},

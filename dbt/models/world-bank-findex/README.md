@@ -21,9 +21,9 @@ The Global Findex Database 2025 ([CC BY 4.0](https://creativecommons.org/license
   (`findex_calc_indicators`); the marts are copied to
   `s3://data-lab-curated/world-bank-findex/mart/<name>.parquet` by the pipeline's curated step.
 - **Pipeline**: Dagster's `world_bank_findex_job` ([dagster/README.md](../../../dagster/README.md)) runs it all:
-  the raw cache, `dbt build --target lake` into schema `findex` of the DuckLake `lake` (where the tables
-  can be queried), the curated parquet, then the page's JSON (`bi/static-html/sources/world-bank-findex/`), published
-  to R2. On the default `dev` target the models build in memory, so nothing needs Neon.
+  the raw cache, `dbt build --target prod` into schema `findex` of the lake (parquet in S3, views in its
+  DuckDB catalog, where the models can be queried), the curated parquet, then the page's JSON (`bi/static-html/sources/world-bank-findex/`), published
+  to R2. On the default `dev` target the models build in memory, so nothing is written to S3.
 
 | Mart | Grain |
 |---|---|
@@ -50,8 +50,8 @@ uv run python dbt/scripts/findex_cache_raw.py
 cd dbt && uv run dbt build --select world-bank-findex
 
 # the whole pipeline, as Dagster runs it (see dagster/README.md), or its steps by hand:
-cd dbt && uv run dbt build --select world-bank-findex --target lake
-cd dbt && uv run dbt run-operation export_marts --target lake --args '{folder: world-bank-findex}'
+cd dbt && uv run dbt build --select world-bank-findex --target prod
+cd dbt && uv run dbt run-operation export_marts --target prod --args '{folder: world-bank-findex}'
 cd bi/static-html && npm run sources -- world-bank-findex
 uv run python bi/static-html/scripts/publish_data.py world-bank-findex
 ```

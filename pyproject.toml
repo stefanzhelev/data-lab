@@ -1,4 +1,4 @@
-# The data stack: Dagster runs one job per source, dbt builds it into the DuckLake (dbt-duckdb), boto3
+# The data stack: Dagster runs one job per source, dbt builds it into the lake (dbt-duckdb: parquet in S3, a DuckDB catalog of views), boto3
 # copies raw files to S3 and page data to R2. `uv sync` (or `npm run setup`) installs it.
 [project]
 name = "data-lab"

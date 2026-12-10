@@ -29,12 +29,17 @@ Every source goes through the same four layers, one asset group per source in th
    byte for byte, to `s3://data-lab-raw/<folder>/<snapshot>/` (the Anthropic Economic Index: `<commit>/`,
    pinned as `aei_commit` in `dbt/dbt_project.yml`). Once a file is there, everything after it can be
    replayed from it.
-2. **lake** (`<prefix>/<model>`): `dbt build --target lake` of `dbt/models/<folder>/` into schema
-   `<prefix>` of the data lab's one DuckLake, `lake` (`dbt/profiles.yml`): its catalog in the Postgres
-   schema `lake` of the Neon database `ducklake`, its data in `s3://data-lab-curated/lake/<prefix>/`.
-   Query it directly from any DuckDB with the lake attached.
+2. **lake** (`<prefix>/<model>`): `dbt build --target prod` of `dbt/models/<folder>/`: each model is
+   parquet in `s3://data-lab-curated/<folder>/lake/<model>/` and a view over it in schema `<prefix>` of
+   the data lab's one lake catalog, a DuckDB file of views only at `s3://data-lab-curated/catalog/lake.duckdb`
+   (`dbt/macros/duckdb_lake.sql`, `data_lab_dagster/lake.py`). The step pulls the catalog, drops the
+   source's schema from it, builds, and pushes it back after a passing build: that upload is the commit.
+   It is the design the data platforms benchmark measured as `duckdb_lake`, without its year partitions
+   (the sources are megabytes). Query it from any DuckDB (2.0 or newer) with the buckets' S3 secret:
+   `attach 's3://data-lab-curated/catalog/lake.duckdb' as lake (read_only)`, then
+   `select * from lake.<prefix>.<model>`.
 3. **curated** (`<prefix>_curated/<mart>`): each mart copied to
-   `s3://data-lab-curated/<folder>/mart/<mart>.parquet`, readable without DuckLake
+   `s3://data-lab-curated/<folder>/mart/<mart>.parquet`, one file at a fixed path
    (`data_lab_dagster/curated.py`, the dbt macro `export_marts` run with `dbt run-operation`). Each file
    is its own asset, so one can be rewritten alone.
 4. **page data** (`static_html/<pages>`): `npm run sources -- <pages>` turns the parquet into the JSON
@@ -100,12 +105,14 @@ Add these repository secrets, one per variable in `.env.example` and named the s
 | `DAGSTER_S3_ACCESS_KEY`, `DAGSTER_S3_SECRET_ACCESS_KEY` | HF S3 keys for the logs (the workflow passes them on as `AWS_ACCESS_KEY_ID` / `AWS_SECRET_ACCESS_KEY`) |
 | `DATALAB_S3_ENDPOINT`, `DATALAB_S3_REGION`, `DATALAB_S3_ACCESS_KEY`, `DATALAB_S3_SECRET_ACCESS_KEY` | HF S3 endpoint and keys for the data buckets |
 | `DATALAB_S3_RAW_BUCKET`, `DATALAB_S3_CURATED_BUCKET` | `data-lab-raw`, `data-lab-curated` |
-| `DUCKLAKE_DB_HOST`, `DUCKLAKE_DB_NAME`, `DUCKLAKE_DB_USERNAME`, `DUCKLAKE_DB_PASSWORD` | Neon connection for the DuckLake catalog (database `ducklake`) |
 | `CLOUDFLARE_ACCOUNT_ID`, `R2_ACCESS_KEY_ID`, `R2_SECRET_ACCESS_KEY` | R2, for the page-data step (the R2 token `infra/` creates, as in `.env`) |
 
-The workflow takes the job and, optionally, a snapshot date. The `DATALAB_S3_*`, `DUCKLAKE_DB_*`,
-`CLOUDFLARE_ACCOUNT_ID` and `R2_*` secrets are only read by the source pipelines. They may hold the
-same keys and Neon user as the `DAGSTER_*` ones; they're separate so either can change alone.
+The workflow takes the job and, optionally, a snapshot date. The `DATALAB_S3_*`, `CLOUDFLARE_ACCOUNT_ID`
+and `R2_*` secrets are only read by the source pipelines. They may hold the same keys as the `DAGSTER_*`
+ones; they're separate so either can change alone. Runs of the workflow queue one behind another
+(`concurrency`), so two source pipelines never push the lake's catalog at once; a newer run waiting
+replaces an older one waiting. (`DUCKLAKE_DB_*` is now read only by the data platforms benchmark's
+DuckLake platforms, in its own workflow.)
 
 The runner is temporary: the run stays in Neon and the logs stay in the bucket.
 

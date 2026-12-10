@@ -1,13 +1,21 @@
-{#- The data platforms benchmark's duckdb_lake platform (--target duckdb_lake): plain DuckDB as a data lake for
-    one writer and many readers. Every model is parquet in S3 and a view over it in a DuckDB file; the file holds
-    nothing but those views (no data), so it is uploaded as the lake's catalog after the run
-    (dagster/data_lab_dagster/platforms.py) and readers attach it read only, from S3:
+{#- DuckDB as a data lake for one writer and many readers (materialized='duckdb_lake'): every model is parquet
+    in S3 and a view over it in a DuckDB file; the file holds nothing but those views (no data), so it is
+    uploaded as the lake's catalog after the run and readers attach it read only, from S3. Two lakes use it:
 
-        attach 's3://<curated>/data-platforms/duckdb_lake/tpch/sf<scale>/catalog/latest.duckdb' as lake (read_only)
+    - the sources' pipelines (--target prod, dagster/data_lab_dagster/lake.py): every source's models in
+      s3://<curated>/<folder>/lake/<model>/, and one catalog for all of them, every source a schema:
+
+        attach 's3://<curated>/catalog/lake.duckdb' as lake (read_only);
+        select * from lake.aei.aei_mart_global_trends;
+
+    - the data platforms benchmark's duckdb_lake platform (--target duckdb_lake, platforms.py): the TPC-H
+      models in s3://<curated>/data-platforms/duckdb_lake/tpch/sf<scale>/lake/<model>/, its catalog
+      .../catalog/latest.duckdb.
 
     The views are generated from this project, which git keeps: a lost catalog is rebuilt by a dbt run, not
     restored from a backup. There is one copy of the data, replaced in place; uploading the catalog is the
-    run's commit (one PUT, atomic: a reader attaches the old file or the new one).
+    run's commit for the views (one PUT, atomic: a reader attaches the old file or the new one). The data a
+    view reads is whatever is in its folder: a model rebuilt by a run that later fails is already new.
 
     Where a model has `plat_partition_by` (its config in _plat_models.yml), its parquet is hive-partitioned by
     that column, a year: <model>/<column>=<yyyy>/data_0.parquet. With the var plat_period (yyyy), the
@@ -28,17 +36,18 @@
     starts a new file, data_1.parquet and on, each time one passes it. With file_size_bytes (or partition_by,
     or per_thread_output) the model is a folder of files; without any of them, the one file data_0.parquet.
 
-    A full run starts from an empty folder (the Dagster step deletes it), so no year a run no longer has
+    A source's model has no options or partition: it is one file, data_0.parquet, replaced by every run.
+    The benchmark's full run starts from an empty folder (the Dagster step deletes it), so no year a run no longer has
     is left behind. A year's run replaces that year's files, data_0.parquet on: one per folder while the
     year is under file_size_bytes. A year that once took more files than a later run writes keeps the extra
     ones until the next full run. -#}
 
-{% materialization plat_lake, adapter="duckdb" %}
+{% materialization duckdb_lake, adapter="duckdb" %}
     {%- set partition_by = config.get("plat_partition_by") -%}
     {%- set options = config.get("options", {}) -%}
     {#- DuckDB writes a folder of files when a file has a size limit, a partition or one per thread -#}
     {%- set to_folder = partition_by or options.get("file_size_bytes") or options.get("per_thread_output") -%}
-    {%- set location = plat_lake_location(this) -%}
+    {%- set location = duckdb_lake_location(this, model.fqn[1]) -%}
     {%- set files = location ~ ("/*/*.parquet" if partition_by else "/*.parquet") -%}
     {%- set target_relation = this.incorporate(type="view") -%}
     {%- set existing = load_cached_relation(this) -%}
@@ -78,7 +87,7 @@
             select * from ({{ sql }}) limit 0
         {%- endif %}
     {%- endcall %}
-    {% do log("plat_lake " ~ tojson({"model": this.identifier, "rows": rows, "files": found, "path": location}), info=True) %}
+    {% do log("duckdb_lake " ~ tojson({"model": this.identifier, "rows": rows, "files": found, "path": location}), info=True) %}
 
     {{ run_hooks(post_hooks, inside_transaction=True) }}
     {{ adapter.commit() }}
@@ -86,9 +95,11 @@
     {{ return({"relations": [target_relation]}) }}
 {% endmaterialization %}
 
-{#- A model's folder in S3: s3://<curated>/data-platforms/duckdb_lake/tpch/sf<scale>/lake/<model> -#}
-{% macro plat_lake_location(relation) -%}
-    {{- return("s3://" ~ env_var("DATALAB_S3_CURATED_BUCKET", "data-lab-curated") ~ "/" ~ plat_prefix() ~ "/lake/" ~ relation.identifier) -}}
+{#- A model's folder in S3: s3://<curated>/<folder>/lake/<model> for a source in models/<folder>/;
+    s3://<curated>/data-platforms/duckdb_lake/tpch/sf<scale>/lake/<model> for the benchmark's. -#}
+{% macro duckdb_lake_location(relation, folder) -%}
+    {%- set root = plat_prefix() if folder == "data-platforms" else folder -%}
+    {{- return("s3://" ~ env_var("DATALAB_S3_CURATED_BUCKET", "data-lab-curated") ~ "/" ~ root ~ "/lake/" ~ relation.identifier) -}}
 {%- endmacro %}
 
 {#- The year column a partitioned model is split by, on duckdb_lake only (", <year> as <name>"); nothing

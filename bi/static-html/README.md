@@ -15,7 +15,7 @@ npm run deploy    # build and deploy this site (the root of stefanzhelev.com) on
 ```
 
 **Where the data comes from.** Every page's data goes through the same layers: a source's raw files
-cached in the Hugging Face S3 bucket `data-lab-raw`, built with dbt into the DuckLake, its marts copied
+cached in the Hugging Face S3 bucket `data-lab-raw`, built with dbt into the lake (parquet in S3, a DuckDB catalog of views), its marts copied
 as parquet to `data-lab-curated/<folder>/mart/`, then the SQL here (`sources/<source>/`) turns those into
 small JSON files, which `scripts/publish_data.py` puts in the R2 bucket behind data.stefanzhelev.com,
 under `lab-data/<source>/`. The pages fetch them from there (`src/lib/data.js`): at build time, when

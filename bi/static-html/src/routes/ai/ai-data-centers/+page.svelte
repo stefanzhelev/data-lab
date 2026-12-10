@@ -292,7 +292,7 @@
 <p>
 	How it's made: a Dagster job caches Epoch's download by date in S3, then runs a dbt project (<a
 		href="https://github.com/stefanzhelev/data-lab/tree/main/dbt/models/epoch-ai-data-centers">dbt/models/epoch-ai-data-centers</a
-	>) into a DuckLake (catalog in Postgres, data in S3) that turns each site's timeline into month-end figures and writes four mart
+	>) into DuckDB (parquet in S3, a DuckDB catalog of views) that turns each site's timeline into month-end figures and writes four mart
 	tables as parquet; <code>npm run sources</code> reads them and writes the small JSON files this page draws.
 </p>
 

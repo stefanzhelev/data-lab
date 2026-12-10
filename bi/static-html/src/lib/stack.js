@@ -30,7 +30,7 @@ export const STACK = {
 	duckdb: { name: 'DuckDB', light: duckdb('#000'), dark: duckdb('#9ca3af') },
 	// A 128px copy of assets.stefanzhelev.com/logos/dbt/dbt_128x128.png (one logo for both themes).
 	dbt: { name: 'dbt', light: asset('logos/dbt.png'), dark: asset('logos/dbt.png') },
-	// The orchestrator and the lakehouse format of the Eurostat AI adoption pipeline: 128px copies of
+	// The orchestrator, and DuckLake (the lakehouse format the data platforms benchmark measures): 128px copies of
 	// assets.stefanzhelev.com/logos/<tool>/<tool>_128x128.png (one logo for both themes).
 	dagster: { name: 'Dagster', light: asset('logos/dagster.png'), dark: asset('logos/dagster.png') },
 	ducklake: { name: 'DuckLake', light: asset('logos/ducklake.png'), dark: asset('logos/ducklake.png') },
@@ -87,7 +87,7 @@ function monogram(letter, color) {
  * gallery cards' icons and the line under a page's title. Other tools go between these and Claude Code,
  * in their card order, so Claude Code is always last.
  */
-export const FEATURED = ['dagster', 'dbt', 'ducklake', 'html', 'claude-code'];
+export const FEATURED = ['dagster', 'dbt', 'duckdb', 'html', 'claude-code'];
 
 /** A card's stack keys in FEATURED order, the other tools before Claude Code, keeping their order. @param {string[]} keys */
 export function ordered(keys) {

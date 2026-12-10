@@ -17,9 +17,9 @@ IMF, Financial Access Survey; reuse is subject to the IMF's
   implausible values; the marts are copied to
   `s3://data-lab-curated/imf-financial-access/mart/<name>.parquet` by the pipeline's curated step.
 - **Pipeline**: Dagster's `imf_financial_access_job` ([dagster/README.md](../../../dagster/README.md)) runs it all:
-  the raw cache, `dbt build --target lake` into schema `fas` of the DuckLake `lake` (where the tables
-  can be queried), the curated parquet, then the page's JSON (`bi/static-html/sources/imf-financial-access/`), published
-  to R2. On the default `dev` target the models build in memory, so nothing needs Neon.
+  the raw cache, `dbt build --target prod` into schema `fas` of the lake (parquet in S3, views in its
+  DuckDB catalog, where the models can be queried), the curated parquet, then the page's JSON (`bi/static-html/sources/imf-financial-access/`), published
+  to R2. On the default `dev` target the models build in memory, so nothing is written to S3.
 
 | Mart | Grain |
 |---|---|
@@ -46,8 +46,8 @@ uv run python dbt/scripts/fas_cache_raw.py
 cd dbt && uv run dbt build --select imf-financial-access
 
 # the whole pipeline, as Dagster runs it (see dagster/README.md), or its steps by hand:
-cd dbt && uv run dbt build --select imf-financial-access --target lake
-cd dbt && uv run dbt run-operation export_marts --target lake --args '{folder: imf-financial-access}'
+cd dbt && uv run dbt build --select imf-financial-access --target prod
+cd dbt && uv run dbt run-operation export_marts --target prod --args '{folder: imf-financial-access}'
 cd bi/static-html && npm run sources -- imf-financial-access
 uv run python bi/static-html/scripts/publish_data.py imf-financial-access
 ```

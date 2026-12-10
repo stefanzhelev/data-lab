@@ -331,7 +331,7 @@
 <p>
 	How it's made: a Dagster job caches the World Bank's files by date in S3, then runs a dbt project (<a
 		href="https://github.com/stefanzhelev/data-lab/tree/main/dbt/models/world-bank-findex">dbt/models/world-bank-findex</a
-	>) into a DuckLake (catalog in Postgres, data in S3) that unpivots the ~430 columns, picks 30 headline measures and writes two mart
+	>) into DuckDB (parquet in S3, a DuckDB catalog of views) that unpivots the ~430 columns, picks 30 headline measures and writes two mart
 	tables as parquet;
 	<code>npm run sources</code> reads them and writes the small JSON files this page draws.
 </p>

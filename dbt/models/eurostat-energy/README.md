@@ -15,27 +15,27 @@ with acknowledgement: source Eurostat, CC BY 4.0).
   shapes them for the charts. Each mart is copied to
   `s3://data-lab-curated/eurostat-energy/mart/<table>.parquet` by the pipeline's curated step.
 - **Pipeline**: Dagster's `eurostat_energy_job` ([dagster/README.md](../../../dagster/README.md)) runs
-  it all: the raw cache, `dbt build --target lake` into schema `euen` of the DuckLake `lake`, the
+  it all: the raw cache, `dbt build --target prod` into schema `euen` of the lake (parquet in S3, views in its DuckDB catalog), the
   curated parquet, then the page's JSON, published to R2. On the default `dev` target the models build
-  in memory, so nothing needs Neon.
+  in memory, so nothing is written to S3.
 
 To add a series to the page: add it to the dataset's URL in `FILES` of the cache script (or a new
 dataset: its URL, a source table in `sources/_euen_sources.yml` and a mart), take a new snapshot, and
 query the mart in the page's SQL.
 
 ```sh
-# from the repo root: the bucket and Neon credentials come from .env
+# from the repo root: the bucket credentials come from .env
 set -a; source .env; set +a
 
-# build in memory (no Neon) from the snapshot named by euen_snapshot in dbt/dbt_project.yml
+# build in memory from the snapshot named by euen_snapshot in dbt/dbt_project.yml
 cd dbt && uv run dbt build --select eurostat-energy
 
 # new snapshot: cache today's responses, then set euen_snapshot to its date (or run the Dagster job)
 uv run python dbt/scripts/euen_cache_raw.py
 
 # the whole pipeline, as Dagster runs it (see dagster/README.md), or its steps by hand:
-cd dbt && uv run dbt build --select eurostat-energy --target lake
-cd dbt && uv run dbt run-operation export_marts --target lake --args '{folder: eurostat-energy}'
+cd dbt && uv run dbt build --select eurostat-energy --target prod
+cd dbt && uv run dbt run-operation export_marts --target prod --args '{folder: eurostat-energy}'
 cd bi/static-html && npm run sources -- eurostat
 uv run python bi/static-html/scripts/publish_data.py eurostat
 ```

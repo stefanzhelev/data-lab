@@ -20,9 +20,9 @@ growth rates. Source: BIS, CPMI payment statistics.
   cashless payments by instrument (`cpmi_calc_instruments`); the marts are copied to
   `s3://data-lab-curated/bis-cpmi-payments/mart/<name>.parquet` by the pipeline's curated step.
 - **Pipeline**: Dagster's `bis_cpmi_payments_job` ([dagster/README.md](../../../dagster/README.md)) runs it all:
-  the raw cache, `dbt build --target lake` into schema `cpmi` of the DuckLake `lake` (where the tables
-  can be queried), the curated parquet, then the page's JSON (`bi/static-html/sources/bis-cpmi-payments/`), published
-  to R2. On the default `dev` target the models build in memory, so nothing needs Neon.
+  the raw cache, `dbt build --target prod` into schema `cpmi` of the lake (parquet in S3, views in its
+  DuckDB catalog, where the models can be queried), the curated parquet, then the page's JSON (`bi/static-html/sources/bis-cpmi-payments/`), published
+  to R2. On the default `dev` target the models build in memory, so nothing is written to S3.
 
 | Mart | Grain |
 |---|---|
@@ -49,8 +49,8 @@ uv run python dbt/scripts/cpmi_cache_raw.py
 cd dbt && uv run dbt build --select bis-cpmi-payments
 
 # the whole pipeline, as Dagster runs it (see dagster/README.md), or its steps by hand:
-cd dbt && uv run dbt build --select bis-cpmi-payments --target lake
-cd dbt && uv run dbt run-operation export_marts --target lake --args '{folder: bis-cpmi-payments}'
+cd dbt && uv run dbt build --select bis-cpmi-payments --target prod
+cd dbt && uv run dbt run-operation export_marts --target prod --args '{folder: bis-cpmi-payments}'
 cd bi/static-html && npm run sources -- bis-cpmi-payments
 uv run python bi/static-html/scripts/publish_data.py bis-cpmi-payments
 ```

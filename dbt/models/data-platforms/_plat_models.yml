@@ -2,7 +2,7 @@ version: 2
 
 # The data platforms benchmark: the same TPC-H pipeline on each platform (README.md). Every model is a
 # table in the platform's hot storage; the tests below are the same on every platform. On duckdb_lake a
-# model is parquet in S3 and a view over it (macros/plat_lake.sql); plat_partition_by names the year
+# model is parquet in S3 and a view over it (macros/duckdb_lake.sql); plat_partition_by names the year
 # column its parquet is split by there, and nothing on the other platforms.
 models:
   - name: plat_stg_region

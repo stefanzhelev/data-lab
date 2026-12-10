@@ -14,9 +14,9 @@ run past today into announced plans.
   `#likely` split off); calc turns each timeline into steps and samples them at month ends; the marts are copied to
   `s3://data-lab-curated/epoch-ai-data-centers/mart/<name>.parquet` by the pipeline's curated step.
 - **Pipeline**: Dagster's `epoch_ai_data_centers_job` ([dagster/README.md](../../../dagster/README.md)) runs it all:
-  the raw cache, `dbt build --target lake` into schema `aidc` of the DuckLake `lake` (where the tables
-  can be queried), the curated parquet, then the page's JSON (`bi/static-html/sources/epoch-ai-data-centers/`), published
-  to R2. On the default `dev` target the models build in memory, so nothing needs Neon.
+  the raw cache, `dbt build --target prod` into schema `aidc` of the lake (parquet in S3, views in its
+  DuckDB catalog, where the models can be queried), the curated parquet, then the page's JSON (`bi/static-html/sources/epoch-ai-data-centers/`), published
+  to R2. On the default `dev` target the models build in memory, so nothing is written to S3.
 
 | Mart | Grain |
 |---|---|
@@ -40,8 +40,8 @@ uv run python dbt/scripts/aidc_cache_raw.py
 cd dbt && uv run dbt build --select epoch-ai-data-centers
 
 # the whole pipeline, as Dagster runs it (see dagster/README.md), or its steps by hand:
-cd dbt && uv run dbt build --select epoch-ai-data-centers --target lake
-cd dbt && uv run dbt run-operation export_marts --target lake --args '{folder: epoch-ai-data-centers}'
+cd dbt && uv run dbt build --select epoch-ai-data-centers --target prod
+cd dbt && uv run dbt run-operation export_marts --target prod --args '{folder: epoch-ai-data-centers}'
 cd bi/static-html && npm run sources -- epoch-ai-data-centers
 uv run python bi/static-html/scripts/publish_data.py epoch-ai-data-centers
 ```

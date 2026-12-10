@@ -17,7 +17,7 @@ partition of the same assets, and the dbt target the dbt step runs:
                 not a platform anyone would run: the catalog goes with the container)
     duckdb_lake  dbt target duckdb_lake: plain DuckDB as a lake for one writer and many readers. Every model
                 is parquet in S3 (the fact tables split by year) and a view over it in a DuckDB file that
-                holds nothing else (dbt/macros/plat_lake.sql); after dbt, the file is uploaded as the lake's
+                holds nothing else (dbt/macros/duckdb_lake.sql); after dbt, the file is uploaded as the lake's
                 catalog, catalog/latest.duckdb, and readers attach it from S3, read only. The upload is
                 part of its time, in the record as catalog.seconds
 
@@ -55,16 +55,14 @@ import os
 import resource
 import time
 
-import boto3
 import dagster as dg
 import duckdb
 from boto3.s3.transfer import TransferConfig
-from botocore.config import Config
-from botocore.exceptions import ClientError
 from dagster_dbt import DbtCliResource, dbt_assets, get_asset_key_for_model
 
 from data_lab_dagster import machine
 from data_lab_dagster.pipeline import dbt_project
+from data_lab_dagster.s3 import curated_bucket, head, raw_bucket, s3_client  # noqa: F401 (also imported from here)
 
 GROUP = "data_platforms"
 FOLDER = "data-platforms"  # dbt/models/<FOLDER>/ and the buckets' <FOLDER>/
@@ -85,14 +83,6 @@ TABLES = ["region", "nation", "supplier", "customer", "orders", "lineitem"]
 PARTITIONS = dg.StaticPartitionsDefinition(list(TARGETS))
 
 
-def raw_bucket() -> str:
-    return os.environ.get("DATALAB_S3_RAW_BUCKET", "data-lab-raw")
-
-
-def curated_bucket() -> str:
-    return os.environ.get("DATALAB_S3_CURATED_BUCKET", "data-lab-curated")
-
-
 def scale_of(context: dg.AssetExecutionContext) -> str:
     """The run's TPC-H scale factor, as the folder spells it: "1", "10", "0.1"."""
     tag = context.run.tags.get("scale", "1")
@@ -108,33 +98,6 @@ def scale_of(context: dg.AssetExecutionContext) -> str:
 def prefix(platform: str, scale: str) -> str:
     """The platform's folder for a scale, in either bucket (macros/plat.sql's plat_prefix())."""
     return f"{FOLDER}/{platform}/tpch/sf{scale}"
-
-
-def s3_client(**config):
-    """boto3 for the buckets; `config` adds to its botocore Config (generate() waits longer on large uploads)."""
-    return boto3.client(
-        "s3",
-        endpoint_url=os.environ["DATALAB_S3_ENDPOINT"],
-        region_name=os.environ.get("DATALAB_S3_REGION", "us-east-1"),
-        aws_access_key_id=os.environ["DATALAB_S3_ACCESS_KEY"],
-        aws_secret_access_key=os.environ["DATALAB_S3_SECRET_ACCESS_KEY"],
-        # The HF S3 API wants path-style URLs and rejects newer boto3 checksum defaults.
-        config=Config(
-            s3={"addressing_style": "path"},
-            request_checksum_calculation="when_required",
-            response_checksum_validation="when_required",
-            **config,
-        ),
-    )
-
-
-def head(s3, bucket: str, key: str) -> dict | None:
-    try:
-        return s3.head_object(Bucket=bucket, Key=key)
-    except ClientError as e:
-        if e.response["Error"]["Code"] in ("404", "NoSuchKey", "NotFound"):
-            return None
-        raise
 
 
 # Wait out the buckets' throttling (HTTP 503 SlowDown) rather than fail: as dbt's profiles.yml sets it.
@@ -318,7 +281,7 @@ def plat_dbt_models(context: dg.AssetExecutionContext, dbt: DbtCliResource):
             delete_prefix(curated_bucket(), f"{FOLDER}/ducklake_local/lake/")
         if platform == "duckdb_lake":
             # A full build: a new DuckDB file, and an empty data folder, so no year a run no longer has stays
-            # behind (a year's run, var plat_period, would keep the others: macros/plat_lake.sql).
+            # behind (a year's run, var plat_period, would keep the others: macros/duckdb_lake.sql).
             path = duckdb_lake_path()
             for p in (path, f"{path}.wal"):
                 if os.path.exists(p):

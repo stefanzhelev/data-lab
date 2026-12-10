@@ -2,15 +2,21 @@
 # and keeps nothing on disk (the marts still reach S3 through their post-hook). Set
 # DBT_DUCKDB_PATH=target/data_lab.duckdb to keep the tables in a local file between commands.
 # The S3 secret reads and writes the Hugging Face S3 buckets data-lab-raw (raw caches) and data-lab-curated
-# (mart parquet, DuckLake data), both on the DATALAB_S3_* endpoint and keys;
+# (the lakes' parquet and catalogs, mart parquet), both on the DATALAB_S3_* endpoint and keys;
 # load it with `set -a; source ../.env; set +a`. Without those variables the models that don't touch S3
 # (the smoke-test ones) still build.
 #
-# `--target lake` is the same database with the data lab's one DuckLake attached as `lake`: its catalog
-# in the Postgres schema `lake` of the Neon database DUCKLAKE_DB_NAME (default `ducklake`), its data
-# files under s3://<DATALAB_S3_CURATED_BUCKET>/lake/<schema>/<table>/. Every source moved to DuckLake is
-# a schema in it (aei, euai, ...): see `+database` in dbt_project.yml. Those models build into the lake
-# on that target and in memory on dev, so dev never needs Neon.
+# `--target prod` is what the sources' Dagster pipelines run: a DuckDB file holding only views, the lake's
+# catalog, each view over a model's parquet in s3://<DATALAB_S3_CURATED_BUCKET>/<folder>/lake/<model>/
+# (macros/duckdb_lake.sql). Every source is a schema in it (aei, euai, ...: see `+schema` in
+# dbt_project.yml). The pipeline downloads the catalog from s3://<curated>/catalog/lake.duckdb before the
+# build and uploads it after (dagster/data_lab_dagster/lake.py); the file is named lake.duckdb, so its
+# database is `lake`, as readers attach it. By hand: download it to DUCKDB_LAKE_PATH first, or the build
+# starts a catalog of one source.
+#
+# `--target lake` is the data platforms benchmark's DuckLake (platforms ducklake, ducklake_iceberg): its
+# catalog in the Postgres schema `lake` of the Neon database DUCKLAKE_DB_NAME (default `ducklake`), its
+# data files under s3://<DATALAB_S3_CURATED_BUCKET>/lake/<schema>/<table>/.
 #
 # `--target clickhouse` and `--target snowflake` are only for the data platforms benchmark
 # (models/data-platforms/, data-platforms/README.md); their adapters are in the `platforms` dependency
@@ -73,6 +79,12 @@ data_lab:
             data_path: "s3://{{ env_var('DATALAB_S3_CURATED_BUCKET', 'data-lab-curated') }}/lake/"
             metadata_schema: lake
             meta_secret: neon_ducklake
+    # The sources' lake: a DuckDB file of views over parquet in S3 (macros/duckdb_lake.sql), the catalog the
+    # pipeline downloads before dbt and uploads after (dagster/data_lab_dagster/lake.py). Keep the file name
+    # lake.duckdb: the database's name is the file's, and the views' fallbacks name it.
+    prod:
+      <<: *dev
+      path: "{{ env_var('DUCKDB_LAKE_PATH', 'target/lake.duckdb') }}"
     # The data platforms benchmark's DuckLake with its catalog next to the compute: a DuckDB file in the
     # run's container (gone with it), data in the benchmark's own folder. Measures what DuckLake's catalog
     # in Neon (us-east-2, a region from the buckets) costs.
@@ -86,7 +98,7 @@ data_lab:
           options:
             data_path: "s3://{{ env_var('DATALAB_S3_CURATED_BUCKET', 'data-lab-curated') }}/data-platforms/ducklake_local/lake/"
     # The data platforms benchmark's duckdb_lake: a DuckDB file of views only, over parquet in S3
-    # (macros/plat_lake.sql). The Dagster step uploads the file as the lake's catalog after the run.
+    # (macros/duckdb_lake.sql). The Dagster step uploads the file as the lake's catalog after the run.
     duckdb_lake:
       <<: *dev
       path: "{{ env_var('PLATFORMS_DUCKDB_LAKE_PATH', '/tmp/plat_duckdb_lake.duckdb') }}"

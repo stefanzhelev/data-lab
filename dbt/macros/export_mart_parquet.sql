@@ -1,4 +1,4 @@
-{#- A pipeline's marts as parquet in the Hugging Face S3 bucket, readable without dbt or DuckLake:
+{#- A pipeline's marts as parquet in the Hugging Face S3 bucket, readable without dbt or the lake's catalog:
     s3://<DATALAB_S3_CURATED_BUCKET>/<folder>/mart/<model name without its prefix>.parquet, e.g.
     aei_mart_global_trends -> s3://data-lab-curated/anthropic-economic-index/mart/global_trends.parquet -#}
 
@@ -7,8 +7,8 @@ s3://{{ env_var("DATALAB_S3_CURATED_BUCKET", "data-lab-curated") }}/{{ folder }}
 {%- endmacro %}
 
 {#- The curated step of every source's Dagster pipeline (one asset per file), or by hand:
-        dbt run-operation export_marts --target lake --args '{folder: anthropic-economic-index}'
-        dbt run-operation export_marts --target lake --args '{folder: anthropic-economic-index, marts: [global_trends]}'
+        dbt run-operation export_marts --target prod --args '{folder: anthropic-economic-index}'
+        dbt run-operation export_marts --target prod --args '{folder: anthropic-economic-index, marts: [global_trends]}'
     Copies every mart of models/<folder>/mart/ (or only `marts`, named without their prefix) from the
     tables the last build left, and logs one line per file, `export_marts {"mart": ..., "rows": ...,
     "path": ...}`, which the Dagster step reads. -#}
