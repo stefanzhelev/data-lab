@@ -97,13 +97,13 @@ export const cards = [
 		source: 'infra'
 	},
 	{
-		title: 'Data Observability',
-		href: '/data-stack/data-observability/',
+		title: 'Data Observability And Catalog',
+		href: '/data-stack/data-observability-and-catalog/',
 		published: '2026-12-06',
 		topic: 'Data Engineering',
 		stack: ['dagster', 'dbt', 'duckdb', 'html', 'claude-code'],
 		description:
-			'Dagster’s lineage view as a static page: every asset from raw files to page data, its last materialization, its dbt checks and the latest runs, exported to JSON.'
+			'Dagster’s lineage view and a searchable dbt catalog as a static page: every asset from raw files to page data, its last materialization, its dbt checks and the latest runs, and every model, source, test and macro, exported to JSON.'
 	},
 	{
 		title: 'Data Platforms Compared',

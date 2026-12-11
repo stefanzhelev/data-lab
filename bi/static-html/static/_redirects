@@ -7,3 +7,6 @@
 # tool's folder go in the tool's own _redirects (bi/marimo/_redirects).
 /notebooks/energy/energy/*   /marimo/notebooks/energy/electricity-transition/:splat 301
 /notebooks/*   /marimo/notebooks/:splat 301
+# The Data Observability page became Data Observability And Catalog on 2026-12-11.
+/data-stack/data-observability   /data-stack/data-observability-and-catalog/ 301
+/data-stack/data-observability/*   /data-stack/data-observability-and-catalog/:splat 301

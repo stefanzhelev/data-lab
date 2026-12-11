@@ -47,9 +47,9 @@ Every source goes through the same four layers, one asset group per source in th
    in the R2 bucket behind data.stefanzhelev.com with it. The site shows it after its next deploy
    (`npm run deploy` in `bi/static-html`, by hand; no job deploys).
 
-**Data Observability page**: `data_lab_dagster/observability.py` (`npm run observability` at the repo root)
+**Data Observability And Catalog page**: `data_lab_dagster/observability.py` (`npm run observability` at the repo root)
 exports the asset graph and, from the instance, each asset's last materialization, its checks and the latest runs, as
-JSON for the static-html page `/data-stack/data-observability/`; `--no-instance` exports the graph alone. Publish it with
+JSON for the static-html page `/data-stack/data-observability-and-catalog/`; `--no-instance` exports the graph alone. Publish it with
 `npm run publish -- data-observability`. It is a snapshot: run it after the jobs you want it to show.
 
 A step that fails stops its own source's run only. The other sources, and the site, keep that
