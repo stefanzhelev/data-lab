@@ -35,7 +35,7 @@ publish, but never deploys: run `npm run deploy` when you want the site to show 
 | **Global Findex** (`/fintech/global-findex/`) | `world-bank-findex/` | `world-bank-findex/` |
 | **Cashless payments** (`/fintech/cashless-payments/`) | `bis-cpmi-payments/` | `bis-cpmi-payments/` |
 | **Data Platforms Compared** (`/data-stack/data-platforms/`) | `data-platforms/`: the benchmark's run records in `s3://data-lab-curated/data-platforms/` | `data-platforms/`, through `data_platforms_job` |
-| **Data Observability** (`/data-stack/data-observability/`) | none: `dagster/data_lab_dagster/observability.py` writes `.data/data-observability/` | every source's, through Dagster |
+| **Data Observability And Catalog** (`/data-stack/data-observability-and-catalog/`) | none: `dagster/data_lab_dagster/observability.py` writes `.data/data-observability/` | every source's, through Dagster |
 
 `npm run sources` reads the parquet with the `DATALAB_S3_*` variables and `publish_data.py` writes R2 with
 `CLOUDFLARE_ACCOUNT_ID` and `R2_*`, both from the repo's `.env`. To try queries without re-reading the
@@ -47,7 +47,7 @@ publishing it, else R2's. A build always reads R2. `VITE_DATA_URL` points the si
 The Electricity transition and EU energy pages are also Evidence pages (`bi/evidence`), which still
 read their own sources. **Static BI as code** (`/data-stack/static-bi/`) compares this app with the Evidence,
 Observable and marimo builds of the Electricity transition page; its content and load measurements are in
-`src/routes/data-stack/static-bi/tools.js` (re-measure after upgrading a tool). **Data Observability** (`/data-stack/data-observability/`) is Dagster's lineage view as a static page: `npm run observability`
+`src/routes/data-stack/static-bi/tools.js` (re-measure after upgrading a tool). **Data Observability And Catalog** (`/data-stack/data-observability-and-catalog/`) is Dagster's lineage view as a static page: `npm run observability`
 at the repo root exports the asset graph, the latest materializations, check results and runs from the Dagster definitions and
 instance, `npm run publish -- data-observability` publishes them; its graph layout and asset cards are ported from Dagster's UI
 (`graph-layout.js`, `LineageGraph.svelte`, Apache 2.0). **The Self-Hosted Data Stack**

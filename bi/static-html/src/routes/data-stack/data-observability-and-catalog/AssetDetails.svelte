@@ -5,10 +5,9 @@
 -->
 <script>
 	import { REPO } from '#lib/cards.js';
-	import { objects, table } from '#lib/data.js';
 	import { format } from '#lib/format.js';
-	import { _DIR } from './+page.js';
 	import { when } from './format.js';
+	import { sqlOf } from './sql.js';
 
 	/**
 	 * @type {{
@@ -16,10 +15,12 @@
 	 *   group: Record<string, any> | undefined,
 	 *   checks: Record<string, any>[],
 	 *   downstream: string[],
-	 *   onselect: (id: string | null) => void
+	 *   entry?: import('./catalog-search.js').Entry,
+	 *   onselect: (id: string | null) => void,
+	 *   oncatalog?: (id: string) => void
 	 * }}
 	 */
-	let { asset, group, checks, downstream, onselect } = $props();
+	let { asset, group, checks, downstream, entry, onselect, oncatalog } = $props();
 
 	const LAYERS = {
 		raw: 'Raw: the source’s files, cached in S3',
@@ -29,8 +30,6 @@
 		other: 'Other'
 	};
 
-	/** @type {Promise<Map<string, string>> | null} */
-	let sqlFiles = null;
 	/** @type {string | null} */
 	let sql = $state(null);
 	let showSql = $state(false);
@@ -40,8 +39,7 @@
 		sql = null;
 	});
 	async function loadSql() {
-		sqlFiles ??= table(fetch, `${_DIR}/sql`).then((t) => new Map(t.rows.map((r) => [r[0], r[1]])));
-		sql = (await sqlFiles).get(asset.id) ?? '';
+		sql = await sqlOf(asset.id);
 	}
 </script>
 
@@ -91,6 +89,21 @@
 				</li>
 			{/each}
 		</ul>
+	{/if}
+
+	{#if entry?.columns.length}
+		<h4>Columns <span class="muted">{entry.columns.length}</span></h4>
+		<ul class="columns">
+			{#each entry.columns as [name, description, type] (name)}
+				<li>
+					<span class="mono">{name}</span>{#if type}<span class="muted"> {type}</span>{/if}
+					{#if description}<br /><span class="muted">{description}</span>{/if}
+				</li>
+			{/each}
+		</ul>
+	{/if}
+	{#if entry && oncatalog}
+		<button type="button" class="link" onclick={() => oncatalog(entry.id)}>Open in the dbt catalog ↓</button>
 	{/if}
 
 	{#each [{ title: 'Upstream', ids: asset.upstream }, { title: 'Downstream', ids: downstream }] as side (side.title)}
@@ -190,6 +203,10 @@
 		list-style: none;
 		margin: 0;
 		padding: 0;
+	}
+	.columns li {
+		padding: 0.15rem 0;
+		overflow-wrap: anywhere;
 	}
 	.checks li {
 		display: flex;

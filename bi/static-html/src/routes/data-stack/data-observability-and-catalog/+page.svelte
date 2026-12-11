@@ -8,6 +8,7 @@
 	import Dropdown from '#lib/Dropdown.svelte';
 	import { objects } from '#lib/data.js';
 	import AssetDetails from './AssetDetails.svelte';
+	import Catalog from './Catalog.svelte';
 	import LineageGraph from './LineageGraph.svelte';
 	import { duration, when } from './format.js';
 	import { groupId, layoutAssetGraph, lineageOf } from './graph-layout.js';
@@ -20,6 +21,15 @@
 	const groups = $derived(new Map(groupList.map((g) => [g.group, g])));
 	const checks = $derived(objects(data.checks));
 	const meta = $derived(objects(data.meta)[0]);
+	const catalogEntries = $derived(/** @type {import('./catalog-search.js').Entry[]} */ (objects(data.catalog)));
+	const catalogById = $derived(new Map(catalogEntries.map((e) => [e.id, e])));
+	// each check's latest result, by the dbt test's name
+	const checkByName = $derived(new Map(checks.map((c) => [c.check, c])));
+	/** @param {string} group */
+	const groupTitle = (group) =>
+		group === 'shared' ? 'Shared macros' : group === 'smoke' ? 'Smoke test' : (groups.get(group)?.title ?? group.replace(/_/g, ' '));
+	/** @type {Catalog | undefined} */
+	let catalog = $state();
 
 	const groupAssets = $derived.by(() => {
 		/** @type {Map<string, Record<string, any>[]>} */
@@ -64,6 +74,11 @@
 		// in the overview, open the asset's group (one source's graph has no group boxes)
 		if (source === ALL && !expanded.includes(a.group)) expanded = [...expanded, a.group];
 	}
+	/** Show an asset in the lineage graph, from the catalog. @param {string} id */
+	function showInLineage(id) {
+		select(id);
+		document.getElementById('lineage-graph')?.scrollIntoView({ behavior: 'smooth', block: 'start' });
+	}
 	/** @param {string} group */
 	const toggle = (group) => (expanded = expanded.includes(group) ? expanded.filter((g) => g !== group) : [...expanded, group]);
 
@@ -92,7 +107,7 @@
 <PageTitle />
 
 <p class="lede">
-	<strong>Dagster’s lineage view, as a static page.</strong> Every asset the data lab’s Dagster knows about, from the raw files
+	<strong>Dagster’s lineage view and a dbt catalog, as a static page.</strong> Every asset the data lab’s Dagster knows about, from the raw files
 	cached in S3 through the dbt models in DuckDB (parquet in S3) and the parquet marts to the JSON these pages draw, with what each one
 	reads, when it was last materialized and whether its checks passed. No Dagster server behind it: a script exports the
 	graph and its state to JSON, and the page draws them.
@@ -129,7 +144,7 @@
 	</div>
 </div>
 
-<div class="graph-area" class:with-details={!!selected}>
+<div class="graph-area" id="lineage-graph" class:with-details={!!selected}>
 	<LineageGraph bind:aspect {layout} {assets} {groups} {groupAssets} {lineage} {selected} onselect={select} ontoggle={toggle} />
 	{#if selected && assets.get(selected)}
 		{@const a = /** @type {Record<string, any>} */ (assets.get(selected))}
@@ -138,10 +153,22 @@
 			group={groups.get(a.group)}
 			checks={checks.filter((c) => c.asset === a.id)}
 			downstream={down.get(a.id) ?? []}
+			entry={catalogById.get(a.id)}
 			onselect={select}
+			oncatalog={(id) => catalog?.reveal(id)}
 		/>
 	{/if}
 </div>
+
+<h2>dbt catalog</h2>
+<p>
+	Every definition in the dbt project, from its manifest: {meta.catalog_models} models, {meta.catalog_sources} sources,
+	{meta.catalog_tests} tests and {meta.catalog_macros} macros, grouped by source like the lineage. Search by name, column
+	or description, as you type, with prefixes and small typos forgiven; <kbd>⌘K</kbd> or <kbd>/</kbd> opens the quick search
+	from anywhere on the page. Open a definition for its columns, its tests and their latest results, what it reads and what
+	reads it, and its SQL.
+</p>
+<Catalog bind:this={catalog} entries={catalogEntries} title={groupTitle} checks={checkByName} onshow={showInLineage} />
 
 <h2>Sources</h2>
 <p>Each source’s job and its last run{latestRun ? `; the latest finished ${when(latestRun)} UTC` : ''}.</p>
@@ -209,7 +236,9 @@
 <p>
 	<code>dagster/data_lab_dagster/observability.py</code> loads the same Dagster definitions the jobs run, reads each asset’s
 	key, group, kinds and upstream assets from them, and the latest materializations, check results and runs from the Dagster
-	instance (its run history in Postgres). It writes them as JSON tables, published to R2 with the other pages’ data, so the
+	instance (its run history in Postgres). The catalog comes from the dbt manifest (<code>npm run dbt:parse</code>): each
+	definition’s description, columns and dependencies, and its source by its folder; the page indexes it in the browser with
+	<a href="https://github.com/lucaong/minisearch" target="_blank" rel="noopener">MiniSearch</a>. It writes them as JSON tables, published to R2 with the other pages’ data, so the
 	page is a snapshot: <code>npm run observability</code>, then <code>npm run publish -- data-observability</code> and a deploy
 	refresh it.
 </p>
@@ -283,7 +312,14 @@
 	.swatch.page {
 		background: color-mix(in srgb, var(--accent) 40%, var(--surface));
 	}
+	kbd {
+		font: 0.75rem ui-monospace, monospace;
+		padding: 0 0.3rem;
+		border: 1px solid var(--border);
+		border-radius: 4px;
+	}
 	.graph-area {
+		scroll-margin-top: 5rem;
 		display: grid;
 		gap: 0.75rem;
 	}

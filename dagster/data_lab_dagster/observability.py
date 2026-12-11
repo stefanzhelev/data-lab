@@ -1,4 +1,4 @@
-"""Export the Dagster lineage and its latest state as static JSON, for the Data Observability page.
+"""Export the Dagster lineage and its latest state as static JSON, for the Data Observability And Catalog page.
 
 What Dagster's UI shows live, written as files the static-html site can draw without Dagster running:
 the asset graph (from the code, `defs`) and, from the instance (run history and event logs in Neon),
@@ -16,7 +16,11 @@ writes (bi/static-html/src/lib/data.js reads them):
                 rest of what Dagster's asset cards show: latest event, partitions, automation
                 (automation condition, schedules and sensors)
 - groups.json   one row per asset group: its title, job and the job's last run
-- sql.json      the dbt models' SQL, by asset (dagster-dbt puts it in their descriptions)
+- sql.json      the SQL, by asset or catalog id: the dbt models' (dagster-dbt puts it in their
+                descriptions), and the singular tests' and macros' for the catalog
+- catalog.json  one row per dbt definition, from the dbt manifest: every model, source, test and the
+                project's own macros, with its source group, description, columns and dependencies,
+                for the page's searchable catalog
 - checks.json   one row per asset check: its asset and latest result
 - runs.json     the latest runs of every job
 - meta.json     when the export ran, the Dagster version and the counts
@@ -30,6 +34,7 @@ import argparse
 import datetime as dt
 import json
 import os
+import re
 import textwrap
 from pathlib import Path
 
@@ -140,6 +145,234 @@ def automation_label(node) -> str | None:
     if condition is None:
         return None
     return getattr(condition, "get_label", lambda: None)() or getattr(condition, "name", None) or "condition"
+
+
+# The catalog: every dbt definition, from the manifest. Entries are grouped by source on the page, so
+# each one gets the Dagster group of its source's folder (models/<folder>/, tests/<folder>/), and the
+# project's macros a group by their file's prefix (euai_sdmx.sql -> euai -> eurostat_ai_adoption), or
+# SHARED for the ones every source uses.
+SHARED = "shared"
+FOLDER_ORDER = ["sources", "staging", "calc", "intermediate", "mart"]
+MACRO_DOC = re.compile(r"\{#-?(.*?)-?#\}\s*\{%-?\s*macro\s+(\w+)", re.S)
+
+
+def model_id(node: dict) -> str:
+    """A model's id: its asset key as Dagster shows it, <schema>/<name> (code_paths() does the same)."""
+    return f"{node['config']['schema'] or 'main'}/{node['name']}"
+
+
+def macro_docs(macros: list[dict]) -> dict[str, str]:
+    """Each project macro's description: the {# ... #} comment just before it in its file."""
+    docs = {}
+    for path in sorted({m["original_file_path"] for m in macros}):
+        text = (dbt_project.project_dir / path).read_text()
+        for comment, name in MACRO_DOC.findall(text):
+            docs[name] = textwrap.dedent(comment).strip()
+    return docs
+
+
+def leading_comment(sql: str | None) -> str:
+    """The -- comment a SQL file starts with (after any {{ config() }}), as one text: the description of
+    a singular test, or of a model without one in YAML."""
+    lines = []
+    for line in (sql or "").strip().splitlines():
+        line = line.strip()
+        if line.startswith("--"):
+            lines.append(line.removeprefix("--").strip())
+        elif lines or (line and not line.startswith("{{")):
+            break
+    return " ".join(lines)
+
+
+def catalog(graph_ids: set[str]) -> tuple[dict, list[list]]:
+    """catalog.json, and the SQL rows (singular tests, macros, models Dagster has none for) to add to sql.json."""
+    manifest = json.loads(dbt_project.manifest_path.read_text())
+    nodes, sources = manifest["nodes"], manifest["sources"]
+    models = {uid: n for uid, n in nodes.items() if n["resource_type"] == "model"}
+
+    # folder -> group, and schema prefix -> group, from the models' +meta
+    folder_group, prefix_group = {}, {}
+    for n in models.values():
+        group = n["config"]["meta"].get("dagster", {}).get("group")
+        if group and len(n["fqn"]) > 2:
+            folder_group.setdefault(n["fqn"][1], group)
+            prefix_group.setdefault(n["config"]["schema"] or "", group)
+    prefix_group["plat"] = folder_group.get("data-platforms", "data_platforms")
+
+    def ids(uids: list[str]) -> list[str]:
+        out = []
+        for uid in uids:
+            if uid in models:
+                out.append(model_id(models[uid]))
+            elif uid in sources:
+                out.append(f"{sources[uid]['source_name']}/{sources[uid]['name']}")
+        return sorted(set(out))
+
+    def folder(path: str) -> str:
+        """The sub-folder of a source's folder a file is in: models/aei/mart/x.sql -> mart."""
+        parts = Path(path).parts
+        return parts[2] if len(parts) > 3 else ""
+
+    def columns(node: dict) -> list[list]:
+        return [[c["name"], c.get("description") or "", c.get("data_type")] for c in node["columns"].values()]
+
+    rows, sql_rows = [], []
+    for n in models.values():
+        group = n["config"]["meta"].get("dagster", {}).get("group") or SHARED
+        mid = model_id(n)
+        rows.append(
+            [
+                mid,
+                "model",
+                n["name"],
+                group,
+                folder(n["original_file_path"]),
+                f"{n['schema']}.{n['name']}",
+                n["description"] or leading_comment(n.get("raw_code")),
+                columns(n),
+                ids(n["depends_on"]["nodes"]),
+                sorted(
+                    m.removeprefix("macro.data_lab.")
+                    for m in n["depends_on"]["macros"]
+                    if m.startswith("macro.data_lab.")
+                ),
+                None,
+                None,
+                None,
+                f"dbt/{n['original_file_path']}",
+                mid in graph_ids,
+                sorted(n["config"].get("tags") or []),
+            ]
+        )
+        if mid not in graph_ids and n.get("raw_code"):
+            sql_rows.append([mid, n["raw_code"].strip()])
+
+    for s in sources.values():
+        sid = f"{s['source_name']}/{s['name']}"
+        description = s["description"] or s.get("source_description") or ""
+        location = (s.get("meta") or {}).get("external_location") or (s.get("config", {}).get("meta") or {}).get(
+            "external_location"
+        )
+        rows.append(
+            [
+                sid,
+                "source",
+                s["name"],
+                folder_group.get(s["fqn"][1], SHARED),
+                "sources",
+                f"{s['source_name']}.{s['name']}",
+                description,
+                columns(s),
+                [],
+                [],
+                None,
+                None,
+                location,
+                f"dbt/{s['original_file_path']}",
+                sid in graph_ids,
+                [],
+            ]
+        )
+
+    for n in nodes.values():
+        if n["resource_type"] != "test":
+            continue
+        meta = n.get("test_metadata")
+        on = ids([n["attached_node"]] if n.get("attached_node") else n["depends_on"]["nodes"])
+        on_uid = n.get("attached_node") or next(iter(n["depends_on"]["nodes"]), None)
+        group = (
+            models[on_uid]["config"]["meta"].get("dagster", {}).get("group")
+            if on_uid in models
+            else folder_group.get(n["fqn"][1])
+            if len(n["fqn"]) > 2
+            else None
+        ) or SHARED
+        kind = meta["name"] if meta else "singular"
+        if meta:
+            kwargs = {k: v for k, v in (meta.get("kwargs") or {}).items() if k not in ("model", "column_name")}
+            description = n["description"] or f"{kind}" + (
+                f" on {n['column_name']}" if n.get("column_name") else ""
+            ) + (f" ({', '.join(f'{k}: {v}' for k, v in kwargs.items())})" if kwargs else "")
+        else:
+            description = n["description"] or leading_comment(n.get("raw_code"))
+            sql_rows.append([f"test:{n['name']}", n["raw_code"].strip()])
+        rows.append(
+            [
+                f"test:{n['name']}",
+                "test",
+                n["name"],
+                group,
+                "",
+                None,
+                description,
+                [],
+                on,
+                [],
+                kind,
+                n.get("column_name"),
+                None,
+                f"dbt/{n['original_file_path']}",
+                False,
+                [],
+            ]
+        )
+
+    project_macros = [m for m in manifest["macros"].values() if m["package_name"] == "data_lab"]
+    docs = macro_docs(project_macros)
+    for m in project_macros:
+        # a dispatched implementation (snowflake__plat_raw) is described by its macro (plat_raw)
+        base = m["name"].split("__")[-1]
+        name_prefix, file_prefix = base.split("_")[0], Path(m["original_file_path"]).stem.split("_")[0]
+        group = prefix_group.get(name_prefix) or prefix_group.get(file_prefix) or SHARED
+        rows.append(
+            [
+                f"macro:{m['name']}",
+                "macro",
+                m["name"],
+                group,
+                "",
+                None,
+                m["description"] or docs.get(m["name"]) or docs.get(base, ""),
+                [[a["name"], a.get("description") or "", a.get("type")] for a in m.get("arguments", [])],
+                [],
+                sorted(
+                    d.removeprefix("macro.data_lab.")
+                    for d in m["depends_on"]["macros"]
+                    if d.startswith("macro.data_lab.")
+                ),
+                None,
+                None,
+                None,
+                f"dbt/{m['original_file_path']}",
+                False,
+                [],
+            ]
+        )
+        sql_rows.append([f"macro:{m['name']}", m["macro_sql"].strip()])
+
+    rank = {"source": 0, "model": 1, "test": 2, "macro": 3}
+    rows.sort(
+        key=lambda r: (r[3], rank[r[1]], FOLDER_ORDER.index(r[4]) if r[4] in FOLDER_ORDER else len(FOLDER_ORDER), r[2])
+    )
+    columns_ = [
+        "id",
+        "type",
+        "name",
+        "group",
+        "folder",
+        "relation",
+        "description",
+        "columns",
+        "depends_on",
+        "macros",
+        "test",
+        "column",
+        "location",
+        "code",
+        "in_graph",
+        "tags",
+    ]
+    return table(columns_, rows), sql_rows
 
 
 def export(use_instance: bool) -> dict[str, dict]:
@@ -275,6 +508,12 @@ def export(use_instance: bool) -> dict[str, dict]:
             + ([run[0], run[2], run[4] or run[3], run[6]] if run else [None, None, None, None])
         )
 
+    catalog_table, catalog_sql = catalog({r[0] for r in asset_rows})
+    sql_rows += catalog_sql
+    counts_by_type = {}
+    for row in catalog_table["rows"]:
+        counts_by_type[row[1]] = counts_by_type.get(row[1], 0) + 1
+
     meta = {
         "exported_at": iso(dt.datetime.now(dt.UTC).timestamp()),
         "dagster_version": dg.__version__,
@@ -284,6 +523,11 @@ def export(use_instance: bool) -> dict[str, dict]:
         "groups": len(group_rows),
         "checks": len(check_rows),
         "runs": len(run_rows),
+        "catalog": len(catalog_table["rows"]),
+        "catalog_models": counts_by_type.get("model", 0),
+        "catalog_sources": counts_by_type.get("source", 0),
+        "catalog_tests": counts_by_type.get("test", 0),
+        "catalog_macros": counts_by_type.get("macro", 0),
     }
     return {
         "assets": table(
@@ -319,6 +563,7 @@ def export(use_instance: bool) -> dict[str, dict]:
             ["group", "title", "job", "assets", "run_id", "run_status", "run_at", "run_seconds"], group_rows
         ),
         "sql": table(["id", "sql"], sql_rows),
+        "catalog": catalog_table,
         "checks": table(["asset", "check", "status", "at", "run_id", "failed_rows"], check_rows),
         "runs": table(
             ["run_id", "job", "status", "created_at", "started_at", "ended_at", "seconds", "snapshot"], run_rows
@@ -345,7 +590,7 @@ def main() -> None:
     meta = dict(zip(files["meta"]["columns"], files["meta"]["rows"][0], strict=True))
     print(
         f"data-observability: {meta['assets']} assets, {meta['edges']} edges, {meta['checks']} checks, "
-        f"{meta['runs']} runs -> {OUT.relative_to(REPO)} ({size / 1e3:.0f} KB)"
+        f"{meta['runs']} runs, {meta['catalog']} catalog entries -> {OUT.relative_to(REPO)} ({size / 1e3:.0f} KB)"
     )
 
 
