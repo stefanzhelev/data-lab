@@ -2,7 +2,9 @@
 -- series' table in the BIS's publication, indicator, measure, unit and breakdown, and the value in plain
 -- units (USD, numbers, persons; ratios as published). For the countries (not the euro area) the rank
 -- among the countries with a value that year (1 = highest), and whether it is the economy's latest
--- year with the series.
+-- year with the series. is_corrected marks the values cpmi_calc_values corrects (France's number of
+-- cashless payments in 2020, the United Kingdom's value in 2014-15: the BIS's totals are below the sum of
+-- their instruments); the ranks are of the corrected values.
 select
     v.country,
     c.country_name,
@@ -19,6 +21,7 @@ select
     s.breakdown_label,
     s.label,
     v.value,
+    v.is_corrected,
     case when c.kind = 'country'
         then rank() over (partition by v.series_key, v.year, c.kind = 'country' order by v.value desc)
     end as rank_in_year,

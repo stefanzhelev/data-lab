@@ -10,11 +10,12 @@
 -- (is_derived): Japan publishes the total's value but not its number, and its kinds of card without
 -- the number of credit card payments, so its "cards and e-money" count is debit cards and e-money,
 -- the same total its shares of the number of payments add up to. Growth and the value per payment
--- are left as published.
+-- are left as published. Shares of all cashless payments are as corrected in cpmi_calc_values, where the
+-- BIS's total is below the sum of the instruments (is_corrected).
 {%- set additive = ['number', 'number_per_inhabitant', 'number_share_pct', 'value_usd', 'value_share_pct',
                     'value_per_inhabitant_usd', 'value_pct_gdp'] %}
 with v as (
-    select v.country, v.year, s.instrument, s.measure, s.unit, v.value
+    select v.country, v.year, s.instrument, s.measure, s.unit, v.value, v.is_corrected
     from {{ ref('cpmi_calc_values') }} as v
     join {{ ref('cpmi_calc_series') }} as s using (series_key)
     where s.indicator = 'M' and s.instrument <> 'A'
@@ -34,7 +35,8 @@ w as (
         max(value) filter (where measure = 'V' and unit = 'Q') as value_per_inhabitant_usd,
         max(value) filter (where measure = 'V' and unit = 'I') as value_pct_gdp,
         max(value) filter (where measure = 'V' and unit = 'H') as value_real_growth_pct,
-        false as is_derived
+        false as is_derived,
+        bool_or(is_corrected) as is_corrected
     from v
     group by all
 ),
@@ -62,8 +64,9 @@ cards as (
         e.value_per_payment_usd,
         e.value_real_growth_pct,
         {%- for c in additive %}
-        (e.{{ c }} is null and p.{{ c }} is not null){{ ' or' if not loop.last else ' as is_derived' }}
+        (e.{{ c }} is null and p.{{ c }} is not null){{ ' or' if not loop.last else ' as is_derived,' }}
         {%- endfor %}
+        coalesce(e.is_corrected, false) as is_corrected
     from (select * from w where instrument = 'E') as e
     full join parts as p using (country, year)
 ),

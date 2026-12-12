@@ -89,6 +89,9 @@
 	coins in circulation. {kpi.countries} countries report all their cashless payments for {kpi.last_year}; the Netherlands and Hong Kong
 	report only some of them, Russia
 	stopped after 2023, and the euro area publishes cash but not payments (its six members here publish theirs).
+	Three of the BIS's totals are below the sum of their own instruments: France's number of payments in 2020, and the
+	United Kingdom's value in 2014 and 2015. Here they are that sum, with the shares, per-person figures and growth
+	computed from them.
 </p>
 
 <h2>1 · Nearly four times as many payments per person</h2>

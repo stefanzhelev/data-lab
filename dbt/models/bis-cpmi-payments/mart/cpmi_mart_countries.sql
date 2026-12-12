@@ -2,9 +2,10 @@
 -- coins in circulation) against cashless payments, fast payments, cards, terminals and cash withdrawals,
 -- with population and GDP. Terminals per inhabitant are published as fractions; here they are per
 -- million inhabitants. Card payments per inhabitant come from cpmi_calc_instruments (summed from the
--- kinds of card where the total isn't published).
+-- kinds of card where the total isn't published). is_corrected: at least one of the year's values is
+-- corrected in cpmi_calc_values (the cashless payments total below the sum of its instruments).
 with v as (
-    select country, series_key, year, value from {{ ref('cpmi_calc_values') }}
+    select country, series_key, year, value, is_corrected from {{ ref('cpmi_calc_values') }}
 ),
 w as (
     select
@@ -35,7 +36,8 @@ w as (
         max(value) filter (where series_key = 'T.N.Q.Z.Z.Z.A') as cards_per_inhabitant,
         max(value) filter (where series_key = 'U.N.Q.Z.Z.A.Z') * 1e6 as pos_per_million,
         max(value) filter (where series_key = 'U.N.Q.Z.Z.D.Z') * 1e6 as atms_per_million,
-        max(value) filter (where series_key = 'R.N.Q.Z.B.Z.Z') as cash_withdrawals_per_inhabitant
+        max(value) filter (where series_key = 'R.N.Q.Z.B.Z.Z') as cash_withdrawals_per_inhabitant,
+        bool_or(is_corrected) as is_corrected
     from v
     group by all
 ),
