@@ -1,3 +1,5 @@
+-- Reads two models: dagster-dbt attaches it, as an asset check, to the one meta names.
+{{ config(meta={'dagster': {'ref': {'name': 'findex_mart_indicators'}}}) }}
 -- Every indicator modelled has values for at least 30 countries in its latest round: fewer means the
 -- World Bank renamed or dropped the column it names (findex_calc_indicators), and the page would
 -- quietly lose a chart.

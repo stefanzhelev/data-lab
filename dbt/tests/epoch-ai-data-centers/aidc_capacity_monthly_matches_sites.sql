@@ -1,3 +1,5 @@
+-- Reads three models: dagster-dbt attaches it, as an asset check, to the one meta names.
+{{ config(meta={'dagster': {'ref': {'name': 'aidc_mart_capacity_monthly'}}}) }}
 -- At the last month end on or before the snapshot, the monthly totals must equal the sites' figures
 -- in force then (no site lost or counted twice by the month grid or the country/owner grouping).
 with month as (

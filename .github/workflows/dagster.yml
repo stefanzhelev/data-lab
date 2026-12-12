@@ -5,7 +5,8 @@ name: Dagster
 # Config: dagster/dagster_home/dagster.yaml. Secrets: one per variable in .env.example (see dagster/README.md).
 # The source pipelines (<group>_job, dagster/data_lab_dagster/pipeline.py) also read and write data-lab-raw
 # and data-lab-curated (DATALAB_S3_*: the lake's parquet and its DuckDB catalog, catalog/lake.duckdb) and
-# publish the pages' JSON to R2 (CLOUDFLARE_ACCOUNT_ID, R2_*), with Node for `npm run sources`.
+# publish the pages' JSON to R2 (CLOUDFLARE_ACCOUNT_ID, R2_*), with Node for `npm run sources`. Every run ends
+# by publishing the Data Observability page's data (the Dagster graph and its latest state) to R2.
 # On demand only (Actions tab > Dagster > Run workflow); nothing deploys the site from here.
 
 on:
@@ -102,3 +103,11 @@ jobs:
             echo "::error::snapshot must be YYYY-MM-DD, got '$SNAPSHOT'"; exit 1
           fi
           uv run --no-dev dagster job execute -m data_lab_dagster.definitions -j "$JOB" --tags "$TAGS"
+      # The Data Observability page's data: the Dagster graph and its latest state, this run included, exported
+      # and published to R2 after the job, so a deploy shows it (`npm run observability:publish` locally). After a
+      # failed run too: a failure is state the page shows. Not inside the job, where its own run is unfinished.
+      - name: Publish the observability data
+        if: ${{ !cancelled() }}
+        run: |
+          (cd dagster && uv run --no-dev python -m data_lab_dagster.observability)
+          uv run --no-dev python bi/static-html/scripts/publish_data.py data-observability

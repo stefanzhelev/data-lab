@@ -1,10 +1,13 @@
 <script>
 	// The site header (logo, the page's topic and title, GitHub link, theme toggle) around every page,
-	// and on dashboards (pages with a card) the "On this page" column on the right of wide screens.
+	// and on dashboards (pages with a card) the "On this page" column on the right of wide screens and,
+	// for those whose card names their Dagster groups, the Data Status and Data Catalog sections at the
+	// bottom (data from +layout.server.js).
 	import '../app.css';
 	import { page } from '$app/state';
 	import { asset, resolve } from '$app/paths';
 	import OnThisPage from '#lib/OnThisPage.svelte';
+	import PipelineSections from './data-stack/data-observability-and-catalog/PipelineSections.svelte';
 	import { REPO, SITE, cardFor, galleryHref } from '#lib/cards.js';
 	import { theme, toggleTheme } from '#lib/theme.svelte.js';
 
@@ -45,6 +48,9 @@
 <div class="page" class:dashboard={!!card}>
 	<main>
 		{@render children()}
+		{#if page.data.pipeline?.detail}
+			{#key page.url.pathname}<PipelineSections pipeline={page.data.pipeline} />{/key}
+		{/if}
 	</main>
 	{#if card}
 		<aside>

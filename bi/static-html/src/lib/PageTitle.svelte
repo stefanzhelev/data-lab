@@ -25,5 +25,5 @@
 
 {#if heading}
 	<h1>{text}</h1>
-	{#if card}<PageMeta {card} />{/if}
+	{#if card}<PageMeta {card} pipeline={page.data.pipeline} />{/if}
 {/if}

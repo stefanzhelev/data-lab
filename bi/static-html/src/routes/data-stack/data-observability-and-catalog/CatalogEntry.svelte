@@ -154,7 +154,7 @@
 
 	<div class="actions">
 		{#if lineageId}
-			<button type="button" class="action" onclick={() => onshow(lineageId)}>Show in lineage ↑</button>
+			<button type="button" class="action" onclick={() => onshow(lineageId)}>Show in data status ↑</button>
 		{/if}
 		{#if hasSql && !showSql}
 			<button type="button" class="action" onclick={loadSql}>Show the SQL</button>

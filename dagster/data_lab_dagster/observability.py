@@ -8,6 +8,10 @@ shows the state as of the last export.
     cd dagster && python -m data_lab_dagster.observability      # -> bi/static-html/.data/data-observability/
     npm run observability                                       # the same from the repo root, then publish:
     npm run publish -- data-observability
+    npm run observability:publish                               # both
+
+Every run of the Dagster and Data platforms workflows on GitHub Actions ends with both, so R2 has the
+state after each run, and `npm run deploy` shows it.
 
 Every file is a table, {"columns": [...], "rows": [[...], ...]}, like the ones scripts/sources.mjs
 writes (bi/static-html/src/lib/data.js reads them):

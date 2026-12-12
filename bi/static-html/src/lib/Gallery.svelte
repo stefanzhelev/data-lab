@@ -1,7 +1,7 @@
 <!--
 	The home page's gallery (like bi/evidence/components/Gallery.svelte): two filter lines, a topic
 	and a technology (icon and name), then a grid of GalleryCards. Both lists come from the cards
-	themselves: topics in alphabetical order; technologies FEATURED first, in that order and the only
+	themselves: topics FIRST_TOPICS first, then alphabetically; technologies FEATURED first, in that order and the only
 	ones on the line, then the rest (in More) by how many pages use them, alphabetically on ties. The
 	two filters combine.
 	The filters live in the URL, ?topic=Energy&technology=duckdb (a STACK key in stack.js); a missing
@@ -27,9 +27,15 @@
 	const unique = (/** @type {string[]} */ values) => [...new Set(values)];
 	// alphabetical, ignoring case ("dbt" sorts with the Ds)
 	const byName = (/** @type {string} */ a, /** @type {string} */ b) => a.localeCompare(b, 'en', { sensitivity: 'base' });
+	// topics that lead the topic line, in this order; the rest follow alphabetically
+	const FIRST_TOPICS = ['Data Engineering'];
+	const topicRank = (/** @type {string} */ t) => {
+		const i = FIRST_TOPICS.indexOf(t);
+		return i < 0 ? FIRST_TOPICS.length : i;
+	};
 	const topics = $derived(
 		unique(items.map((i) => i.topic).filter(Boolean))
-			.sort(byName)
+			.sort((a, b) => topicRank(a) - topicRank(b) || byName(a, b))
 			.map((t) => ({ key: t, label: t }))
 	);
 	const techs = $derived.by(() => {
