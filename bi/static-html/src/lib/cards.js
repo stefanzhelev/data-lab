@@ -3,7 +3,9 @@
 // Titles are in title case (they are the pages' <h1> and tab titles, PageTitle.svelte).
 // `published` is the page's publish date (YYYY-MM-DD), shown in its header (PageMeta.svelte).
 // `topic` is the text label, `stack` the tools shown as icons (keys of STACK in stack.js); both are
-// the gallery's filters.
+// the gallery's filters. `groups` are the Dagster asset groups the page's charts come from: the lines
+// under its title sum their status and dbt catalog, and its Data Status and Data Catalog sections show
+// them (src/routes/+layout.server.js); 'all' is every group, on the Data Observability page itself.
 // A card's images are thumbnail.png (light theme) and thumbnail-dark.png in the page's folder;
 // pages without them get the defaults in static/.
 import { asset, resolve } from '$app/paths';
@@ -11,13 +13,14 @@ import { asset, resolve } from '$app/paths';
 /** The site's name: the header logo, and the end of every browser tab title (PageTitle.svelte). */
 export const SITE = 'Stefan Zhelev';
 
-/** @typedef {{title: string, href: string, published: string, topic: string, stack: string[], description: string, source?: string}} Card */
+/** @typedef {{title: string, href: string, published: string, topic: string, stack: string[], description: string, source?: string, groups?: string[] | 'all'}} Card */
 
 /** @type {Card[]} */
 export const cards = [
 	{
 		title: 'Electricity Transition',
 		href: '/energy/electricity-transition/',
+		groups: ['owid_energy'],
 		published: '2026-12-01',
 		topic: 'Energy',
 		stack: ['dagster', 'dbt', 'duckdb', 'html', 'claude-code'],
@@ -26,6 +29,7 @@ export const cards = [
 	{
 		title: 'EU Energy Report',
 		href: '/energy/eurostat/',
+		groups: ['eurostat_energy'],
 		published: '2026-12-01',
 		topic: 'Energy',
 		stack: ['dagster', 'dbt', 'duckdb', 'html', 'claude-code'],
@@ -35,6 +39,7 @@ export const cards = [
 	{
 		title: 'Anthropic Economic Index',
 		href: '/ai/anthropic-economic-index/',
+		groups: ['anthropic_economic_index'],
 		published: '2026-12-02',
 		topic: 'AI',
 		stack: ['dagster', 'dbt', 'duckdb', 'html', 'claude-code'],
@@ -44,6 +49,7 @@ export const cards = [
 	{
 		title: 'AI Data Centers',
 		href: '/ai/ai-data-centers/',
+		groups: ['epoch_ai_data_centers'],
 		published: '2026-12-02',
 		topic: 'AI',
 		stack: ['dagster', 'dbt', 'duckdb', 'html', 'claude-code'],
@@ -53,6 +59,7 @@ export const cards = [
 	{
 		title: 'The European AI Adoption Gap',
 		href: '/ai/european-ai-adoption-gap/',
+		groups: ['eurostat_ai_adoption'],
 		published: '2026-12-03',
 		topic: 'AI',
 		stack: ['dagster', 'dbt', 'duckdb', 'html', 'claude-code'],
@@ -62,6 +69,7 @@ export const cards = [
 	{
 		title: 'Financial Access',
 		href: '/fintech/financial-access/',
+		groups: ['imf_financial_access'],
 		published: '2026-12-03',
 		topic: 'Fintech',
 		stack: ['dagster', 'dbt', 'duckdb', 'html', 'claude-code'],
@@ -71,6 +79,7 @@ export const cards = [
 	{
 		title: 'Global Findex',
 		href: '/fintech/global-findex/',
+		groups: ['world_bank_findex'],
 		published: '2026-12-03',
 		topic: 'Fintech',
 		stack: ['dagster', 'dbt', 'duckdb', 'html', 'claude-code'],
@@ -80,6 +89,7 @@ export const cards = [
 	{
 		title: 'Cashless Payments',
 		href: '/fintech/cashless-payments/',
+		groups: ['bis_cpmi_payments'],
 		published: '2026-12-03',
 		topic: 'Fintech',
 		stack: ['dagster', 'dbt', 'duckdb', 'html', 'claude-code'],
@@ -99,6 +109,7 @@ export const cards = [
 	{
 		title: 'Data Observability And Catalog',
 		href: '/data-stack/data-observability-and-catalog/',
+		groups: 'all',
 		published: '2026-12-06',
 		topic: 'Data Engineering',
 		stack: ['dagster', 'dbt', 'duckdb', 'html', 'claude-code'],
@@ -108,6 +119,7 @@ export const cards = [
 	{
 		title: 'Data Platforms Compared',
 		href: '/data-stack/data-platforms/',
+		groups: ['data_platforms'],
 		published: '2026-12-08',
 		topic: 'Data Engineering',
 		stack: ['dagster', 'dbt', 'ducklake', 'duckdb', 'clickhouse', 'snowflake', 'iceberg', 'claude-code'],

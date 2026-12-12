@@ -124,7 +124,7 @@
 	<BigValue title="Checks passing" value={checksPassed} suffix={` / ${checks.length}`} />
 </div>
 
-<h2>Lineage</h2>
+<h2 id="lineage">Lineage</h2>
 <p>
 	{groupList.length} groups, one per source, each the four layers of a pipeline: raw, lake, curated and page data. Open a
 	group to see its assets, click an asset for its details and its whole lineage, upstream and downstream.
@@ -160,7 +160,7 @@
 	{/if}
 </div>
 
-<h2>dbt catalog</h2>
+<h2 id="dbt-catalog">dbt catalog</h2>
 <p>
 	Every definition in the dbt project, from its manifest: {meta.catalog_models} models, {meta.catalog_sources} sources,
 	{meta.catalog_tests} tests and {meta.catalog_macros} macros, grouped by source like the lineage. Search by name, column

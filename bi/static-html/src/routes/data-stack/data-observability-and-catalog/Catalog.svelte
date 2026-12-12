@@ -1,11 +1,11 @@
 <!--
 	The dbt catalog: every model, source, test and project macro (catalog.json, from the dbt manifest),
 	grouped by source like the lineage. The search box filters it in place (catalog-search.js) and opens
-	the sources with matches; ⌘K opens the quick search (CatalogSearch.svelte). The search, type and
+	the sources with matches (a catalog of one source, on a dashboard, starts open); ⌘K opens the quick search (CatalogSearch.svelte). The search, type and
 	opened entry are kept in the URL (?q=, ?type=, ?entry=), so a search can be shared.
 -->
 <script>
-	import { onMount, tick } from 'svelte';
+	import { onMount, tick, untrack } from 'svelte';
 	import { afterNavigate, replaceState } from '$app/navigation';
 	import Dropdown from '#lib/Dropdown.svelte';
 	import PillRow from '#lib/PillRow.svelte';
@@ -54,7 +54,7 @@
 	/** @type {string | null} */
 	let openEntry = $state(null);
 	/** @type {string[]} groups opened by hand (no search) */
-	let opened = $state([]);
+	let opened = $state(untrack(() => (groupOrder.length === 1 ? [...groupOrder] : [])));
 	/** @type {string[]} groups closed by hand during a search */
 	let closed = $state([]);
 	/** @type {string[]} groups showing all their entries */
@@ -152,7 +152,7 @@
 		<input type="search" placeholder="Filter by name, column or description" bind:value={query} autocomplete="off" spellcheck="false" />
 	</label>
 	<button type="button" class="quick" onclick={() => quick?.open()}>Quick search <kbd>⌘K</kbd></button>
-	<Dropdown label="Source" options={[ALL, ...groupOrder.map(title)]} bind:value={source} />
+	{#if groupOrder.length > 1}<Dropdown label="Source" options={[ALL, ...groupOrder.map(title)]} bind:value={source} />{/if}
 </div>
 <div class="types">
 	<PillRow label="Type" allLabel="Everything" items={TYPES} bind:selected={type} />
@@ -162,7 +162,7 @@
 		{matches} {matches === 1 ? 'match' : 'matches'} for “{query.trim()}” in {sections.length}
 		{sections.length === 1 ? 'source' : 'sources'}.
 	{:else}
-		{matches} definitions in {sections.length} groups. Open a source to list them, or search.
+		{matches} definitions in {sections.length} {sections.length === 1 ? "group" : "groups"}. Open a source to list them, or search.
 	{/if}
 </p>
 

@@ -50,7 +50,11 @@ Observable and marimo builds of the Electricity transition page; its content and
 `src/routes/data-stack/static-bi/tools.js` (re-measure after upgrading a tool). **Data Observability And Catalog** (`/data-stack/data-observability-and-catalog/`) is Dagster's lineage view as a static page: `npm run observability`
 at the repo root exports the asset graph, the latest materializations, check results and runs from the Dagster definitions and
 instance, `npm run publish -- data-observability` publishes them; its graph layout and asset cards are ported from Dagster's UI
-(`graph-layout.js`, `LineageGraph.svelte`, Apache 2.0). **The Self-Hosted Data Stack**
+(`graph-layout.js`, `LineageGraph.svelte`, Apache 2.0). Every dashboard whose card names its Dagster groups (`groups` in
+`src/lib/cards.js`) gets its slice of that export: two lines under its title (data status: latest materialization, assets, checks passed;
+data catalog: sources, models, tests, macros, summed over its groups) linking to the Data Status and Data Catalog sections the
+root layout adds at its bottom (`src/routes/+layout.server.js` slices it at build time, `PipelineSections.svelte` draws it).
+**The Self-Hosted Data Stack**
 (`/data-stack/self-hosted-data-stack/`) is an article on the cluster copied into `infra/` (its card's code link
 points there); the counts in it are of `infra/flux-apps` and `infra/flux-clusters`, recount them after copying in a new app.
 

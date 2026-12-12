@@ -3,13 +3,24 @@
 	the page's code, then the technologies it is built with (icon and name), each linking to the
 	gallery filtered by it, then its publish date. Everything comes from the page's card in cards.js; PageTitle.svelte shows
 	it under the <h1>, so a dashboard only needs <PageTitle />.
+	Under it, on a page whose card names its Dagster groups, two lines from the Data Observability export
+	(src/routes/+layout.server.js): its data status (latest materialization, assets, checks passed) and its dbt catalog
+	(sources, models, tests, macros), summed over the groups, each linking to its section at the bottom.
 -->
 <script>
 	import { galleryHref, sourceUrl } from './cards.js';
+	import { asset } from '$app/paths';
 	import { STACK, ordered } from './stack.js';
+	import { when } from '../routes/data-stack/data-observability-and-catalog/format.js';
 
-	/** @type {{card: import('./cards.js').Card}} */
-	let { card } = $props();
+	/** @type {{card: import('./cards.js').Card, pipeline?: import('../routes/data-stack/data-observability-and-catalog/pipeline.js').Pipeline | null}} */
+	let { card, pipeline = null } = $props();
+	const sum = $derived(pipeline?.summary);
+	// the Data Observability page has these sections itself
+	const own = $derived(card.groups === 'all');
+	const healthy = $derived(sum && sum.checks_passed === sum.checks_total && (!sum.run_status || sum.run_status === 'success'));
+	/** "1 model", "3 models" @param {number} n @param {string} word */
+	const count = (n, word) => `${n.toLocaleString('en-GB')} ${n === 1 ? word : `${word}s`}`;
 	// Formatted in UTC so the prerendered HTML and the hydrated page agree, e.g. "3 Dec 2026".
 	const date = (/** @type {string} */ iso) =>
 		new Date(`${iso}T00:00:00Z`).toLocaleDateString('en-GB', {
@@ -22,6 +33,7 @@
 </script>
 
 <div class="page-meta">
+	<div class="line">
 	<a href={sourceUrl(card)} target="_blank" rel="noopener">
 		<!-- GitHub mark (Octicons), in the text colour so it suits both themes -->
 		<svg viewBox="0 0 16 16" width="16" height="16" fill="currentColor" aria-hidden="true">
@@ -49,17 +61,76 @@
 		<span class="divider" aria-hidden="true"></span>
 		<span class="published">Published <time datetime={card.published}>{date(card.published)}</time></span>
 	{/if}
+	</div>
+	{#if sum}
+		<a class="line pipeline" href={own ? '#lineage' : '#data-status'} title="The data's status in Dagster{sum.groups.length > 1 ? `, over ${sum.groups.length} sources` : ''}">
+			<img src={asset('logos/dagster.png')} alt="" width="16" height="16" />
+			<span class="label">Data status</span>
+			<span class="divider" aria-hidden="true"></span>
+			{#if sum.materialized_at}
+				<span>Materialized <time datetime={sum.materialized_at}>{when(sum.materialized_at)} UTC</time></span><span class="dot-sep">·</span>
+			{/if}
+			<span>{count(sum.assets, 'asset')}</span>
+			<span class="dot-sep">·</span>
+			<span class="checks" class:ok={healthy} class:bad={!healthy}>
+				<span class="dot" aria-hidden="true"></span>{sum.checks_passed}/{sum.checks_total} checks passed
+			</span>
+		</a>
+		<a class="line pipeline" href={own ? '#dbt-catalog' : '#data-catalog'} title="Its definitions in the dbt project">
+			<img src={asset('logos/dbt.png')} alt="" width="16" height="16" />
+			<span class="label">Data catalog</span>
+			<span class="divider" aria-hidden="true"></span>
+			<span>{count(sum.source, 'source')}</span><span class="dot-sep">·</span>
+			<span>{count(sum.model, 'model')}</span><span class="dot-sep">·</span>
+			<span>{count(sum.test, 'test')}</span><span class="dot-sep">·</span>
+			<span>{count(sum.macro, 'macro')}</span>
+		</a>
+	{/if}
 </div>
 
 <style>
 	.page-meta {
+		display: grid;
+		gap: 0.5rem;
+		margin: -0.25rem 0 1.25rem;
+		font-size: 0.875rem;
+		line-height: 1.25rem;
+	}
+	.line {
 		display: flex;
 		flex-wrap: wrap;
 		align-items: center;
 		gap: 0.5rem 1rem;
-		margin: -0.25rem 0 1.25rem;
-		font-size: 0.875rem;
-		line-height: 1.25rem;
+	}
+	.line.pipeline {
+		gap: 0.25rem 0.5rem;
+		width: fit-content;
+	}
+	.pipeline .label {
+		margin-right: 0.5rem;
+	}
+	.pipeline .divider {
+		margin-right: 0.5rem;
+	}
+	.dot-sep {
+		opacity: 0.6;
+	}
+	.checks {
+		display: inline-flex;
+		align-items: center;
+		gap: 0.35rem;
+	}
+	.dot {
+		width: 0.5rem;
+		height: 0.5rem;
+		border-radius: 50%;
+		background: var(--muted);
+	}
+	.checks.ok .dot {
+		background: #2aa198;
+	}
+	.checks.bad .dot {
+		background: #dc4c4c;
 	}
 	a {
 		display: inline-flex;
