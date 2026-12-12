@@ -1,3 +1,5 @@
+-- Reads two models: dagster-dbt attaches it, as an asset check, to the one meta names.
+{{ config(meta={'dagster': {'ref': {'name': 'cpmi_calc_values'}}}) }}
 -- The BIS's totals of cashless payments that cpmi_calc_values corrects (where the instruments add up to
 -- more than the total) are the ones listed here, no more and no fewer. A new one fails the build until
 -- it is looked at and added; one that is gone means the BIS fixed its total, so take it off the list

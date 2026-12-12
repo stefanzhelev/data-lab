@@ -1,3 +1,5 @@
+-- Reads two models: dagster-dbt attaches it, as an asset check, to the one meta names.
+{{ config(meta={'dagster': {'ref': {'name': 'cpmi_calc_values'}}}) }}
 -- Shares (in % of all cashless payments, of fast payments, of withdrawals and deposits, of M1) are
 -- between 0 and 100: outside means the BIS changed the unit, and the page's shares would be off.
 select v.country, v.series_key, v.year, v.value
