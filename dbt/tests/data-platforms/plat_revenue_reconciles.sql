@@ -1,3 +1,5 @@
+-- Reads three models: dagster-dbt attaches it, as an asset check, to the one meta names.
+{{ config(meta={'dagster': {'ref': {'name': 'plat_mart_revenue_by_nation_month'}}}) }}
 -- The marts add up: revenue by nation and month, and by customer, both total the order lines' revenue,
 -- within the rounding of each group's total to cents (half a cent per group at most).
 with lines as (select sum(revenue) as total from {{ ref('plat_int_order_lines') }}),

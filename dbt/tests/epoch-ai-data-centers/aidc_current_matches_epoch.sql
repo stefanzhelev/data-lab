@@ -1,3 +1,5 @@
+-- Reads two models: dagster-dbt attaches it, as an asset check, to the one meta names.
+{{ config(meta={'dagster': {'ref': {'name': 'aidc_mart_data_centers'}}}) }}
 -- Our figures on the snapshot date, taken from the timelines, must equal Epoch's own "current" columns.
 select m.data_center, m.current_it_power_mw, s.epoch_current_it_power_mw, m.current_h100e, s.epoch_current_h100e
 from {{ ref('aidc_mart_data_centers') }} as m
