@@ -49,7 +49,7 @@ read their own sources. **Static BI as code** (`/data-stack/static-bi/`) compare
 Observable and marimo builds of the Electricity transition page; its content and load measurements are in
 `src/routes/data-stack/static-bi/tools.js` (re-measure after upgrading a tool). **Data Observability And Catalog** (`/data-stack/data-observability-and-catalog/`) is Dagster's lineage view as a static page: `npm run observability`
 at the repo root exports the asset graph, the latest materializations, check results and runs from the Dagster definitions and
-instance, `npm run publish -- data-observability` publishes them; its graph layout and asset cards are ported from Dagster's UI
+instance, `npm run publish -- data-observability` publishes them (`npm run observability:publish` does both, and every job run on GitHub Actions ends with it); its graph layout and asset cards are ported from Dagster's UI
 (`graph-layout.js`, `LineageGraph.svelte`, Apache 2.0). Every dashboard whose card names its Dagster groups (`groups` in
 `src/lib/cards.js`) gets its slice of that export: two lines under its title (data status: latest materialization, assets, checks passed;
 data catalog: sources, models, tests, macros, summed over its groups) linking to the Data Status and Data Catalog sections the

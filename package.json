@@ -8,6 +8,7 @@
 		"sources": "npm run sources --prefix bi/static-html --",
 		"observability": "direnv exec dagster sh -c 'cd dagster && uv run python -m data_lab_dagster.observability \"$@\"' --",
 		"publish": "uv run python bi/static-html/scripts/publish_data.py",
+		"observability:publish": "npm run observability && npm run publish -- data-observability",
 		"build": "npm run build --prefix bi/static-html",
 		"check": "npm run check --prefix bi/static-html",
 		"deploy": "npm run deploy --prefix bi/static-html",
