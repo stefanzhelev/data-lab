@@ -8,7 +8,7 @@ FROM countries;
 -- The countries' measures long, one row per economy, year and measure with a value, for the headline
 -- numbers: val('IN', 'fast_share_pct', 2024).
 CREATE TABLE long AS
-UNPIVOT (SELECT * EXCLUDE (country_name, kind, in_euro_area, is_latest_year) FROM countries)
+UNPIVOT (SELECT * EXCLUDE (country_name, kind, in_euro_area, is_latest_year, is_corrected) FROM countries)
 ON COLUMNS(* EXCLUDE (country, year))
 INTO NAME measure VALUE value;
 

@@ -47,8 +47,16 @@ models:
         data_tests:
           - relationships: {arguments: {to: ref('cpmi_calc_series'), field: series_key}}
       - name: value
-        description: In plain units (USD, numbers, persons); ratios as published.
+        description: In plain units (USD, numbers, persons); ratios as published, except where corrected (is_corrected).
         data_tests: [not_null]
+      - name: value_uncorrected
+        description: In plain units, as the BIS publishes it.
+      - name: is_corrected
+        description: >
+          The value is corrected: the BIS's total of cashless payments (number or value) is more than 1%
+          below the sum of its instruments, so the total is that sum and the series computed from it
+          (per inhabitant, per day, % of GDP, shares of all cashless payments, value per payment, growth)
+          are scaled to match. Listed in tests/bis-cpmi-payments/cpmi_corrections_known.sql.
   - name: cpmi_calc_instruments
     description: Cashless payments by instrument, one row per economy, year and instrument, with the number and value measures as columns.
     columns:
@@ -57,6 +65,8 @@ models:
           - accepted_values: {arguments: {values: [instrument, card, memo]}}
       - name: is_derived
         description: The card and e-money total of at least one measure is the sum of its parts, not published.
+      - name: is_corrected
+        description: At least one measure is corrected in cpmi_calc_values (shares of a corrected total).
 
   # ── mart ─────────────────────────────────────────────────────────────────
   - name: cpmi_mart_indicators
@@ -67,6 +77,8 @@ models:
     columns:
       - name: series_key
         data_tests: [not_null]
+      - name: is_corrected
+        description: The value is corrected in cpmi_calc_values, not as published.
       - name: rank_in_year
         description: Countries only (not the euro area); 1 = the highest value that year.
   - name: cpmi_mart_instruments
@@ -76,6 +88,8 @@ models:
     columns:
       - name: instrument_name
         data_tests: [not_null]
+      - name: is_corrected
+        description: At least one measure is corrected in cpmi_calc_values, not as published.
   - name: cpmi_mart_countries
     description: >
       One row per economy and year: cash in circulation, cashless and fast payments, cards, terminals and
@@ -85,5 +99,7 @@ models:
         data_tests: [not_null]
       - name: pos_per_million
         description: Point-of-sale terminals per million inhabitants (the BIS publishes them per inhabitant).
+      - name: is_corrected
+        description: At least one of the year's values is corrected in cpmi_calc_values (France 2020 and, for growth, 2021; the United Kingdom 2014-15 and, for growth, 2016).
       - name: fast_share_pct
         description: Fast (instant) payments in % of the number of cashless payments.

@@ -35,8 +35,17 @@ area publishes cash but not payments (its six members here publish theirs), Hong
 some card and e-money payments, the Netherlands no total of cashless payments for 2024, and Russia nothing
 after 2023. Where a country publishes the kinds of card payment but not their total (Japan's number of
 payments, Hong Kong), the instruments mart sums them (`is_derived`); Japan doesn't report the number of
-credit card payments, so its card count is debit cards and e-money. The BIS's shares don't always add up
-(France 2020: 109%), which a test reports as a warning. Values in USD are converted at each year's
+credit card payments, so its card count is debit cards and e-money.
+
+Three of the BIS's totals of cashless payments are below the sum of their own instruments: France's
+number of payments in 2020 (24.3bn published, 26.4bn the sum: its shares added up to 109%) and the United
+Kingdom's value in 2014 and 2015 (USD 9.9tn and 9.3tn published, 11.3tn and 11.0tn the sum). A total can
+be more than the instruments a country publishes, never less, so `cpmi_calc_values` takes the sum as the
+total wherever the instruments exceed it by over 1%, and scales what is computed from it: per inhabitant,
+per day, % of GDP, the shares of all cashless payments, the value per payment and growth. Corrected values
+are marked `is_corrected` in every mart, keep the BIS's figure in `value_uncorrected`, and the test
+`cpmi_corrections_known` lists them: a new snapshot with a correction more or fewer fails the build, so
+a fix by the BIS shows up as a correction to take off the list. Values in USD are converted at each year's
 exchange rate, so they move with the dollar.
 
 ```sh
