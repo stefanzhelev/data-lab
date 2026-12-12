@@ -3,21 +3,18 @@
 	the page's code, then the technologies it is built with (icon and name), each linking to the
 	gallery filtered by it, then its publish date. Everything comes from the page's card in cards.js; PageTitle.svelte shows
 	it under the <h1>, so a dashboard only needs <PageTitle />.
-	Under it, on a page whose card names its Dagster groups, two lines from the Data Observability export
+	Under it, on a page whose card names its Dagster groups, two lines from the Data Status And Catalog export
 	(src/routes/+layout.server.js): its data status (latest materialization, assets, checks passed) and its dbt catalog
 	(sources, models, tests, macros), summed over the groups, each linking to its section at the bottom.
 -->
 <script>
 	import { galleryHref, sourceUrl } from './cards.js';
-	import { asset } from '$app/paths';
 	import { STACK, ordered } from './stack.js';
 	import { when } from '../routes/data-stack/data-observability-and-catalog/format.js';
 
 	/** @type {{card: import('./cards.js').Card, pipeline?: import('../routes/data-stack/data-observability-and-catalog/pipeline.js').Pipeline | null}} */
 	let { card, pipeline = null } = $props();
 	const sum = $derived(pipeline?.summary);
-	// the Data Observability page has these sections itself
-	const own = $derived(card.groups === 'all');
 	const healthy = $derived(sum && sum.checks_passed === sum.checks_total && (!sum.run_status || sum.run_status === 'success'));
 	/** "1 model", "3 models" @param {number} n @param {string} word */
 	const count = (n, word) => `${n.toLocaleString('en-GB')} ${n === 1 ? word : `${word}s`}`;
@@ -63,8 +60,7 @@
 	{/if}
 	</div>
 	{#if sum}
-		<a class="line pipeline" href={own ? '#lineage' : '#data-status'} title="The data's status in Dagster{sum.groups.length > 1 ? `, over ${sum.groups.length} sources` : ''}">
-			<img src={asset('logos/dagster.png')} alt="" width="16" height="16" />
+		<a class="line pipeline" href="#data-status" title="The data's status in Dagster{sum.groups.length > 1 ? `, over ${sum.groups.length} sources` : ''}">
 			<span class="label">Data status</span>
 			<span class="divider" aria-hidden="true"></span>
 			{#if sum.materialized_at}
@@ -76,8 +72,7 @@
 				<span class="dot" aria-hidden="true"></span>{sum.checks_passed}/{sum.checks_total} checks passed
 			</span>
 		</a>
-		<a class="line pipeline" href={own ? '#dbt-catalog' : '#data-catalog'} title="Its definitions in the dbt project">
-			<img src={asset('logos/dbt.png')} alt="" width="16" height="16" />
+		<a class="line pipeline" href="#data-catalog" title="Its definitions in the dbt project">
 			<span class="label">Data catalog</span>
 			<span class="divider" aria-hidden="true"></span>
 			<span>{count(sum.source, 'source')}</span><span class="dot-sep">·</span>

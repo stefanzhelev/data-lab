@@ -1,5 +1,5 @@
 <script>
-	// Data Observability: the lineage view of the data lab's Dagster, as a static page. The graph and its
+	// Data Status And Catalog: the lineage view of the data lab's Dagster, as a static page. The graph and its
 	// state are exported to JSON by dagster/data_lab_dagster/observability.py; graph-layout.js and
 	// LineageGraph.svelte port the layout and look of Dagster's own asset graph (Apache License 2.0).
 	import PageTitle from '#lib/PageTitle.svelte';
@@ -77,7 +77,7 @@
 	/** Show an asset in the lineage graph, from the catalog. @param {string} id */
 	function showInLineage(id) {
 		select(id);
-		document.getElementById('lineage-graph')?.scrollIntoView({ behavior: 'smooth', block: 'start' });
+		document.getElementById('data-status-graph')?.scrollIntoView({ behavior: 'smooth', block: 'start' });
 	}
 	/** @param {string} group */
 	const toggle = (group) => (expanded = expanded.includes(group) ? expanded.filter((g) => g !== group) : [...expanded, group]);
@@ -107,7 +107,7 @@
 <PageTitle />
 
 <p class="lede">
-	<strong>Dagster’s lineage view and a dbt catalog, as a static page.</strong> Every asset the data lab’s Dagster knows about, from the raw files
+	<strong>Dagster’s lineage view and the dbt catalog, as a static page.</strong> Every asset the data lab’s Dagster knows about, from the raw files
 	cached in S3 through the dbt models in DuckDB (parquet in S3) and the parquet marts to the JSON these pages draw, with what each one
 	reads, when it was last materialized and whether its checks passed. No Dagster server behind it: a script exports the
 	graph and its state to JSON, and the page draws them.
@@ -124,7 +124,7 @@
 	<BigValue title="Checks passing" value={checksPassed} suffix={` / ${checks.length}`} />
 </div>
 
-<h2 id="lineage">Lineage</h2>
+<h2 id="data-status">Data status</h2>
 <p>
 	{groupList.length} groups, one per source, each the four layers of a pipeline: raw, lake, curated and page data. Open a
 	group to see its assets, click an asset for its details and its whole lineage, upstream and downstream.
@@ -144,7 +144,7 @@
 	</div>
 </div>
 
-<div class="graph-area" id="lineage-graph" class:with-details={!!selected}>
+<div class="graph-area" id="data-status-graph" class:with-details={!!selected}>
 	<LineageGraph bind:aspect {layout} {assets} {groups} {groupAssets} {lineage} {selected} onselect={select} ontoggle={toggle} />
 	{#if selected && assets.get(selected)}
 		{@const a = /** @type {Record<string, any>} */ (assets.get(selected))}
@@ -160,10 +160,10 @@
 	{/if}
 </div>
 
-<h2 id="dbt-catalog">dbt catalog</h2>
+<h2 id="data-catalog">Data catalog</h2>
 <p>
 	Every definition in the dbt project, from its manifest: {meta.catalog_models} models, {meta.catalog_sources} sources,
-	{meta.catalog_tests} tests and {meta.catalog_macros} macros, grouped by source like the lineage. Search by name, column
+	{meta.catalog_tests} tests and {meta.catalog_macros} macros, grouped by source like the data status. Search by name, column
 	or description, as you type, with prefixes and small typos forgiven; <kbd>⌘K</kbd> or <kbd>/</kbd> opens the quick search
 	from anywhere on the page. Open a definition for its columns, its tests and their latest results, what it reads and what
 	reads it, and its SQL.

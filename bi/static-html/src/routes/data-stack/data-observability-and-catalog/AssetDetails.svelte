@@ -103,7 +103,7 @@
 		</ul>
 	{/if}
 	{#if entry && oncatalog}
-		<button type="button" class="link" onclick={() => oncatalog(entry.id)}>Open in the dbt catalog ↓</button>
+		<button type="button" class="link" onclick={() => oncatalog(entry.id)}>Open in the data catalog ↓</button>
 	{/if}
 
 	{#each [{ title: 'Upstream', ids: asset.upstream }, { title: 'Downstream', ids: downstream }] as side (side.title)}

@@ -5,7 +5,7 @@
 // `topic` is the text label, `stack` the tools shown as icons (keys of STACK in stack.js); both are
 // the gallery's filters. `groups` are the Dagster asset groups the page's charts come from: the lines
 // under its title sum their status and dbt catalog, and its Data Status and Data Catalog sections show
-// them (src/routes/+layout.server.js); 'all' is every group, on the Data Observability page itself.
+// them (src/routes/+layout.server.js); 'all' is every group, on the Data Status And Catalog page itself.
 // A card's images are thumbnail.png (light theme) and thumbnail-dark.png in the page's folder;
 // pages without them get the defaults in static/.
 import { asset, resolve } from '$app/paths';
@@ -107,7 +107,7 @@ export const cards = [
 		source: 'infra'
 	},
 	{
-		title: 'Data Observability And Catalog',
+		title: 'Data Status And Catalog',
 		href: '/data-stack/data-observability-and-catalog/',
 		groups: 'all',
 		published: '2026-12-06',

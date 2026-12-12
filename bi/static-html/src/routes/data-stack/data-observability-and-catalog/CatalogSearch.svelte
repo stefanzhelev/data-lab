@@ -90,7 +90,7 @@
 {/snippet}
 
 <!-- svelte-ignore a11y_click_events_have_key_events, a11y_no_noninteractive_element_interactions -->
-<dialog bind:this={dialog} aria-label="Search the dbt catalog" onclick={(e) => e.target === dialog && dialog?.close()}>
+<dialog bind:this={dialog} aria-label="Search the data catalog" onclick={(e) => e.target === dialog && dialog?.close()}>
 	<div class="box">
 		<div class="field">
 			<span aria-hidden="true">⌕</span>
@@ -100,7 +100,7 @@
 				onkeydown={keys}
 				type="search"
 				placeholder="Search models, sources, columns, tests, macros"
-				aria-label="Search the dbt catalog"
+				aria-label="Search the data catalog"
 				role="combobox"
 				aria-expanded={flat.length > 0}
 				aria-controls="catalog-search-results"

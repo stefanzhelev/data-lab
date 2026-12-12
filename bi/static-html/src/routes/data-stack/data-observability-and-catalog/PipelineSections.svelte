@@ -1,5 +1,5 @@
 <!--
-	The Data Status and Data Catalog sections at the bottom of a dashboard: the Data Observability page's
+	The Data Status and Data Catalog sections at the bottom of a dashboard: the Data Status And Catalog page's
 	lineage graph and dbt catalog, with only the Dagster groups the dashboard's charts come from (its
 	card's `groups`, sliced by pipeline.js at build time). The root layout adds them after the page, and the
 	lines under the title (PageMeta.svelte) link to them.
@@ -82,7 +82,7 @@
 	const list = (names) => (names.length < 2 ? names.join('') : `${names.slice(0, -1).join(', ')} and ${names.at(-1)}`);
 </script>
 
-<h2 id="data-status">Data Status</h2>
+<h2 id="data-status">Data status</h2>
 <p>
 	The data behind these charts in the data lab’s Dagster: the {groupList.length === 1 ? 'pipeline' : 'pipelines'} of
 	{list(sum.groups)}, from the raw files through the dbt models and marts to the JSON this page draws.
@@ -97,7 +97,7 @@
 		{/if}
 	{/each}
 	Click an asset for its details and lineage; the
-	<a href={link('/data-stack/data-observability-and-catalog/')}>Data Observability And Catalog</a> page has every source.
+	<a href={link('/data-stack/data-observability-and-catalog/')}>Data Status And Catalog</a> page has every source.
 </p>
 
 <div class="row kpis">
@@ -134,7 +134,7 @@
 	{/if}
 </div>
 
-<h2 id="data-catalog">Data Catalog</h2>
+<h2 id="data-catalog">Data catalog</h2>
 <p>
 	The {list(sum.groups)} definitions in the dbt project: {sum.model} models, {sum.source} sources, {sum.test} tests and
 	{sum.macro} macros. Search by name, column or description; open a definition for its columns, its tests and their latest
