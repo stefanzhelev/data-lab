@@ -106,7 +106,7 @@
 					<td>{t.how}</td>
 					<td class="nowrap-ish">{t.lines}</td>
 					<td class="links">
-						<a href={t.demo} target="_blank" rel="noopener">Live demo ↗</a>
+						<a href={t.demo} target="_blank" rel="noopener external">Live demo ↗</a>
 						{#each t.code as c (c.href)}
 							<a href={c.href} target="_blank" rel="noopener">{c.label} code ↗</a>
 						{/each}
@@ -204,7 +204,7 @@
 	<p><strong>Trade-off.</strong> {t.tradeoff}</p>
 	<p><strong>Reach for it for</strong> {t.when.charAt(0).toLowerCase() + t.when.slice(1)}</p>
 	<p class="links">
-		<a href={t.demo} target="_blank" rel="noopener">Live demo ↗</a>
+		<a href={t.demo} target="_blank" rel="noopener external">Live demo ↗</a>
 		{#each t.code as c (c.href)}<a href={c.href} target="_blank" rel="noopener">{c.label} code ↗</a>{/each}
 	</p>
 {/each}
